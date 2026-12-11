@@ -37,7 +37,7 @@ flowchart TD
 | `src/server/routes` | Hono routes (`/api/session`, `/api/ws`) |
 | `src/server/session` | Session issuance and validation (I-06) |
 | `src/server/durable-objects` | Coordinator DO: transport, attachments, restore (I-07) |
-| `src/server/matching` | Queue and pairing logic, pure and unit-testable (I-08) |
+| `src/server/matching` | Queue and pairing logic, message relay routing; pure and unit-testable (I-08, I-09) |
 | `src/server/security` | Origin, Turnstile, rate limits, emergency stop (I-19, I-20, I-22) |
 | `src/client/features/*` | Session, matching and chat UI; client state machine (I-14–I-18) |
 
@@ -122,6 +122,30 @@ WebSocket, never by `sessionId`, so ending an old connection cannot touch a newe
   attachment whose fields do not fit its state (`isConsistentRecord`: queue times only while `WAITING`, match and
   partner only while `MATCHED`, last match and partner only and always while `ENDED`) is closed with `4500`. A
   transition that finds a changed socket's attachment unreadable logs the category only and ends that socket.
+
+### Message relay (I-09)
+
+`relay` in `src/server/matching/relay.ts` is a pure function over the same `MatchingState`: it decides where one
+`chat.send` goes and never changes state, so nothing is written to attachments or storage and the text exists only
+in the two events it returns (ADR-002).
+
+- **Validation first.** The shared `decodeClientEvent` re-validates every frame on the server (frame size, strict
+  schema, `MessageTextSchema`: code points, line breaks, invisible / bidi / control characters). Violations are
+  non-fatal errors (`frame_too_large`, `invalid_event`, `message_invalid` with `clientMsgId`); the socket and the
+  chat stay open. The text is relayed verbatim, never rewritten.
+- **Destination from the server.** The partner comes from the pair index (`pairs.get(matchId)`) and is cross-checked
+  against both records (same `matchId`, `partnerSessionId`s naming each other). The client's `matchId` only says
+  which match it means; it is not a destination, and no client field can route a message.
+- **Authorization.** Protocol §5 rule 1: the sender must be `MATCHED` and name its current match; anything else —
+  including an `IDLE`, `WAITING` or `ENDED` sender — is `stale_match` (never `invalid_state`) with the `clientMsgId`.
+- **No ghost delivery.** A partner whose socket is not `OPEN` or already ended receives nothing; the sender gets
+  `stale_match` as if the send crossed `chat.ended`, which the partner's pending close event then sends. Frames on a
+  replaced, expired or closing socket are ignored before decoding, so an old connection can never send into a match.
+- **Answers and order.** The partner gets `chat.message`, the sender `chat.ack` (accepted and relayed, not a
+  delivery receipt), both with the same server `sentAt`; `clientMsgId` is not forwarded. One frame is handled at a
+  time and sends are synchronous, so each side sees a pair's messages in the order the server accepted them.
+- **Rate limit.** `LIMITS.messageRate` (per `sessionId`, `rate_limited`) is out of scope for I-09 and is enforced by
+  I-20 at the marked hook in `handleEvent`, after the match check (rule 3).
 
 ## Architecture decision records
 

@@ -1,0 +1,77 @@
+import { PROTOCOL_VERSION } from "../../shared/protocol";
+import type { ClientEventOf } from "../../shared/types";
+import type { MatchingState, Outbound } from "./engine";
+
+/**
+ * Message relay (I-09): decides where one `chat.send` goes, as a pure function over the matching state.
+ * It reads the state and never changes it — relaying is not a matching transition, nothing is written
+ * to attachments or storage, and the text exists only in the returned events (ADR-002).
+ *
+ * - **Destination.** The partner is resolved server-side from the pair index (`pairs.get(matchId)`) and
+ *   cross-checked against both records; the client's `matchId` only selects which match the sender
+ *   means, so a stale or foreign id can never route a message anywhere (protocol §3 "Identifiers").
+ * - **Authorization.** Rule 1 of protocol §5: `chat.send` targets the sender's current match while it
+ *   is `MATCHED`; anything else is `stale_match` (never `invalid_state`), with the `clientMsgId`.
+ * - **Partner going away.** A partner whose connection is no longer available (the DO: socket not OPEN
+ *   or already ended, its close event not processed yet) receives nothing. The chat is effectively over —
+ *   the pending close event sends `chat.ended{partner_disconnected}` — so the send is answered like a
+ *   `chat.send` crossing `chat.ended`: `stale_match`, and the client marks the message unsent.
+ * - **Answers.** The partner gets `chat.message` and the sender `chat.ack` (accepted and relayed, not a
+ *   delivery receipt), both with the same server `sentAt`. `clientMsgId` is never forwarded.
+ * - **Ordering.** The DO handles one frame at a time and sends synchronously, so messages of one pair
+ *   reach each side in the order the server accepted them.
+ *
+ * Text validation (code points, line breaks, invisible / bidi / control characters, frame size) happens
+ * before this, in the shared `decodeClientEvent`; the text is relayed verbatim, never rewritten.
+ */
+
+export type ChatSendEvent = ClientEventOf<"chat.send">;
+
+export interface RelayContext<K> {
+  /** Server time of the event; becomes `sentAt`. */
+  readonly now: number;
+  /** Whether a connection can still receive events right now (the DO: socket OPEN, not ended). */
+  readonly isAvailable: (key: K) => boolean;
+}
+
+export type RelayResult<K> =
+  | { readonly ok: true; readonly send: readonly Outbound<K>[] }
+  | { readonly ok: false; readonly code: "stale_match" };
+
+const STALE: RelayResult<never> = { ok: false, code: "stale_match" };
+
+/** Route one validated `chat.send` from `from` to its partner, or say why it cannot be relayed. */
+export function relay<K>(
+  state: MatchingState<K>,
+  from: K,
+  event: ChatSendEvent,
+  ctx: RelayContext<K>,
+): RelayResult<K> {
+  const sender = state.records.get(from);
+  if (sender?.state !== "MATCHED" || sender.matchId !== event.matchId) return STALE;
+
+  const pair = state.pairs.get(sender.matchId);
+  if (!pair || (pair[0] !== from && pair[1] !== from)) return STALE;
+  const to = pair[0] === from ? pair[1] : pair[0];
+  const partner = state.records.get(to);
+  if (
+    to === from ||
+    partner?.state !== "MATCHED" ||
+    partner.matchId !== sender.matchId ||
+    partner.sessionId !== sender.partnerSessionId ||
+    partner.partnerSessionId !== sender.sessionId ||
+    !ctx.isAvailable(to)
+  ) {
+    return STALE;
+  }
+
+  const { matchId, clientMsgId, text } = event;
+  const sentAt = ctx.now;
+  return {
+    ok: true,
+    send: [
+      { to, event: { v: PROTOCOL_VERSION, type: "chat.message", matchId, text, sentAt } },
+      { to: from, event: { v: PROTOCOL_VERSION, type: "chat.ack", matchId, clientMsgId, sentAt } },
+    ],
+  };
+}
