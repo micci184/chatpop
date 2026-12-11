@@ -35,7 +35,9 @@ end / error screen: a lost connection ends the chat, protocol §4), and render
 
 ### End menu
 
-Leave (with a confirmation dialog), block and report. The report item keeps its label in `text` and shows a
+Leave (with a confirmation dialog), block and report. Block and report open `BlockDialog` / `ReportDialog`
+(I-16, see [end-and-error-screens.md](end-and-error-screens.md)); `ChatPage`'s `onBlock()` / `onReport(reason)`
+fire only after confirmation. The report item keeps its label in `text` and shows a
 danger-colored flag icon: danger text on the accent hover would be 4.39:1, below AA (see design-tokens.md).
 
 ### Rendering and links

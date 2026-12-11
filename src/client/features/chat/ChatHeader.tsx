@@ -1,16 +1,33 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Button, Dialog } from "../../components";
 import { cx } from "../../lib/cx";
+import { canStartSafetyAction, type SafetyActionStatus } from "../safety/status";
 import { FlagIcon, MoreIcon, PartnerIcon } from "./icons";
 
 export interface ChatHeaderProps {
   /** Confirmed "end chat" (sends `chat.leave`). */
   onLeave: () => void;
-  /** Block entry; the real flow is I-21. */
+  /** Block entry: the chat screen opens the block confirmation (`BlockDialog`). */
   onBlock: () => void;
-  /** Report entry; the real flow is I-21. */
+  /** Report entry: the chat screen opens the report form (`ReportDialog`). */
   onReport: () => void;
+  /** Disables the block entry while a block is sending or done (default `available`). */
+  blockStatus?: SafetyActionStatus | undefined;
+  /** Disables the report entry while a report is sending or done (default `available`). */
+  reportStatus?: SafetyActionStatus | undefined;
 }
+
+const REPORT_LABEL: Partial<Record<SafetyActionStatus, string>> = {
+  sending: "通報を送信中…",
+  done: "通報済み",
+};
+const BLOCK_LABEL: Partial<Record<SafetyActionStatus, string>> = {
+  sending: "ブロック中…",
+  done: "ブロック済み",
+};
+
+const disabledItemClass =
+  "aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-transparent";
 
 const itemClass = cx(
   "tap-target flex w-full items-center rounded-control px-4 text-left text-body font-bold",
@@ -21,7 +38,15 @@ const itemClass = cx(
  * Top bar: the anonymous partner and the end menu. The menu is a disclosure (button +
  * list of buttons) rather than an ARIA `menu`, so Tab / Enter / Escape work without extra roles.
  */
-export function ChatHeader({ onLeave, onBlock, onReport }: ChatHeaderProps) {
+export function ChatHeader({
+  onLeave,
+  onBlock,
+  onReport,
+  blockStatus = "available",
+  reportStatus = "available",
+}: ChatHeaderProps) {
+  const canBlock = canStartSafetyAction(blockStatus);
+  const canReport = canStartSafetyAction(reportStatus);
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const menuId = useId();
@@ -97,21 +122,23 @@ export function ChatHeader({ onLeave, onBlock, onReport }: ChatHeaderProps) {
           <li>
             <button
               type="button"
-              className={cx(itemClass, "text-text")}
-              onClick={() => choose(onBlock)}
+              aria-disabled={!canBlock || undefined}
+              className={cx(itemClass, "text-text", disabledItemClass)}
+              onClick={canBlock ? () => choose(onBlock) : undefined}
             >
-              この相手をブロック
+              {BLOCK_LABEL[blockStatus] ?? "この相手をブロック"}
             </button>
           </li>
           <li>
             <button
               type="button"
-              className={cx(itemClass, "gap-2 text-text")}
-              onClick={() => choose(onReport)}
+              aria-disabled={!canReport || undefined}
+              className={cx(itemClass, "gap-2 text-text", disabledItemClass)}
+              onClick={canReport ? () => choose(onReport) : undefined}
             >
               {/* Danger stays on the icon only: danger text on the accent hover fails AA (4.39:1). */}
               <FlagIcon className="size-5 shrink-0 text-danger" />
-              通報する
+              {REPORT_LABEL[reportStatus] ?? "通報する"}
             </button>
           </li>
         </ul>
