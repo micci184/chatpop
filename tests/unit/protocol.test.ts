@@ -24,6 +24,7 @@ import {
   ServerEventSchema,
   SessionInfoResponseSchema,
   codePointLength,
+  findTextProblem,
 } from "../../src/shared/schemas";
 import type { ClientEvent, ServerEvent } from "../../src/shared/types";
 
@@ -58,6 +59,8 @@ const validServerEvents: ServerEvent[] = [
   { v, type: "chat.reported", matchId: MATCH_ID },
   { v, type: "error", code: "rate_limited", fatal: false, rejected: "chat.send", clientMsgId: "m-1", retryAfterMs: 2500 },
   { v, type: "error", code: "service_unavailable", fatal: true },
+  { v, type: "error", code: "server_busy", fatal: true, retryAfterMs: 5000 },
+  { v, type: "error", code: "stale_match", fatal: false, rejected: "chat.send", clientMsgId: "m-2" },
 ];
 
 describe("client events: valid", () => {
@@ -108,11 +111,19 @@ describe("client events: invalid", () => {
     expect(decodeClientEvent(" ".repeat(LIMITS.frameMaxBytes + 1))).toEqual({ ok: false, code: "frame_too_large" });
   });
 
-  it.each([0, 2, "1", null, undefined])("rejects protocol version %j", (version) => {
+  it.each([0, 2, 1.5, -1])("rejects other numeric protocol version %j as unsupported", (version) => {
     expect(decodeClientEvent(frame({ v: version, type: "queue.join" }))).toEqual({
       ok: false,
       code: "unsupported_version",
     });
+  });
+
+  it.each(["1", null, true, {}])("treats non-numeric version %j as a malformed event, not a version mismatch", (version) => {
+    expect(decodeClientEvent(frame({ v: version, type: "queue.join" }))).toMatchObject({
+      ok: false,
+      code: "invalid_event",
+    });
+    expect(decodeClientEvent(frame({ type: "queue.join" }))).toMatchObject({ ok: false, code: "invalid_event" });
   });
 
   it.each(["queue.waiting", "match.found", "chat.message", "error", "admin.stop", "", 7])(
@@ -162,6 +173,70 @@ describe("client events: invalid", () => {
 });
 
 describe("message text", () => {
+  it.each([
+    ["chat.send without text", { v, type: "chat.send", matchId: MATCH_ID, clientMsgId: "m-9" }],
+    ["chat.send with numeric text", { v, type: "chat.send", matchId: MATCH_ID, clientMsgId: "m-9", text: 42 }],
+  ])("reports %s as invalid_event, not message_invalid", (_name, event) => {
+    expect(decodeClientEvent(frame(event))).toEqual({
+      ok: false,
+      code: "invalid_event",
+      rejected: "chat.send",
+      clientMsgId: "m-9",
+    });
+  });
+
+  it.each([
+    ["ZWSP", "\u200B"],
+    ["word joiner", "\u2060\u2060"],
+    ["function application", "\u2061"],
+    ["soft hyphen", "\u00AD"],
+    ["Hangul filler", "\u3164"],
+    ["halfwidth Hangul filler", "\uFFA0"],
+    ["braille blank", "\u2800"],
+    ["variation selector", "\uFE0F"],
+    ["lone combining mark", "\u0301"],
+    ["Mongolian vowel separator", "\u180E"],
+    ["mixed invisibles and spaces", " \u200B\n\u3164\u00AD "],
+  ])("rejects invisible-only text: %s", (_name, text) => {
+    expect(findTextProblem(text)).toBe("empty");
+    expect(decodeClientEvent(frame({ v, type: "chat.send", matchId: MATCH_ID, clientMsgId: "m", text }))).toMatchObject({
+      ok: false,
+      code: "message_invalid",
+    });
+  });
+
+  it.each([
+    ["deprecated format char", "a\u206Ab"],
+    ["deprecated format char (end)", "a\u206Fb"],
+    ["noncharacter U+FDD0", "a\uFDD0b"],
+    ["noncharacter U+FDEF", "a\uFDEFb"],
+    ["noncharacter U+1FFFE", "a\u{1FFFE}b"],
+    ["noncharacter U+10FFFF", "a\u{10FFFF}b"],
+    ["hidden ASCII in tag characters", "hi\u{E0068}\u{E0069}"],
+    ["language tag", "\u{E0001}hi"],
+    ["unterminated emoji tag sequence", "\u{1F3F4}\u{E0067}\u{E0062}"],
+  ])("rejects %s", (_name, text) => {
+    expect(findTextProblem(text)).toBe("forbidden_char");
+  });
+
+  it.each([
+    ["subdivision flag (emoji tag sequence)", "\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}"],
+    ["combining mark on a base letter", "e\u0301"],
+    ["soft hyphen inside a word", "co\u00ADop"],
+    ["emoji with variation selector", "\u2764\uFE0F"],
+    ["Hangul text", "\uD55C\uAE00"],
+  ])("accepts %s", (_name, text) => {
+    expect(findTextProblem(text)).toBeNull();
+    expect(MessageTextSchema.safeParse(text).success).toBe(true);
+  });
+
+  it("caps line breaks", () => {
+    const max = LIMITS.messageMaxLineBreaks;
+    expect(findTextProblem(`a${"\n".repeat(max)}b`)).toBeNull();
+    expect(findTextProblem(`a${"\n".repeat(max + 1)}b`)).toBe("too_many_lines");
+    expect(findTextProblem(`${"\n".repeat(LIMITS.messageMaxCodePoints - 1)}a`)).toBe("too_many_lines");
+  });
+
   const send = (text: string) => frame({ v, type: "chat.send", matchId: MATCH_ID, clientMsgId: "m-9", text });
 
   it("rejects text over the code point limit and echoes clientMsgId", () => {
@@ -248,6 +323,16 @@ describe("server events", () => {
     expect(decodeServerEvent(new ArrayBuffer(1))).toEqual({ ok: false, code: "invalid_frame" });
   });
 
+  it.each([
+    ["fatal code marked non-fatal", { code: "session_expired", fatal: false }],
+    ["non-fatal code marked fatal", { code: "invalid_state", fatal: true }],
+    ["rate_limited without retryAfterMs", { code: "rate_limited", fatal: false }],
+    ["server_busy without retryAfterMs", { code: "server_busy", fatal: true }],
+    ["retryAfterMs on a code that does not retry", { code: "invalid_event", fatal: false, retryAfterMs: 1 }],
+  ])("rejects inconsistent error event: %s", (_name, fields) => {
+    expect(decodeServerEvent(frame({ v, type: "error", ...fields }))).toEqual({ ok: false, code: "invalid_event" });
+  });
+
   it("client and server unions do not accept each other's directional events", () => {
     expect(ClientEventSchema.safeParse({ v, type: "pong" }).success).toBe(false);
     expect(ServerEventSchema.safeParse({ v, type: "ping" }).success).toBe(false);
@@ -264,6 +349,9 @@ describe("error codes and close codes", () => {
     }
     expect(isFatalErrorCode("rate_limited")).toBe(false);
     expect(FATAL_ERROR_CLOSE_CODES.session_replaced).toBe(CloseCode.sessionReplaced);
+    expect(FATAL_ERROR_CLOSE_CODES.session_invalid).toBe(CloseCode.sessionInvalid);
+    expect(FATAL_ERROR_CLOSE_CODES.policy_violation).toBe(CloseCode.policyViolation);
+    expect(Object.values(FATAL_ERROR_CLOSE_CODES)).not.toContain(CloseCode.internalError);
   });
 });
 

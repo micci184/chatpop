@@ -31,14 +31,32 @@ export const DurationMsSchema = z.int().nonnegative();
  * - DEL and C1 controls (U+007F–U+009F)
  * - LINE / PARAGRAPH SEPARATOR (U+2028, U+2029)
  * - bidi embeddings / overrides (U+202A–U+202E, incl. RLO) and isolates (U+2066–U+2069)
+ * - deprecated format characters (U+206A–U+206F)
  * - ZERO WIDTH NO-BREAK SPACE / BOM (U+FEFF) and interlinear annotation controls (U+FFF9–U+FFFB)
- * - noncharacters U+FFFE / U+FFFF and unpaired surrogates
+ * - unpaired surrogates
+ * Noncharacters and tag characters outside emoji tag sequences are rejected by `findTextProblem`.
  * LRM / RLM / ALM (U+200E, U+200F, U+061C) and ZWJ / ZWNJ stay allowed: they are needed for
  * right-to-left scripts and emoji and cannot reorder surrounding text on their own.
  */
 // Matching control characters is the point of this pattern.
 export const FORBIDDEN_TEXT_CHARS =
-  /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u2028\u2029\u202A-\u202E\u2066-\u2069\uFEFF\uFFF9-\uFFFB\uFFFE\uFFFF\p{Cs}]/u;
+  /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u2028\u2029\u202A-\u202E\u2066-\u206F\uFEFF\uFFF9-\uFFFB\p{Cs}]/u;
+
+/**
+ * A "visible" character: anything that is not whitespace, a default-ignorable code point
+ * (ZWSP, word joiner, soft hyphen, Hangul fillers, variation selectors, …), a combining mark
+ * or BRAILLE PATTERN BLANK. A message needs at least one.
+ */
+export const VISIBLE_TEXT_CHAR = /[^\s\p{Default_Ignorable_Code_Point}\p{M}\u2800]/u;
+
+/** A valid emoji tag sequence (e.g. subdivision flags): BLACK FLAG, tag characters, CANCEL TAG. */
+const EMOJI_TAG_SEQUENCE = /\u{1F3F4}[\u{E0020}-\u{E007E}]+\u{E007F}/gu;
+const TAG_CHAR = /[\u{E0000}-\u{E007F}]/u;
+
+/** Unicode noncharacters: U+FDD0–U+FDEF and the last two code points of every plane. */
+export function isNoncharacter(codePoint: number): boolean {
+  return (codePoint >= 0xfdd0 && codePoint <= 0xfdef) || (codePoint & 0xfffe) === 0xfffe;
+}
 
 /** Number of Unicode code points (not UTF-16 units, not graphemes). */
 export function codePointLength(text: string): number {
@@ -47,16 +65,34 @@ export function codePointLength(text: string): number {
   return n;
 }
 
+export type TextProblem = "too_long" | "too_many_lines" | "empty" | "forbidden_char";
+
 /**
- * Chat message text: 1–500 code points, not whitespace-only, no forbidden characters.
- * The server does not rewrite text; it accepts or rejects it. Clients render it as plain text.
+ * Check chat message text against the rules in docs/protocol.md §3. Returns the first problem, or null.
+ * The server never rewrites text; it accepts or rejects it.
  */
-export const MessageTextSchema = z
-  .string()
-  .max(LIMITS.messageMaxCodePoints * 2, "message too long")
-  .refine((t) => codePointLength(t) <= LIMITS.messageMaxCodePoints, "message too long")
-  .refine((t) => /\S/u.test(t), "message is empty")
-  .refine((t) => !FORBIDDEN_TEXT_CHARS.test(t), "message contains forbidden characters");
+export function findTextProblem(text: string): TextProblem | null {
+  if (text.length > LIMITS.messageMaxCodePoints * 2 || codePointLength(text) > LIMITS.messageMaxCodePoints) {
+    return "too_long";
+  }
+  if (text.split("\n").length - 1 > LIMITS.messageMaxLineBreaks) return "too_many_lines";
+  if (FORBIDDEN_TEXT_CHARS.test(text)) return "forbidden_char";
+  for (const ch of text) {
+    if (isNoncharacter(ch.codePointAt(0) ?? 0)) return "forbidden_char";
+  }
+  if (TAG_CHAR.test(text.replace(EMOJI_TAG_SEQUENCE, ""))) return "forbidden_char";
+  if (!VISIBLE_TEXT_CHAR.test(text)) return "empty";
+  return null;
+}
+
+/**
+ * Chat message text: 1–500 code points, at most `LIMITS.messageMaxLineBreaks` line breaks,
+ * at least one visible character, no forbidden characters. Clients render it as plain text.
+ */
+export const MessageTextSchema = z.string().superRefine((text, ctx) => {
+  const problem = findTextProblem(text);
+  if (problem) ctx.addIssue({ code: "custom", message: `message ${problem}` });
+});
 
 /** Server-side session state (plan §6). VERIFYING exists only on the client. */
 export const SessionStateSchema = z.enum(["IDLE", "WAITING", "MATCHED", "ENDED"]);
@@ -92,7 +128,10 @@ export const ProtocolErrorCodeSchema = z.enum([
   "invalid_state",
   "stale_match",
   "rate_limited",
+  "queue_full",
   "server_busy",
+  "policy_violation",
+  "session_invalid",
   "session_expired",
   "session_replaced",
   "service_unavailable",

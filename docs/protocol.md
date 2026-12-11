@@ -28,23 +28,27 @@ sequenceDiagram
     C->>W: POST /api/session {turnstileToken}  (Origin checked)
     W->>W: Siteverify, issue session
     W-->>C: 201 {v, sessionExpiresAt} + Set-Cookie (HttpOnly)
+    C->>W: GET /api/session  (preflight)
+    W-->>C: 200 {v, sessionExpiresAt}
     C->>W: GET /api/ws?v=1  Upgrade: websocket  (Origin + cookie)
-    W->>W: validate Origin, version, session
+    W->>W: validate Origin, version, session, capacity, stop switch
     W->>D: forward upgrade with the internal sessionId
     D-->>C: 101, then session.ready (state IDLE)
+    Note over W,C: on rejection: 101, fatal error frame, close 4xxx
     C->>D: queue.join
     D-->>C: queue.waiting {expiresAt}
 ```
 
-1. **Verify.** The client runs Turnstile and gets a one-time response token.
-2. **Create session.** `POST /api/session` with the token. On success the server sets the session cookie.
-   If a valid session cookie already exists (`GET /api/session` returns 200), steps 1–2 may be skipped.
-3. **Connect.** Open `wss://<same origin>/api/ws?v=<PROTOCOL_VERSION>`. Browsers send the cookie and `Origin` automatically.
-   The Worker rejects the upgrade with an HTTP error (below) before any WebSocket exists if anything is wrong.
-4. **Ready.** The DO accepts the socket and sends `session.ready`. The server state is `IDLE`.
+1. **Preflight.** `GET /api/session`. `200` → skip to step 4. `401 session_invalid` → steps 2–3.
+   `503 service_unavailable` → show the maintenance message and stop.
+2. **Verify.** The client runs Turnstile and gets a one-time response token.
+3. **Create session.** `POST /api/session` with the token. On success the server sets the session cookie.
+4. **Connect.** Open `wss://<same origin>/api/ws?v=<PROTOCOL_VERSION>`. Browsers send the cookie and `Origin` automatically.
+   See "Rejected upgrades" in §2 for how failures are reported.
+5. **Ready.** The DO accepts the socket and sends `session.ready`. The server state is `IDLE`.
    The client may send `queue.join` immediately after `open`; frames are processed in order.
 
-The client state `VERIFYING` (plan §6) covers steps 1–3. Any failure there returns the client to `IDLE`.
+The client state `VERIFYING` (plan §6) covers steps 1–4. Any failure there returns the client to `IDLE`.
 
 ## 2. HTTP API
 
@@ -58,7 +62,7 @@ All endpoints are same-origin JSON under `/api`. Error bodies are always exactly
 | Request headers | `Content-Type: application/json`; `Origin` must be in the allow list |
 | Request body | `CreateSessionRequestSchema`: `{"turnstileToken": string(1..2048)}`, no other fields |
 | Success | `201` `SessionInfoResponseSchema`: `{"v": 1, "sessionExpiresAt": <epoch ms>}` and `Set-Cookie` |
-| Cookie | Name decided in I-06. Opaque, unguessable (≥ 128 bits of entropy), `HttpOnly; Secure; SameSite=Strict; Path=/api`, `Max-Age` = `LIMITS.sessionTtlMs`. Local dev over `http://localhost` may drop `Secure`. |
+| Cookie | Name decided in I-06. Opaque, unguessable (≥ 128 bits of entropy), `HttpOnly; Secure; SameSite=Strict; Path=/api`, `Max-Age` = `LIMITS.sessionTtlMs / 1000` (seconds). Browsers accept `Secure` cookies on `http://localhost`, so local dev keeps it. |
 
 Rules:
 
@@ -79,23 +83,35 @@ Rules:
 
 ### `GET /api/session` — check the current session
 
-`200` `{"v": 1, "sessionExpiresAt": …}` if the cookie holds a valid session, otherwise `401 session_invalid`.
-Lets the client skip Turnstile while the session is still valid (plan §6: re-search needs a verified session;
-an expired one must re-verify).
+`200` `{"v": 1, "sessionExpiresAt": …}` if the cookie holds a valid session, otherwise `401 session_invalid`;
+`503 service_unavailable` during an emergency stop (checked first). This is the connection preflight (§1): it lets
+the client skip Turnstile while the session is still valid (plan §6: re-search needs a verified session; an expired
+one must re-verify) and learn about an emergency stop with a readable status.
 
 ### `GET /api/ws?v=1` — WebSocket upgrade
 
+Plain HTTP errors are used only where no legitimate browser client needs to react:
+
 | Status | `error` | When |
 |---|---|---|
-| 400 | `unsupported_version` | `v` query parameter missing or not `PROTOCOL_VERSION` → client must reload |
-| 401 | `session_invalid` | No cookie, unknown, tampered or expired session → client re-verifies |
-| 403 | `forbidden_origin` | `Origin` missing or not allowed (Cross-Site WebSocket Hijacking) |
+| 403 | `forbidden_origin` | `Origin` missing or not allowed (Cross-Site WebSocket Hijacking). Nothing is accepted. |
 | 426 | `upgrade_required` | Not a WebSocket upgrade request |
-| 429 | `rate_limited` | Connection attempts too frequent (I-20) |
-| 503 | `server_busy` | `LIMITS.maxConnections` reached |
-| 503 | `service_unavailable` | Emergency stop is on |
 
-The Worker forwards only an internal, non-secret `sessionId` to the DO (never the cookie value).
+#### Rejected upgrades
+
+Browsers do not expose the HTTP status of a failed WebSocket handshake (the client only sees close `1006`), so every
+other rejection is delivered **inside** the WebSocket: the Worker (or the DO) accepts the upgrade from an allowed
+Origin, sends one fatal `error` frame and closes with the matching code. Nothing else is processed on that socket.
+
+| Condition | `error.code` | Close | Client action |
+|---|---|---|---|
+| `v` query parameter missing or not `PROTOCOL_VERSION` | `unsupported_version` | `4000` | Reload the app |
+| No cookie, unknown, tampered or expired session | `session_invalid` | `4401` | Re-verify (Turnstile), then reconnect |
+| `LIMITS.maxConnections` reached, or connection attempts too frequent (I-20) | `server_busy` + `retryAfterMs` | `4429` | Wait `retryAfterMs`, then let the user retry |
+| Emergency stop is on | `service_unavailable` | `4503` | Show maintenance; no automatic reconnect |
+
+The rejecting Worker uses a `WebSocketPair` and never contacts the DO, so rejected attempts cost no DO time.
+Accepted upgrades are forwarded with only an internal, non-secret `sessionId` (never the cookie value).
 
 ## 3. Frames
 
@@ -112,21 +128,30 @@ The Worker forwards only an internal, non-secret `sessionId` to the DO (never th
 | `matchId` | lowercase UUID v4 | server, per match | Not a destination. Echoed by the client only so the server can reject stale events. Never reused. |
 | `clientMsgId` | `[A-Za-z0-9_-]{1,36}` | client, per `chat.send` | Correlates `chat.ack` / `error`. No authority; not forwarded to the partner. |
 | session token | opaque | server | Cookie only. Never in a frame, body, URL, log or attachment. |
-| `sessionId` | opaque | server | Internal. Never sent to clients. |
+| `sessionId` | opaque | server | Internal. Never sent to clients. The server keeps the partner's `sessionId` for the current and the last match (see architecture.md) so block/report work after a chat ended. |
 
-The partner's identity is never sent in any form.
+The partner's identity is never sent to a client in any form.
 
 ### Message text (`text`)
 
 Applies to `chat.send` and, defensively, to `chat.message`. The server accepts or rejects text; it never rewrites it.
 
+The rules are implemented once in `findTextProblem` / `MessageTextSchema`:
+
 - 1 to `LIMITS.messageMaxCodePoints` (500) Unicode **code points** (not UTF-16 units, not graphemes).
-- Must contain at least one non-whitespace character.
-- Rejected characters (`FORBIDDEN_TEXT_CHARS`):
+- At most `LIMITS.messageMaxLineBreaks` (20) line feeds, against vertical flooding. Clients clamp input to the same rule.
+- Must contain at least one **visible** character (`VISIBLE_TEXT_CHAR`): not whitespace, not a default-ignorable
+  code point (ZWSP, word joiner, U+2061, soft hyphen, Hangul fillers, variation selectors, U+180E, …), not a
+  combining mark, not U+2800 BRAILLE PATTERN BLANK. Such characters are still allowed next to visible text.
+- Rejected characters:
   - C0 controls except TAB and LF — clients normalize CRLF/CR to LF before sending; DEL and C1 controls (U+007F–U+009F)
   - U+2028 LINE SEPARATOR, U+2029 PARAGRAPH SEPARATOR
-  - bidi embeddings and overrides U+202A–U+202E (incl. RLO) and isolates U+2066–U+2069
-  - U+FEFF (BOM / ZWNBSP), U+FFF9–U+FFFB, noncharacters U+FFFE / U+FFFF, unpaired surrogates
+  - bidi embeddings and overrides U+202A–U+202E (incl. RLO), isolates U+2066–U+2069,
+    deprecated format characters U+206A–U+206F
+  - U+FEFF (BOM / ZWNBSP), U+FFF9–U+FFFB, unpaired surrogates
+  - all 66 noncharacters (U+FDD0–U+FDEF and U+xFFFE / U+xFFFF in every plane)
+  - tag characters U+E0000–U+E007F, except inside a well-formed emoji tag sequence (U+1F3F4, tags, U+E007F —
+    subdivision flags), so tags cannot smuggle hidden ASCII
 - Allowed on purpose: LRM / RLM / ALM (U+200E, U+200F, U+061C) and ZWJ / ZWNJ — needed for right-to-left
   scripts and emoji, and unable to reorder surrounding text by themselves.
 - Clients render text as plain text only (no HTML, no Markdown, no auto-linking in MVP), each bubble isolated with
@@ -172,12 +197,18 @@ stateDiagram-v2
 
 ### Client → server
 
-Rejected events never change state. "Wrong state" → `invalid_state`; `matchId` ≠ the allowed match → `stale_match`.
+Rejected events never change state. After decoding (§6), the server authorizes in this fixed order:
+
+1. **Match-scoped events** (`chat.send`, `chat.typing`, `chat.leave`, `chat.block`, `chat.report`): the target match
+   is the current `matchId` if `MATCHED`; for `chat.block` / `chat.report` only, the `lastMatchId` if `ENDED`;
+   otherwise there is none. `matchId` ≠ target (or no target) → `stale_match`. These events never get `invalid_state`.
+2. **Queue events** (`queue.join`, `queue.cancel`): wrong state → `invalid_state`.
+3. **Limits**: cooldown / rate limits → `rate_limited`; queue cap → `queue_full`. Both carry `retryAfterMs`.
 
 | `type` | Payload (besides `v`, `type`) | Allowed in | Effect / answer |
 |---|---|---|---|
 | `ping` | — | any | `pong` (auto-response) |
-| `queue.join` | — | `IDLE`; `ENDED` after `LIMITS.requeueCooldownMs` | → `WAITING`, `queue.waiting`. Cooldown → `rate_limited` + `retryAfterMs`. Queue full → `server_busy`. |
+| `queue.join` | — | `IDLE`; `ENDED` after `LIMITS.requeueCooldownMs` | → `WAITING`, `queue.waiting`. Cooldown → `rate_limited`. More than `LIMITS.queueMaxLength` waiting → `queue_full`. |
 | `queue.cancel` | — | `WAITING` | → `IDLE`, `queue.left{cancelled}` |
 | `chat.send` | `matchId`, `clientMsgId`, `text` | `MATCHED`, current match | Partner gets `chat.message`; sender gets `chat.ack`. Over `LIMITS.messageRate` → `rate_limited`. |
 | `chat.typing` | `matchId`, `typing: boolean` | `MATCHED`, current match | Partner gets `chat.typing`. Sent at most every `LIMITS.typingMinIntervalMs`; excess is dropped silently. |
@@ -212,9 +243,11 @@ A partner whose connection closed, errored, was replaced or expired is reported 
 
 The DO processes frames one at a time per object, so each event sees a consistent state. Expected races:
 
-- `queue.cancel` crossing `match.found`: the cancel is rejected with `invalid_state`; the client is `MATCHED`
-  and may send `chat.leave`.
-- `chat.send` crossing `chat.ended`: rejected with `stale_match` (with `clientMsgId`); the client marks it unsent.
+- `queue.cancel` crossing `match.found`: the cancel is rejected with `invalid_state` (rule 2); the client is
+  `MATCHED` and may send `chat.leave`.
+- `chat.send` / `chat.typing` / `chat.leave` crossing `chat.ended`: rejected with `stale_match` (rule 1, with
+  `clientMsgId` for `chat.send`); the client marks the message unsent.
+- `chat.block` crossing `chat.ended`: accepted, because `lastMatchId` is the target.
 - `queue.join` sent twice: the second gets `invalid_state`.
 
 ## 6. Errors
@@ -229,20 +262,37 @@ The DO processes frames one at a time per object, so each event sees a consisten
 | `unknown_event` | no | `type` is not a client event |
 | `invalid_event` | no | Schema violation (missing / extra / mistyped field, bad id) |
 | `message_invalid` | no | `text` breaks the text rules; carries `clientMsgId` |
-| `invalid_state` | no | Event not allowed in the current state |
-| `stale_match` | no | `matchId` is not the current (or, for block/report, last) match |
-| `rate_limited` | no | Limit hit; `retryAfterMs` says when to retry |
-| `server_busy` | no | Queue or capacity full; retry after `retryAfterMs` |
-| `session_expired` | **yes** → close `4401` | Session TTL passed. Re-verify (Turnstile) and reconnect. |
-| `session_replaced` | **yes** → close `4009` | Another connection of the same session took over (§7) |
-| `service_unavailable` | **yes** → close `4503` | Emergency stop. Show a maintenance message; do not auto-reconnect. |
+| `invalid_state` | no | Queue event not allowed in the current state (§5 rule 2) |
+| `stale_match` | no | `matchId` is not the target match (§5 rule 1) |
+| `rate_limited` | no | Limit hit; retry after `retryAfterMs` (required) |
+| `queue_full` | no | Too many sessions waiting; retry after `retryAfterMs` (required) |
 | `internal_error` | no | Unexpected failure while handling one event |
+| `unsupported_version` | **yes** → `4000` | Version mismatch (frame or upgrade URL). Reload the app. |
+| `policy_violation` | **yes** → `4008` | Repeated malformed frames or sustained limit violations (threshold: I-20). Show a notice; reconnect only on user action. |
+| `session_replaced` | **yes** → `4009` | Another connection of the same session took over (§7). Do not reconnect automatically. |
+| `session_invalid` | **yes** → `4401` | No valid session at upgrade time. Re-verify (Turnstile), then reconnect. |
+| `session_expired` | **yes** → `4401` | Session TTL passed while connected. Re-verify, then reconnect. |
+| `server_busy` | **yes** → `4429` | Capacity reached or connection attempts too frequent at upgrade time; `retryAfterMs` (required). |
+| `service_unavailable` | **yes** → `4503` | Emergency stop. Show a maintenance message; do not reconnect automatically. |
 
-`rejected` names the client event type when it was recognizable; `clientMsgId` is echoed for `chat.send`.
+`fatal` is fixed per code (`FATAL_ERROR_CLOSE_CODES`) and `retryAfterMs` is present exactly for `rate_limited`,
+`queue_full` and `server_busy`; the schema rejects other combinations. `rejected` names the client event type when it
+was recognizable; `clientMsgId` is echoed for `chat.send`.
 
-Repeated violations (malformed frames, rate-limit abuse) may end the connection with close code `4008`
-(threshold owned by I-20). An unrecoverable server fault closes with `4500`. A normal close is `1000`.
-Close reasons are short codes, never details.
+A missing or non-numeric `v` is a malformed event (`invalid_event`), not a version mismatch; only a numeric `v`
+other than `PROTOCOL_VERSION` is `unsupported_version`.
+
+### Close codes and client behaviour
+
+| Close | Preceded by | Client behaviour |
+|---|---|---|
+| `1000` | — | Normal close (usually client-initiated) |
+| `1006` / other non-4xxx | — | Connection lost (network, deploy, DO restart). Chat or queue is over; show it as ended and offer to search again. Reconnect only on user action, after a `GET /api/session` preflight. |
+| `4000`, `4008`, `4009`, `4401`, `4429`, `4503` | the fatal `error` above | As in the error table |
+| `4500` | nothing (the server may be unable to send) | Same as connection lost |
+
+Close reasons are short codes, never details. The client never auto-reconnects in a loop: at most one automatic
+retry, after `retryAfterMs` when given, then it waits for the user.
 
 ## 7. Multi-tab policy: one active connection per session
 
@@ -266,17 +316,19 @@ tabs); they show "chatpop is open in another tab".
 | Waiting in queue | `queueTimeoutMs` (5 min) | `queue.left{expired}` → `IDLE` (driven by a DO alarm, I-12) |
 | Session | `sessionTtlMs` (24 h) | `error{session_expired, fatal}` + close `4401`; partner gets `partner_disconnected`. HTTP calls return `401 session_invalid`. |
 | Typing indicator | `typingTtlMs` | Receiver clears it locally |
-| Requeue cooldown | `requeueCooldownMs` (3 s) | `queue.join` before it → `rate_limited` + `retryAfterMs` |
+| Requeue cooldown | `requeueCooldownMs` (3 s) | `queue.join` before it → `rate_limited` + `retryAfterMs`. Counted per session, so it survives a new tab or reconnect. |
 | Heartbeat | `pingIntervalMs` / `pongTimeoutMs` | Client treats the connection as lost |
 
 A `matchId` dies when its chat ends. It is still accepted for `chat.block` / `chat.report` while the session is
-`ENDED` with that `lastMatchId`, and never after the next `queue.join` or a reconnect.
+`ENDED` with that `lastMatchId`, and never after the next `queue.join` or a reconnect (a known limitation: blocking
+or reporting is impossible after a reload, see threat-model.md).
 
 ## 9. Emergency stop
 
 When the operator turns the emergency stop on (mechanism: I-20):
 
-- New sessions and upgrades get `503 service_unavailable`.
+- `POST /api/session` and `GET /api/session` return `503 service_unavailable`.
+- Upgrades are accepted only to send `error{code:"service_unavailable", fatal:true}` and close with `4503` (§2).
 - Every open socket gets `error{code:"service_unavailable", fatal:true}` and is closed with `4503`.
   Clients do not reconnect automatically.
 
@@ -284,5 +336,5 @@ When the operator turns the emergency stop on (mechanism: I-20):
 
 `PROTOCOL_VERSION` is carried in every frame and on the upgrade URL. Because all objects are strict, **any** wire
 change — a new event, field, enum value or changed meaning — bumps the version. The server speaks exactly one version;
-SPA and Worker are deployed together, so a stale tab gets `400 unsupported_version` on reconnect (or a fatal
-`unsupported_version` error) and must reload.
+SPA and Worker are deployed together, so a stale tab gets a fatal `unsupported_version` error (close `4000`) on reconnect
+or on its next frame and must reload.

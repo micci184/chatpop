@@ -12,9 +12,11 @@
 export const LIMITS = {
   /** Maximum chat message length in Unicode code points (plan §7, provisional). */
   messageMaxCodePoints: 500,
+  /** Maximum number of line breaks (LF) in one message, against vertical flooding (provisional). */
+  messageMaxLineBreaks: 20,
   /** Maximum size of one WebSocket frame in UTF-8 bytes, checked after receipt (plan §7). */
   frameMaxBytes: 8 * 1024,
-  /** `chat.send` rate limit per session: at most `count` messages per `windowMs` (plan §7, provisional). */
+  /** `chat.send` rate limit per session (keyed by sessionId, not by connection): at most `count` messages per `windowMs` (plan §7, provisional). */
   messageRate: { count: 10, windowMs: 10_000 },
   /** Minimum delay between leaving a queue/chat and the next `queue.join` (plan §7, provisional). */
   requeueCooldownMs: 3_000,
@@ -24,6 +26,8 @@ export const LIMITS = {
   sessionTtlMs: 24 * 60 * 60_000,
   /** Maximum concurrent WebSocket connections on the Coordinator DO (plan §7, test value). */
   maxConnections: 100,
+  /** Maximum number of sessions waiting at once; more `queue.join`s get `queue_full` (provisional). */
+  queueMaxLength: 100,
   /** A received `typing: true` expires on the receiver after this long without a refresh (provisional, I-11). */
   typingTtlMs: 5_000,
   /** A client sends `chat.typing` at most once per this interval (provisional, I-11). */

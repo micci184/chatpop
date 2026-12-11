@@ -57,7 +57,7 @@ imports from it, never the other way round.
 | Session records (if not stateless, I-06) | DO SQLite or signed cookie | `LIMITS.sessionTtlMs` |
 | Block records: pair of `sessionId`s | DO SQLite (I-21) | Lifetime of the blocking session |
 | Explicit reports | Defined by I-21 (content, TTL, access) | I-21 |
-| Rate-limit counters | Attachment | Connection (session-level counters: I-20) |
+| Per-session limit state: message / typing / report counters, requeue cooldown (`lastQueueExitAt`) | DO, keyed by `sessionId` (in memory, persisted to DO SQLite so it survives hibernation; mechanism: I-20) | Session; deleted at `sessionExpiresAt` |
 | Message bodies | **Nowhere** | Relayed in memory only |
 
 ### Connection attachment
@@ -75,12 +75,17 @@ I-07 implements it with a Zod schema and an attachment format version.
 | `waitingSince` | epoch ms \| null | Queue order (FIFO) after restore |
 | `queueExpiresAt` | epoch ms \| null | Queue timeout |
 | `matchId` | UUID \| null | Current match (`MATCHED`) |
+| `partnerSessionId` | string \| null | Partner of the current match (`MATCHED`) |
 | `lastMatchId` | UUID \| null | Previous match, for block/report while `ENDED` |
-| `lastQueueExitAt` | epoch ms \| null | Requeue cooldown |
-| `rate` | small counters | Message / typing / report limits (I-20) |
+| `lastPartnerSessionId` | string \| null | Partner of `lastMatchId`, so a block or report after the partner left can still name them |
 
-The partner of a match is found through the pair index: sockets in `MATCHED` with the same `matchId`.
-The pair index stores no partner identity in any attachment beyond the shared `matchId`.
+While `MATCHED`, the partner socket is found through the pair index (sockets with the same `matchId`), and
+`partnerSessionId` cross-checks it. When a chat ends, `matchId` / `partnerSessionId` move to `lastMatchId` /
+`lastPartnerSessionId`; both are cleared on the next `queue.join` and are gone when the connection closes.
+These are internal ids only; they are never sent to any client.
+
+Limit state is deliberately **not** in the attachment: plan §7.1 requires per-session limits, and a reload or second
+tab creates a new connection (ADR-005) that must not reset counters or the requeue cooldown.
 
 ## Architecture decision records
 

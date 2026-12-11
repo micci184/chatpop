@@ -34,11 +34,17 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** Only a numeric `v` other than ours is a version mismatch; a missing or non-numeric `v` is malformed. */
+function isOtherVersion(v: unknown): boolean {
+  return typeof v === "number" && v !== PROTOCOL_VERSION;
+}
+
 /**
  * Validate one raw WebSocket frame from a client, in this order:
  * binary → `invalid_frame`; over LIMITS.frameMaxBytes → `frame_too_large`;
- * not a JSON object → `invalid_frame`; `v` ≠ PROTOCOL_VERSION → `unsupported_version`;
- * unknown `type` → `unknown_event`; bad `text` → `message_invalid`; anything else → `invalid_event`.
+ * not a JSON object → `invalid_frame`; numeric `v` ≠ PROTOCOL_VERSION → `unsupported_version`;
+ * unknown `type` → `unknown_event`; a string `text` breaking the text rules → `message_invalid`;
+ * anything else (incl. missing / non-numeric `v`, missing `text`) → `invalid_event`.
  * Authorization (state, matchId, rate limits) is the server's job after decoding.
  */
 export function decodeClientEvent(raw: string | ArrayBuffer): DecodeResult<ClientEvent> {
@@ -55,7 +61,7 @@ export function decodeClientEvent(raw: string | ArrayBuffer): DecodeResult<Clien
     return { ok: false, code: "invalid_frame" };
   }
   if (!isPlainObject(data)) return { ok: false, code: "invalid_frame" };
-  if (data.v !== PROTOCOL_VERSION) return { ok: false, code: "unsupported_version" };
+  if (isOtherVersion(data.v)) return { ok: false, code: "unsupported_version" };
 
   const type = ClientEventTypeSchema.safeParse(data.type);
   if (!type.success) return { ok: false, code: "unknown_event" };
@@ -65,7 +71,10 @@ export function decodeClientEvent(raw: string | ArrayBuffer): DecodeResult<Clien
 
   const failure: DecodeFailure = {
     ok: false,
-    code: parsed.error.issues.some((issue) => issue.path[0] === "text") ? "message_invalid" : "invalid_event",
+    code:
+      typeof data.text === "string" && parsed.error.issues.some((issue) => issue.path[0] === "text")
+        ? "message_invalid"
+        : "invalid_event",
     rejected: type.data,
   };
   const clientMsgId = ClientMessageIdSchema.safeParse(data.clientMsgId);
@@ -86,7 +95,7 @@ export function decodeServerEvent(raw: string | ArrayBuffer): DecodeResult<Serve
     return { ok: false, code: "invalid_frame" };
   }
   if (!isPlainObject(data)) return { ok: false, code: "invalid_frame" };
-  if (data.v !== PROTOCOL_VERSION) return { ok: false, code: "unsupported_version" };
+  if (isOtherVersion(data.v)) return { ok: false, code: "unsupported_version" };
   if (!ServerEventTypeSchema.safeParse(data.type).success) return { ok: false, code: "unknown_event" };
   const parsed = ServerEventSchema.safeParse(data);
   return parsed.success ? { ok: true, event: parsed.data } : { ok: false, code: "invalid_event" };

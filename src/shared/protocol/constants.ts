@@ -26,7 +26,9 @@ export const PONG_FRAME = `{"v":${PROTOCOL_VERSION},"type":"pong"}`;
 
 /**
  * WebSocket close codes used by the server (4000–4999 is the application range).
- * A fatal `error` event is sent immediately before the matching close.
+ * A fatal `error` event is sent immediately before the matching close (except `internalError`).
+ * Browsers hide the HTTP status of a failed handshake, so connection-time rejections are also
+ * delivered this way: the Worker accepts the upgrade, sends the fatal `error` and closes.
  */
 export const CloseCode = {
   /** Client-initiated close, or the server ending a connection without fault. */
@@ -37,9 +39,11 @@ export const CloseCode = {
   policyViolation: 4008,
   /** A newer connection for the same session took over (multi-tab policy). */
   sessionReplaced: 4009,
-  /** The anonymous session expired; the client must re-verify (Turnstile). */
-  sessionExpired: 4401,
-  /** Unexpected server failure. */
+  /** No valid session (missing, unknown, tampered or expired); the client must re-verify (Turnstile). */
+  sessionInvalid: 4401,
+  /** Too many connections, or connection attempts too frequent; retry after `retryAfterMs`. */
+  serverBusy: 4429,
+  /** Unexpected server failure. Sent without a preceding `error` frame. */
   internalError: 4500,
   /** Emergency stop or maintenance: the service is not accepting connections. */
   serviceUnavailable: 4503,
