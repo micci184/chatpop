@@ -20,9 +20,10 @@ import {
 } from "../transport/frames";
 import {
   type ConnectionAttachment,
+  markEnded,
   newAttachment,
   parseConnectRequest,
-  readAttachment,
+  readSocket,
   writeAttachment,
 } from "./connection";
 
@@ -46,6 +47,14 @@ export type ConnectionEndCause = "closed" | "error" | "replaced" | "expired" | "
  * socket instead arrives as `webSocketClose` / `webSocketError` and ends that connection. A deploy or
  * a DO restart disconnects every socket (clients see a non-4xxx close, protocol §6); nothing is resumed.
  *
+ * Every connection the server ends is first marked ended in its attachment (`markEnded`) and then
+ * closed. A socket can linger in `ctx.getWebSockets()` while CLOSING, so restores, frames and late
+ * close events skip ended or non-OPEN sockets: the old connection can never act again.
+ *
+ * Session expiry is enforced by a DO alarm set to the earliest `sessionExpiresAt` of the live sockets,
+ * because heartbeats are auto-responded and never wake the object. I-12 multiplexes its queue timeouts
+ * and dead-socket sweeps into the same alarm.
+ *
  * Never store or log chat message bodies, tokens, cookies, secrets or raw IPs in this object's
  * storage, WebSocket attachments or logs.
  */
@@ -60,16 +69,20 @@ export class MatchingCoordinator extends DurableObject<Env> {
   /**
    * Rebuild in-memory state from the sockets that survived hibernation (ADR-003). Runs on every
    * construction: after a wake-up the sockets are still open and keep their state; on a fresh start
-   * there are none. A socket whose attachment is unreadable cannot be trusted and is closed (4500).
-   * I-08 rebuilds its queue / pair indices here from the validated attachments.
+   * there are none. Ended and non-OPEN sockets are skipped (their connection is over). An OPEN socket
+   * whose attachment is unreadable cannot be trusted and is closed (4500) without `endConnection`:
+   * nothing can be attributed to it, and I-08's restore treats a pair with a missing side as ended
+   * (the partner gets `partner_disconnected`). I-08 rebuilds its queue / pair indices here.
    */
   restoreConnections(): ConnectionAttachment[] {
     const restored: ConnectionAttachment[] = [];
     for (const ws of this.ctx.getWebSockets()) {
-      const attachment = readAttachment(ws);
-      if (attachment) {
-        restored.push(attachment);
-      } else {
+      if (ws.readyState !== WebSocket.OPEN) continue;
+      const record = readSocket(ws);
+      if (record.kind === "live") {
+        restored.push(record.attachment);
+      } else if (record.kind === "invalid") {
+        markEnded(ws);
         safeClose(ws, CloseCode.internalError, "internal_error");
       }
     }
@@ -79,25 +92,31 @@ export class MatchingCoordinator extends DurableObject<Env> {
   override async fetch(request: Request): Promise<Response> {
     const session = parseConnectRequest(request);
     if (!session) return Response.json({ error: "not_found" }, { status: 404 });
-    return this.acceptConnection(session.sessionId, session.expiresAt);
+    const response = this.acceptConnection(session.sessionId, session.expiresAt);
+    await this.scheduleExpiryAlarm();
+    return response;
   }
 
   /** Accept a socket for a session the Worker has verified (protocol §1 step 5, §7). */
   private acceptConnection(sessionId: string, sessionExpiresAt: number): Response {
-    const now = Date.now();
-    if (sessionExpiresAt <= now) return rejectUpgrade("session_invalid");
+    if (sessionExpiresAt <= Date.now()) return rejectUpgrade("session_invalid");
 
-    const others = this.openSockets().filter((ws) => readAttachment(ws)?.sessionId !== sessionId);
-    // Hook for I-20: emergency stop and finer admission control. Capacity is enforced here, where
-    // every socket is known. The session's own older sockets do not count: they are replaced below.
+    // Capacity is enforced here, where every socket is known. Counted from tags, without reading
+    // attachments. CLOSING sockets are not counted (they are on their way out), and neither are the
+    // session's own sockets: they are replaced below. Hook for I-20: finer admission control.
+    const others = this.ctx
+      .getWebSockets()
+      .filter(
+        (ws) => ws.readyState === WebSocket.OPEN && !this.ctx.getTags(ws).includes(sessionId),
+      );
     if (others.length >= LIMITS.maxConnections) {
       return rejectUpgrade("server_busy", { retryAfterMs: LIMITS.serverBusyRetryAfterMs });
     }
 
     // One active connection per session, newest wins (protocol §7).
     for (const old of this.ctx.getWebSockets(sessionId)) {
-      sendFatalAndClose(old, "session_replaced");
       this.endConnection(old, "replaced");
+      sendFatalAndClose(old, "session_replaced");
     }
 
     const [client, server] = Object.values(new WebSocketPair()) as [WebSocket, WebSocket];
@@ -105,6 +124,30 @@ export class MatchingCoordinator extends DurableObject<Env> {
     writeAttachment(server, newAttachment({ sessionId, expiresAt: sessionExpiresAt }));
     this.send(server, { v: PROTOCOL_VERSION, type: "session.ready", sessionExpiresAt });
     return new Response(null, { status: 101, webSocket: client });
+  }
+
+  /** Ends every connection whose session has expired (protocol §8), then re-arms for the next one. */
+  override async alarm(): Promise<void> {
+    const now = Date.now();
+    for (const ws of this.ctx.getWebSockets()) {
+      const attachment = this.liveAttachment(ws);
+      if (attachment && attachment.sessionExpiresAt <= now) this.expire(ws);
+    }
+    await this.scheduleExpiryAlarm();
+  }
+
+  /** Arm the alarm for the earliest session expiry among live sockets, or clear it if there are none. */
+  private async scheduleExpiryAlarm(): Promise<void> {
+    let earliest = Number.POSITIVE_INFINITY;
+    for (const ws of this.ctx.getWebSockets()) {
+      const attachment = this.liveAttachment(ws);
+      if (attachment) earliest = Math.min(earliest, attachment.sessionExpiresAt);
+    }
+    if (Number.isFinite(earliest)) {
+      await this.ctx.storage.setAlarm(earliest);
+    } else {
+      await this.ctx.storage.deleteAlarm();
+    }
   }
 
   override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
@@ -121,24 +164,28 @@ export class MatchingCoordinator extends DurableObject<Env> {
     this.endConnection(ws, "closed");
     // Complete the closing handshake (a no-op when the runtime already replied).
     safeClose(ws, CloseCode.normal, "closed");
+    await this.scheduleExpiryAlarm();
   }
 
   override async webSocketError(ws: WebSocket, err: unknown): Promise<void> {
     console.error(JSON.stringify({ event: "ws_error", category: errorCategory(err) }));
     this.endConnection(ws, "error");
+    await this.scheduleExpiryAlarm();
   }
 
   private receive(ws: WebSocket, message: string | ArrayBuffer): void {
-    const attachment = readAttachment(ws);
-    if (!attachment) {
-      this.endConnection(ws, "invalid");
+    // Frames from a connection that is over (replaced, expired, closing) are ignored.
+    if (ws.readyState !== WebSocket.OPEN) return;
+    const record = readSocket(ws);
+    if (record.kind === "ended") return;
+    if (record.kind === "invalid") {
+      markEnded(ws);
       safeClose(ws, CloseCode.internalError, "internal_error");
       return;
     }
-    const now = Date.now();
-    if (attachment.sessionExpiresAt <= now) {
-      sendFatalAndClose(ws, "session_expired");
-      this.endConnection(ws, "expired");
+    const { attachment } = record;
+    if (attachment.sessionExpiresAt <= Date.now()) {
+      this.expire(ws);
       return;
     }
     // Hook for I-20: per-session message / frame limits and the malformed-frame threshold (4008).
@@ -148,14 +195,19 @@ export class MatchingCoordinator extends DurableObject<Env> {
     if (!decoded.ok) {
       const { code, ok: _ok, ...details } = decoded;
       if (isFatalErrorCode(code)) {
-        sendFatalAndClose(ws, code);
         this.endConnection(ws, "invalid");
+        sendFatalAndClose(ws, code);
       } else {
         this.send(ws, errorEvent(code, details));
       }
       return;
     }
     this.handleEvent(ws, attachment, decoded.event);
+  }
+
+  private expire(ws: WebSocket): void {
+    this.endConnection(ws, "expired");
+    sendFatalAndClose(ws, "session_expired");
   }
 
   /**
@@ -193,16 +245,24 @@ export class MatchingCoordinator extends DurableObject<Env> {
   }
 
   /**
-   * A connection is over (ADR-004). Hook for I-08: remove the session from the queue or end its chat
-   * (partner gets `chat.ended{partner_disconnected}`). Must be idempotent: a replaced or expired socket
-   * also reports `webSocketClose` later. Must never log identifiers or content.
+   * A connection is over (ADR-004): mark its socket ended so nothing acts on it again. Hook for I-08:
+   * before marking, remove this connection from the queue or end its chat (partner gets
+   * `chat.ended{partner_disconnected}`), using this socket's own attachment. Cleanup must act per
+   * socket, never by `sessionId`: a newer connection of the same session may already be live. A no-op
+   * for sockets already ended (a replaced or expired socket reports `webSocketClose` later). Must never
+   * log identifiers or content.
    */
-  private endConnection(_ws: WebSocket, _cause: ConnectionEndCause): void {
-    // Nothing to release until matching exists (I-08).
+  private endConnection(ws: WebSocket, _cause: ConnectionEndCause): void {
+    if (readSocket(ws).kind === "ended") return;
+    // Nothing else to release until matching exists (I-08).
+    markEnded(ws);
   }
 
-  private openSockets(): WebSocket[] {
-    return this.ctx.getWebSockets().filter((ws) => ws.readyState === WebSocket.OPEN);
+  /** The attachment of a live connection: OPEN socket, not ended, readable. */
+  private liveAttachment(ws: WebSocket): ConnectionAttachment | null {
+    if (ws.readyState !== WebSocket.OPEN) return null;
+    const record = readSocket(ws);
+    return record.kind === "live" ? record.attachment : null;
   }
 
   private send(ws: WebSocket, event: ServerEvent): void {

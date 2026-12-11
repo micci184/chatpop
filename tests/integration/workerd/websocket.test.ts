@@ -1,13 +1,17 @@
 import {
   createExecutionContext,
   env,
+  runDurableObjectAlarm,
   runInDurableObject,
   waitOnExecutionContext,
 } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LIMITS } from "../../../src/config/limits";
 import {
+  ATTACHMENT_VERSION,
   buildConnectRequest,
+  type ConnectionAttachment,
+  ConnectionAttachmentSchema,
   newAttachment,
   readAttachment,
 } from "../../../src/server/durable-objects/connection";
@@ -435,7 +439,109 @@ describe("Coordinator DO transport", () => {
   });
 });
 
+describe("session expiry while connected", () => {
+  it("closes an idle socket with session_expired and 4401 when the session expires", async () => {
+    // A session that expires 400 ms from now. Heartbeats never wake the DO, so only the alarm can end it.
+    const { cookie, session } = await newSession(Date.now() - LIMITS.sessionTtlMs + 400);
+    const client = await connect(cookie);
+    const alarm = await runInDurableObject(coordinator(), (_instance, state) =>
+      state.storage.getAlarm(),
+    );
+    expect(alarm).toBe(session.expiresAt);
+
+    client.send(PING_FRAME); // auto-responded: does not extend anything
+    expect(await client.nextRaw()).toBe(PONG_FRAME);
+
+    await new Promise((resolve) =>
+      setTimeout(resolve, Math.max(0, session.expiresAt - Date.now() + 50)),
+    );
+    await runDurableObjectAlarm(coordinator()); // no-op if the alarm has already fired on its own
+    expect(await client.next()).toEqual({
+      v: 1,
+      type: "error",
+      code: "session_expired",
+      fatal: true,
+    });
+    expect(await client.closed).toEqual({
+      code: CloseCode.sessionInvalid,
+      reason: "session_expired",
+    });
+
+    // The alarm re-arms for the remaining live sockets only.
+    await runInDurableObject(coordinator(), async (_instance, state) => {
+      const next = await state.storage.getAlarm();
+      expect(next === null || next > session.expiresAt).toBe(true);
+    });
+  });
+});
+
+describe("ended connections", () => {
+  it("marks a replaced socket ended; restores, late frames and late closes skip it", async () => {
+    const { session } = await newSession();
+    await runInDurableObject(coordinator(), async (instance, state) => {
+      const first = clientOf(await instance.fetch(buildConnectRequest(session)));
+      expect((await first.next()).type).toBe("session.ready");
+      const [old] = state.getWebSockets(session.sessionId) as [WebSocket];
+
+      const second = clientOf(await instance.fetch(buildConnectRequest(session)));
+      expect((await second.next()).type).toBe("session.ready");
+      expect((await first.next()) as { code: string }).toMatchObject({ code: "session_replaced" });
+
+      // Terminal marker: no ids or state left on the old socket.
+      expect(old.deserializeAttachment()).toEqual({ av: ATTACHMENT_VERSION, ended: true });
+
+      // A wake-up restores only the new connection.
+      const restored = new MatchingCoordinator(state, env)
+        .restoreConnections()
+        .filter((attachment) => attachment.sessionId === session.sessionId);
+      expect(restored).toEqual([newAttachment(session)]);
+
+      // A late frame or close of the old socket does not touch the new connection.
+      await instance.webSocketMessage(old, '{"v":1,"type":"queue.join"}');
+      await instance.webSocketClose(old, CloseCode.normal, "late");
+      const live = state
+        .getWebSockets(session.sessionId)
+        .filter((ws) => ws.readyState === WebSocket.OPEN);
+      expect(live).toHaveLength(1);
+      expect(readAttachment(live[0] as WebSocket)).toEqual(newAttachment(session));
+      expect(first.frames).toEqual([]);
+
+      second.send(PING_FRAME);
+      expect(await second.nextRaw()).toBe(PONG_FRAME);
+    });
+  });
+});
+
+// Hibernation is emulated here by constructing a new instance over the same sockets; the runtime's real
+// eviction and wake-up are verified on Cloudflare (I-24 / I-35), not by these local tests.
 describe("hibernation restore", () => {
+  it("fits a fully populated attachment into the 2,048-byte limit", async () => {
+    const id = "A".repeat(43);
+    const full: ConnectionAttachment = ConnectionAttachmentSchema.parse({
+      av: ATTACHMENT_VERSION,
+      sessionId: id,
+      sessionExpiresAt: Number.MAX_SAFE_INTEGER,
+      state: "MATCHED",
+      waitingSince: Number.MAX_SAFE_INTEGER,
+      queueExpiresAt: Number.MAX_SAFE_INTEGER,
+      matchId: "6f1c1e4e-8f0e-4b8e-9a51-1f2d3c4b5a69",
+      partnerSessionId: id,
+      lastMatchId: "7f1c1e4e-8f0e-4b8e-9a51-1f2d3c4b5a69",
+      lastPartnerSessionId: id,
+    });
+    expect(new TextEncoder().encode(JSON.stringify(full)).byteLength).toBeLessThan(2_048);
+
+    await runInDurableObject(coordinator(), (_instance, state) => {
+      const [, server] = Object.values(new WebSocketPair()) as [WebSocket, WebSocket];
+      state.acceptWebSocket(server, ["attachment-size-probe"]);
+      // The runtime enforces the limit on serialization.
+      server.serializeAttachment(full);
+      expect(server.deserializeAttachment()).toEqual(full);
+      server.serializeAttachment({ av: ATTACHMENT_VERSION, ended: true });
+      server.close(CloseCode.normal, "done");
+    });
+  });
+
   it("round-trips the attachment and restores it in a fresh instance", async () => {
     const { cookie, session } = await newSession();
     const client = await connect(cookie);

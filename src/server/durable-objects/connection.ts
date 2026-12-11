@@ -94,16 +94,45 @@ export function newAttachment(session: Session): ConnectionAttachment {
   };
 }
 
-/** The validated attachment of `ws`, or `null` if it is missing or unreadable. */
-export function readAttachment(ws: WebSocket): ConnectionAttachment | null {
+/**
+ * Attachment of a connection that is over (replaced, expired, invalid, closed) but whose socket may still
+ * linger in `ctx.getWebSockets()` while CLOSING. It carries no ids or state, so nothing — a restore after
+ * hibernation, a late frame or a late close — can act on the old connection's session or match again.
+ */
+export const EndedAttachmentSchema = z.strictObject({
+  av: z.literal(ATTACHMENT_VERSION),
+  ended: z.literal(true),
+});
+
+export type EndedAttachment = z.infer<typeof EndedAttachmentSchema>;
+
+/** Rewrite `ws`'s attachment to the terminal marker. Call before closing a connection the server ends. */
+export function markEnded(ws: WebSocket): void {
+  ws.serializeAttachment({ av: ATTACHMENT_VERSION, ended: true } satisfies EndedAttachment);
+}
+
+/** What the attachment of `ws` says: a live connection, an ended one, or nothing trustworthy. */
+export type SocketRecord =
+  | { kind: "live"; attachment: ConnectionAttachment }
+  | { kind: "ended" }
+  | { kind: "invalid" };
+
+export function readSocket(ws: WebSocket): SocketRecord {
   let raw: unknown;
   try {
     raw = ws.deserializeAttachment();
   } catch {
-    return null;
+    return { kind: "invalid" };
   }
+  if (EndedAttachmentSchema.safeParse(raw).success) return { kind: "ended" };
   const parsed = ConnectionAttachmentSchema.safeParse(raw);
-  return parsed.success ? parsed.data : null;
+  return parsed.success ? { kind: "live", attachment: parsed.data } : { kind: "invalid" };
+}
+
+/** The validated attachment of a live connection, or `null` if it ended or is unreadable. */
+export function readAttachment(ws: WebSocket): ConnectionAttachment | null {
+  const record = readSocket(ws);
+  return record.kind === "live" ? record.attachment : null;
 }
 
 export function writeAttachment(ws: WebSocket, attachment: ConnectionAttachment): void {
