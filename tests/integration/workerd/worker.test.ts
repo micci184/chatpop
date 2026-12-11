@@ -1,7 +1,13 @@
-import { env, runInDurableObject } from "cloudflare:test";
+import { createExecutionContext, env, runInDurableObject } from "cloudflare:test";
 import { exports } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { MatchingCoordinator } from "../../../src/server/durable-objects/matching-coordinator";
+import type { AppBindings } from "../../../src/server/env";
+import worker from "../../../src/server/index";
+import {
+  API_SECURITY_HEADERS,
+  DOCUMENT_SECURITY_HEADERS,
+} from "../../../src/server/security/headers";
 
 // Dispatches straight to the Worker's fetch handler, i.e. what the asset router does for
 // `run_worker_first` paths and for requests it does not answer itself.
@@ -29,6 +35,62 @@ describe("Worker entrypoint", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("text/html");
     expect(await res.text()).toContain('data-testid="spa-shell"');
+  });
+});
+
+function expectHeaders(res: Response, headers: Readonly<Record<string, string>>): void {
+  for (const [name, value] of Object.entries(headers)) expect(res.headers.get(name)).toBe(value);
+}
+
+// The SPA shell and assets served by Static Assets themselves are covered against the built output in
+// tests/integration/routing/security-headers.test.ts.
+describe("security headers on Worker responses", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("adds the API headers (incl. Cache-Control: no-store) to /api/health", async () => {
+    const res = await fetchWorker("/api/health");
+    expect(res.status).toBe(200);
+    expectHeaders(res, API_SECURITY_HEADERS);
+  });
+
+  it.each(["/api", "/api/does-not-exist"])(
+    "adds the API headers to the JSON 404 for %s",
+    async (path) => {
+      const res = await fetchWorker(path);
+      expect(res.status).toBe(404);
+      expectHeaders(res, API_SECURITY_HEADERS);
+    },
+  );
+
+  it("adds the API headers to a 500 from app.onError and logs only the category", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    // No SESSION_SECRET: readSession throws, and only app.onError answers.
+    const bindings = { ...env, SESSION_SECRET: "" } as AppBindings;
+    const cookie = "__Host-chatpop_session=secret-cookie-value-must-not-be-logged";
+    const request = new Request("https://chatpop.test/api/session", {
+      headers: { Cookie: cookie, "CF-Connecting-IP": "203.0.113.7" },
+    });
+    const res = await worker.fetch(
+      request as Request<unknown, IncomingRequestCfProperties>,
+      bindings,
+      createExecutionContext(),
+    );
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "internal_error" });
+    expectHeaders(res, API_SECURITY_HEADERS);
+    expect(logged.mock.calls).toEqual([
+      [JSON.stringify({ event: "unhandled_error", category: "session_secret_misconfigured" })],
+    ]);
+  });
+
+  it("adds the document headers to the SPA shell served through ASSETS", async () => {
+    const res = await fetchWorker("/chat/some-client-route");
+    expect(res.status).toBe(200);
+    // Not the Vite dev server (`__CHATPOP_DEV_SERVER__` undefined): the production policy.
+    expectHeaders(res, DOCUMENT_SECURITY_HEADERS);
+    expect(res.headers.get("Cache-Control")).not.toBe("no-store");
   });
 });
 

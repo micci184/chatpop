@@ -317,5 +317,5 @@ in the two events it returns (ADR-002).
   `pnpm build` deliberately does not require `VITE_TURNSTILE_SITE_KEY` (CI has no secrets), so a production build
   without it succeeds and only fails closed at runtime. TODO(I-32): the deploy workflow must check that
   `VITE_TURNSTILE_SITE_KEY` is set, and is not a test sitekey, before building a deployable bundle.
-- **CSP (I-22).** Allow `https://challenges.cloudflare.com` in `script-src` and `frame-src` (or use a nonce with
-  `strict-dynamic` on the script).
+- **CSP (I-22).** `https://challenges.cloudflare.com` is allowed in `script-src` and `frame-src` only; see
+  docs/security-headers.md.

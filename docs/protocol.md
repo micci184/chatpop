@@ -54,6 +54,7 @@ The client state `VERIFYING` (plan §6) covers steps 1–4. Any failure there re
 
 All endpoints are same-origin JSON under `/api`. Error bodies are always exactly `{"error": "<HttpErrorCode>"}`
 (`HttpErrorBodySchema`) and never contain internals. `Retry-After` (seconds) accompanies 429 and may accompany 503.
+Every `/api` response carries `Cache-Control: no-store` and the security headers of docs/security-headers.md.
 
 ### `POST /api/session` — create an anonymous session
 
@@ -104,12 +105,16 @@ one must re-verify) and learn about an emergency stop with a readable status.
 
 ### `GET /api/ws?v=1` — WebSocket upgrade
 
+Clients build the URL with `websocketUrl(location)` (`src/shared/protocol`, `WEBSOCKET_QUERY`): exactly
+`wss://<host>/api/ws?v=1`, never with extra query parameters, which are rejected (`unsupported_version`, below).
+
 Plain HTTP errors are used only where no legitimate browser client needs to react:
 
 | Status | `error` | When |
 |---|---|---|
 | 403 | `forbidden_origin` | `Origin` missing or not allowed (Cross-Site WebSocket Hijacking). Nothing is accepted. |
 | 426 | `upgrade_required` | Not a WebSocket upgrade request |
+| 400 | `invalid_request` | `Sec-WebSocket-Protocol` present: chatpop negotiates no subprotocol and its client never offers one |
 
 #### Rejected upgrades
 
@@ -119,7 +124,7 @@ Origin, sends one fatal `error` frame and closes with the matching code. Nothing
 
 | Condition | `error.code` | Close | Client action |
 |---|---|---|---|
-| `v` query parameter missing or not `PROTOCOL_VERSION` | `unsupported_version` | `4000` | Reload the app |
+| Query is not exactly `?v=<PROTOCOL_VERSION>` (`v` missing, repeated or different, other parameters, other encodings) | `unsupported_version` | `4000` | Reload the app |
 | No cookie, unknown, tampered or expired session | `session_invalid` | `4401` | Re-verify (Turnstile), then reconnect |
 | `LIMITS.maxConnections` reached, or connection attempts too frequent (I-20) | `server_busy` + `retryAfterMs` | `4429` | Wait `retryAfterMs`, then let the user retry |
 | Emergency stop is on | `service_unavailable` | `4503` | Show maintenance; no automatic reconnect |
@@ -128,7 +133,7 @@ The rejecting Worker uses a `WebSocketPair` and never contacts the DO, so reject
 Accepted upgrades are forwarded with only an internal, non-secret `sessionId` (never the cookie value).
 
 Checks run in this order (`src/server/routes/websocket.ts`): Origin (`403`), `Upgrade: websocket` (`426`),
-emergency stop (I-20), `v`, session, connection-attempt limits (I-20). `LIMITS.maxConnections` is checked by the DO,
+no subprotocol (`400`), emergency stop (I-20), `v`, session, connection-attempt limits (I-20). `LIMITS.maxConnections` is checked by the DO,
 which knows every socket, and is answered the same way (`server_busy`, close `4429`); the session's own older socket
 does not count, because the new one replaces it (§7). A server fault during the upgrade — no usable
 `SESSION_SECRET`, or the DO unreachable — is a bare close `4500`. The endpoint is exactly `/api/ws`; it lives under
