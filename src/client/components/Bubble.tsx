@@ -31,7 +31,10 @@ export function Bubble({ author, text, className }: BubbleProps) {
         )}
       >
         <span className="sr-only">{authorLabel[author]}: </span>
-        {text}
+        {/* Isolated, content-directed text (protocol §3): bidi characters cannot leak into the UI. */}
+        <span dir="auto" className="block [unicode-bidi:plaintext]">
+          {text}
+        </span>
       </p>
     </div>
   );

@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from "react";
 import { Bubble, Button, Card, Dialog, Input, Logo, TextArea } from "../components";
+import { ChatPreview } from "./ChatPreview";
 
 /**
  * Dev-only component gallery for reviewing the Soft Pop foundations.
@@ -90,6 +91,7 @@ export function Gallery() {
         </div>
       </Section>
 
+      <ChatPreview />
       <Section title="Inputs">
         <Card className="flex flex-col gap-4">
           <Input
