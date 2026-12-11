@@ -14,7 +14,11 @@
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.worker.json --noEmit && tsc -p tsconfig.node.json --noEmit",
     "test": "vitest run",
-    "cf-typegen": "wrangler types src/server/worker-configuration.d.ts"
+    "cf-typegen": "wrangler types src/server/worker-configuration.d.ts",
+    "lint": "biome check --formatter-enabled=false .",
+    "lint:fix": "biome check --formatter-enabled=false --write .",
+    "format": "biome format --write .",
+    "format:check": "biome format ."
   },
   "dependencies": {
     "hono": "5.0.0",
@@ -22,6 +26,7 @@
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.10",
     "@cloudflare/vite-plugin": "1.72.1",
     "@types/node": "26.6.11",
     "@types/react": "19.3.3",
