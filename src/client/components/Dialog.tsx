@@ -78,6 +78,8 @@ export function Dialog({
       }}
       className={cx(
         "m-auto w-[calc(100%-2rem)] max-w-content rounded-card bg-surface p-0 text-text shadow-raised",
+        // Tall dialogs (the report form on a 320px phone, or with the soft keyboard up) scroll inside.
+        "max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain",
         "backdrop:bg-scrim",
         className,
       )}

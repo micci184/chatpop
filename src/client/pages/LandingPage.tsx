@@ -34,7 +34,7 @@ export function LandingPage({ onStart, verification }: LandingPageProps) {
   useDocumentTitle(BRANDING.name);
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-content flex-col px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pt-[max(2rem,env(safe-area-inset-top))]">
+    <div className="mx-auto flex min-h-dvh w-full max-w-content flex-col safe-px pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pt-[max(2rem,env(safe-area-inset-top))]">
       <main className="flex flex-1 flex-col items-center gap-4 text-center sm:gap-6">
         <header className="flex flex-col items-center gap-2 sm:gap-4">
           <h1 className="m-0">

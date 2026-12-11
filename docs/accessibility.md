@@ -1,0 +1,118 @@
+# Responsive layout and accessibility (I-17)
+
+Target: WCAG 2.2 AA on every screen of the chat flow, at any width from 320px, with keyboard, touch and
+screen readers (plan §8.2–§8.4). This page records what is checked, how, and what is still open.
+Re-run the checks below whenever a screen changes.
+
+## Automated checks (CI)
+
+| Check | Where | What it covers |
+|---|---|---|
+| axe-core 4.14 | `tests/unit/client/a11y.test.tsx` (helper `axe.ts`) | WCAG 2.0–2.2 A/AA + best-practice rules on the whole document for every screen and state: landing (incl. the human check running / failed / unavailable), terms, privacy, the App placeholder, waiting (all states and error kinds), chat (empty, messages with every send state, typing, safety progress), end (every reason, cooldown, joining, safety progress), error (every kind, retry waiting), the chat menu and every dialog (leave, block, report incl. its validation error). Serious and critical violations fail; minor / moderate ones fail too unless a test allows a rule with a reason (none is allowed today). |
+| Keyboard | same file, `keyboard operation` | Tab order and activation on every screen: landing (consent → start → footer links), legal, waiting, chat (menu → conversation → retry → composer → send; Escape closes the menu; tabbing out closes it), leave dialog (Escape cancels, focus returns to the menu button), end (actions → report → block; report dialog by keyboard), error. |
+| Focus on screen change | same file, `focus on screen change` | `useScreenFocus` moves focus to each flow screen's `<h1>` (landing → waiting → chat → end → error → landing), and the App shell does so after the landing CTA. Initial page load keeps the browser's focus. |
+| Structure | same file | Exactly one `<h1>` and one `<main>` per screen, a `<title>` per screen, a small fixed set of live regions per screen and no `aria-live="assertive"`. |
+| Contrast | `tests/unit/client/contrast.test.ts` | Every text / non-text token pair the screens use, computed from `public/assets/theme.css`, meets 4.5:1 / 3:1, and the ratios in [design-tokens.md](design-tokens.md) match the tokens. |
+| Document shell | `tests/unit/client/index-html.test.ts` | `<html lang="ja">`; the viewport meta keeps `viewport-fit=cover` and `interactive-widget=resizes-content` and does not block zoom. |
+
+happy-dom has no layout, so axe reports `color-contrast` as "incomplete" there, and `:focus-visible`, tap sizes
+and overflow cannot be measured. Those are covered by the browser check below.
+
+## Browser check (manual, `pnpm dev`)
+
+Run on 2026-12-11 in the Claude desktop app's browser pane (Chromium) against `pnpm dev`, every screen at
+320 / 375 / 390 / 768 / 1440px: the screens and previews `/`, `/terms`, `/privacy`, `/?gallery=waiting`
+(`state=` waiting, cancelled, expired, matched, error), `/?gallery=chat`, `/?gallery=ended` (`reason=` partner_left,
+left + `requeue=cooldown`, blocked, connection_lost) and `/?gallery=error` (`kind=` connection, unavailable, busy + `wait`).
+On each: axe 4.14 with the same tags **including `color-contrast`** (dev mock panel excluded), horizontal overflow
+(`scrollWidth` vs. viewport) and the size of every visible link / button / field (≥ 44 × 44px, or its label).
+Result: no violations, no incomplete contrast results, no horizontal scroll, no target under 44px.
+The chat menu and the leave / block / report dialogs (report with its validation error) were also checked with axe
+in the browser: no violations, and closing a dialog returns focus to the menu button.
+
+Soft keyboard: the browser pane cannot open a real one, so the chat screen was checked at 375 × 400px, which is what
+`interactive-widget=resizes-content` produces on Android while the keyboard is up, with the composer focused and
+typing. This found a bug, fixed here: the bubbles' visually hidden author labels were positioned outside the message
+scroller, so the screen box overflowed and the browser scrolled it to reveal the caret, pushing the header off screen.
+The scroller is now the labels' containing block (`relative`), and nothing overflows the screen box.
+
+Screenshots are linked from the PR (not committed).
+
+## Checklist
+
+### Layout (plan §8.3)
+
+- [x] Mobile: full width, `min-h-dvh` (chat: a fixed `h-dvh` box), `viewport-fit=cover` with
+  `env(safe-area-inset-*)` top / bottom and, through the `safe-px` utility, left / right (landscape notch).
+- [x] PC: content centered at `--content-max` (560px).
+- [x] No horizontal scroll at 320px; long words and URLs wrap (`overflow-wrap:anywhere` in bubbles).
+- [x] Soft keyboard: `interactive-widget=resizes-content` (Chrome for Android) and the `visualViewport` fallback in
+  `ChatPage` (iOS Safari) keep the composer above the keyboard ([chat-ui.md](chat-ui.md#mobile)).
+- [x] Dialogs fit small screens: `max-h-[calc(100dvh-2rem)]` and scroll inside.
+- [x] Text uses rem sizes (root 100%) and zoom is not blocked; inputs are 16px, so iOS does not zoom on focus.
+
+### Touch targets
+
+- [x] Every button, link, field, checkbox / radio label and menu entry is at least 44 × 44px (`tap-target`,
+  `--tap-target`), including footer links, the legal pages' links and dialog buttons.
+
+### Keyboard (WCAG 2.1.1, 2.1.2, 2.4.3, 2.4.7, 2.4.11)
+
+- [x] Every screen and dialog works with the keyboard alone; Tab order follows the reading order.
+- [x] Visible focus everywhere: a 3px `--color-focus` ring (≥ 3:1 on pink, surface and accent). The conversation
+  region draws it inside, so the screen edge cannot clip it.
+- [x] No keyboard trap, except modal dialogs (native `showModal()`), which Escape closes.
+- [x] Escape: closes the chat menu (focus back to the menu button) and every dialog (focus back to its opener; a
+  dialog opened from the chat menu returns focus to the menu button, since the menu entry is hidden by then).
+- [x] The chat menu closes when focus leaves it.
+- [x] Disabled-but-explained actions use `aria-disabled` and stay focusable, with the reason linked by
+  `aria-describedby` (search again during the cooldown, retry while waiting, start while the check runs).
+
+### Focus management on screen change
+
+- [x] The App shell (`useScreenFocus`) focuses the new screen's `<h1>` (`tabindex="-1"`, not a Tab stop) and scrolls
+  to the top. Reading the focused heading is the announcement; no separate live region repeats it.
+- [x] Within a screen: the waiting screen moves focus to the next action (or its heading) on state changes; the end
+  and error screens focus their heading on mount; a finished block / report keeps focus in its section.
+
+### Screen readers
+
+- [x] `<html lang="ja">`; the English tagline has `lang="en"`.
+- [x] One `<h1>` per screen (landing: the logo, alt "chatpop"); `<main>` on every screen; landing and legal pages
+  also have a header / footer, the footer links a labelled `<nav>`.
+- [x] Document title per screen: "chatpop" (landing), "<screen> | chatpop" elsewhere; the waiting title follows its
+  state, the chat screen is "チャット中 | chatpop".
+- [x] Icon-only controls have names (chat menu "メニュー"); decorative SVGs are `aria-hidden`; the send button has
+  visible text.
+- [x] Live regions are few and quiet: waiting (1 status), chat (composer error, partner messages and failed sends,
+  report / block progress), end (requeue ready, safety progress), error (retry ready), human check (status + alert).
+  No screen announces its own arrival twice. Chat bubbles prefix the author for screen readers.
+- [x] State is never shown by color alone (text labels, weight, icons).
+
+### Reduced Motion (plan §8.4)
+
+- [x] All durations come from the motion tokens, which are 0ms under `prefers-reduced-motion: reduce`.
+- [x] Button press scale is `motion-safe:` only.
+- [x] Waiting bob and match pop: removed (CSS media query and `useReducedMotion`); the chat takes over without the
+  320ms delay.
+- [x] Chat "new messages" scroll is instant instead of smooth.
+- [x] Dialogs have no open / close animation.
+- [x] A global safety net in `src/client/styles/index.css` stops any animation, transition or smooth scroll added
+  later under Reduced Motion.
+
+### Contrast
+
+- [x] All pairs in use pass AA ([design-tokens.md](design-tokens.md#contrast-wcag-22-aa), checked by test and by axe
+  in the browser). `muted` and `danger` text only appear on `surface`.
+
+## Known limits / not yet done
+
+- **Real devices and screen readers are not tested yet**: VoiceOver (iOS / macOS), TalkBack and NVDA need a manual
+  pass, as do the iOS Safari soft-keyboard path (`visualViewport`) and landscape notch insets on a real iPhone. The
+  soft keyboard was only approximated by a short viewport (see above).
+- The Cloudflare Turnstile widget is a third-party iframe and was not part of the checks; its own accessibility is
+  Cloudflare's. The surrounding "human check" section labels it, announces its status and offers a retry button.
+- The waiting, chat, end and error screens are still shown through dev previews; the App shell renders
+  placeholders until I-18 wires the connection. `useScreenFocus` already applies to the real screens once wired.
+- Windows High Contrast / forced colors is not specifically styled; the focus ring uses `outline`, which forced
+  colors keeps.

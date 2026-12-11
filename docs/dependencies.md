@@ -23,6 +23,7 @@ Checked on 2026-12-11 (I-01) with Node.js 22.20.0 and pnpm 11.9.0.
 | @fontsource/nunito | 5.3.1 | I-05. Self-hosted Nunito 800 (Latin subset), SIL OFL 1.1; avoids external font requests. See `docs/design-tokens.md` |
 | @testing-library/react / dom / user-event | 16.3.3 / 10.4.2 / 14.6.14 | I-05. Component tests (render, keyboard, focus) |
 | happy-dom | 21.0.4 | I-05. DOM environment for component tests; implements `HTMLDialogElement.showModal` |
+| axe-core | 4.14.1 | I-17. Automated accessibility checks in the component tests (`tests/unit/client/axe.ts`). Used directly, without `vitest-axe` / `jest-axe` wrappers; verified to run under happy-dom 21.0.4 (all rules except `color-contrast`, which needs layout and is reported as incomplete there). No dependencies, no install scripts. MPL-2.0, dev-only: not bundled into the SPA |
 
 No package is used for Cloudflare Turnstile (I-19): the Worker calls Siteverify with `fetch`, and the SPA loads
 Cloudflare's script from `challenges.cloudflare.com` at runtime (Cloudflare requires it not to be bundled, proxied or

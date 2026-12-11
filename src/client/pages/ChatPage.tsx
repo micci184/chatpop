@@ -12,6 +12,7 @@ import {
   type SafetyActionStatus,
   safetyStatusText,
 } from "../features/safety/status";
+import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { cx } from "../lib/cx";
 
 /**
@@ -82,6 +83,9 @@ function useKeyboardViewport(): ViewportBox | null {
   return box;
 }
 
+/** Document title while chatting (WCAG 2.4.2); the partner is anonymous, so it never changes. */
+export const CHAT_DOCUMENT_TITLE = "チャット中 | chatpop";
+
 /** Chat screen: top bar with the end menu, the conversation, and the fixed composer. */
 export function ChatPage({
   messages,
@@ -95,12 +99,15 @@ export function ChatPage({
   reportStatus = "available",
   blockStatus = "available",
 }: ChatPageProps) {
+  useDocumentTitle(CHAT_DOCUMENT_TITLE);
   const keyboardViewport = useKeyboardViewport();
   const [blockOpen, setBlockOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
 
   return (
     <div
+      // Nothing may overflow this box: the browser still scrolls an `overflow: hidden` box to show
+      // the caret, which would shift the whole screen (see MessageList's scroller).
       className="fixed inset-x-0 top-0 flex h-dvh w-full justify-center overflow-hidden bg-background"
       style={
         keyboardViewport

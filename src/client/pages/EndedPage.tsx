@@ -99,7 +99,7 @@ export function EndedPage({
   return (
     <main
       aria-labelledby={headingId}
-      className="flex min-h-dvh flex-col items-center justify-center bg-background px-4 pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] text-center"
+      className="flex min-h-dvh flex-col items-center justify-center bg-background safe-px pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] text-center"
     >
       <div className="flex w-full max-w-content flex-col items-center gap-8">
         <span className="grid size-20 place-items-center rounded-pill bg-surface text-primary shadow-soft">

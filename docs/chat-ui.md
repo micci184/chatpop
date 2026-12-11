@@ -108,3 +108,6 @@ viewport; while it is smaller than the window or scrolled, the screen takes its 
 so the composer stays above the keyboard. Pinch-zoom (`visualViewport.scale ≠ 1`) is ignored. Neither path has been
 verified on a real device yet. Header and composer pad with `env(safe-area-inset-*)`. On wide screens the
 column is centered at `--content-max` (560px).
+Nothing may overflow the fixed box: browsers scroll even an `overflow: hidden` box to reveal the caret, which
+would push the header off screen while typing. The message scroller is therefore `relative`, so the bubbles'
+visually hidden author labels stay inside it (I-17, see [accessibility.md](accessibility.md)).
