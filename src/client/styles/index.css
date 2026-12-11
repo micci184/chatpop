@@ -1,0 +1,100 @@
+/*
+ * Client styles. Token values live only in public/assets/theme.css (linked from index.html);
+ * this file maps them to Tailwind utilities so `bg-primary` compiles to `var(--color-primary)`.
+ * `inline` makes utilities reference the brand variables directly; `reference` keeps Tailwind
+ * from emitting its own copies, so changing a token in theme.css restyles everything.
+ */
+@import "tailwindcss";
+@import "@fontsource/nunito/latin-800.css";
+
+/* Drop Tailwind's default palette, fonts, radii and shadows: only brand tokens are usable. */
+@theme {
+  --color-*: initial;
+  --font-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+  --ease-*: initial;
+}
+
+@theme inline reference {
+  --color-primary: var(--color-primary);
+  --color-background: var(--color-background);
+  --color-accent: var(--color-accent);
+  --color-surface: var(--color-surface);
+  --color-text: var(--color-text);
+  --color-muted: var(--color-muted);
+  --color-danger: var(--color-danger);
+  --color-on-primary: var(--color-on-primary);
+  --color-border: var(--color-border);
+  --color-focus: var(--color-focus);
+  --color-scrim: var(--color-scrim);
+
+  --font-body: var(--font-body);
+  --font-display: var(--font-display);
+
+  --radius-card: var(--radius-card);
+  --radius-control: var(--radius-control);
+  --radius-pill: var(--radius-pill);
+  --radius-bubble: var(--radius-bubble);
+  --radius-bubble-tail: var(--radius-bubble-tail);
+
+  --shadow-soft: var(--shadow-soft);
+  --shadow-raised: var(--shadow-raised);
+
+  --ease-standard: var(--ease-standard);
+  --ease-pop: var(--ease-pop);
+
+  --text-body: var(--font-size-body);
+  --text-body--line-height: var(--line-height-body);
+  --text-lead: var(--font-size-lead);
+  --text-lead--line-height: 1.5;
+  --text-title: var(--font-size-title);
+  --text-title--line-height: 1.3;
+  --text-display: var(--font-size-display);
+  --text-display--line-height: 1.2;
+
+  --container-content: var(--content-max);
+}
+
+/* Motion durations as utilities: `duration-fast`, `duration-normal`, `duration-match`. */
+@utility duration-fast {
+  transition-duration: var(--motion-fast);
+}
+@utility duration-normal {
+  transition-duration: var(--motion-normal);
+}
+@utility duration-match {
+  transition-duration: var(--motion-match);
+}
+/* Minimum touch target (44px). */
+@utility tap-target {
+  min-height: var(--tap-target);
+  min-width: var(--tap-target);
+}
+
+@layer base {
+  html {
+    background: var(--color-background);
+    color: var(--color-text);
+    font-family: var(--font-body);
+    font-size: var(--font-size-body);
+    line-height: var(--line-height-body);
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    min-height: 100dvh;
+  }
+  /* Italics are not part of the brand. */
+  em,
+  i,
+  cite,
+  address,
+  dfn,
+  var {
+    font-style: normal;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+}

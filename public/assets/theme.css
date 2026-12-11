@@ -1,5 +1,12 @@
-/* chatpop — Soft Pop brand tokens */
+/* chatpop — Soft Pop brand tokens
+ *
+ * This file is the single source of every color in the UI. Components never use hex values;
+ * they reference these custom properties directly or through the Tailwind utilities mapped
+ * in src/client/styles/index.css. Contrast for the pairs in use: docs/design-tokens.md.
+ * The approved brand values (primary … danger) must not change without review.
+ */
 :root {
+  /* Color — approved brand palette (plan §8.2) */
   --color-primary: #4620B5;
   --color-background: #FFBDE1;
   --color-accent: #D8C5FF;
@@ -7,12 +14,54 @@
   --color-text: #292039;
   --color-muted: #655777;
   --color-danger: #A92350;
+
+  /* Color — derived roles */
+  --color-on-primary: #FFFFFF; /* text/icons on primary or danger fills */
+  --color-border: var(--color-muted); /* control boundaries on surface (non-text contrast >= 3:1) */
+  --color-focus: var(--color-primary);
+  --color-scrim: color-mix(in srgb, var(--color-text) 45%, transparent);
+
+  /* Spacing scale (Tailwind: 1=4px, 2=8px, 3=12px, 4=16px, 6=24px, 8=32px, 12=48px) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+
+  /* Shape */
   --radius-card: 24px;
   --radius-control: 16px;
-  --motion-fast: 120ms;
-  --motion-normal: 220ms;
+  --radius-pill: 999px;
+  --radius-bubble: 20px;
+  --radius-bubble-tail: 6px;
+
+  /* Elevation — soft, blurred and tinted; never hard offset shadows */
+  --shadow-soft: 0 8px 24px color-mix(in srgb, var(--color-primary) 14%, transparent);
+  --shadow-raised: 0 16px 40px color-mix(in srgb, var(--color-primary) 20%, transparent);
+
+  /* Typography — no external font requests (see docs/design-tokens.md) */
+  --font-body: system-ui, -apple-system, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP",
+    "Yu Gothic UI", "Meiryo", sans-serif;
+  --font-display: "Nunito", var(--font-body);
+  --font-size-body: 16px;
+  --font-size-lead: 18px;
+  --font-size-title: 24px;
+  --font-size-display: 32px;
+  --line-height-body: 1.6;
+
+  /* Motion (plan §8.4) */
+  --motion-fast: 120ms; /* button press */
+  --motion-normal: 220ms; /* screen transition, 180–240ms */
+  --motion-match: 320ms; /* match established, 250–400ms */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-pop: cubic-bezier(0.34, 1.4, 0.64, 1);
+
+  /* Layout */
+  --tap-target: 44px;
   --content-max: 560px;
 }
 @media (prefers-reduced-motion: reduce) {
-  :root { --motion-fast: 0ms; --motion-normal: 0ms; }
+  :root { --motion-fast: 0ms; --motion-normal: 0ms; --motion-match: 0ms; }
 }

@@ -11,5 +11,8 @@
     "src/shared",
     "src/config",
     "tests"
+  ],
+  "exclude": [
+    "tests/unit/client"
   ]
 }
