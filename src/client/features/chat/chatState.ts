@@ -31,8 +31,8 @@ export interface OwnChatMessage {
   /** Stable local key (React key); survives retries. */
   key: string;
   /**
-   * Correlation id of the `chat.send`. A retry reuses it, so a server that already accepted the
-   * first attempt can recognize the duplicate (dedupe is not implemented yet; see I-09 / I-11).
+   * Correlation id of the `chat.send`; a retry reuses it. Retries only follow attempts the server
+   * rejected (no `chat.ack`, nothing relayed) and never cross a reconnect, so the server needs no dedupe.
    */
   clientMsgId: ClientMessageId;
   text: string;

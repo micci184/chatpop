@@ -144,6 +144,8 @@ in the two events it returns (ADR-002).
 - **Answers and order.** The partner gets `chat.message`, the sender `chat.ack` (accepted and relayed, not a
   delivery receipt), both with the same server `sentAt`; `clientMsgId` is not forwarded. One frame is handled at a
   time and sends are synchronous, so each side sees a pair's messages in the order the server accepted them.
+- **No dedupe.** A client retries only a send the server rejected (nothing was relayed) and never after a reconnect
+  (the chat is over), so reusing `clientMsgId` cannot duplicate a message and the server keeps no per-message state.
 - **Rate limit.** `LIMITS.messageRate` (per `sessionId`, `rate_limited`) is out of scope for I-09 and is enforced by
   I-20 at the marked hook in `handleEvent`, after the match check (rule 3).
 
