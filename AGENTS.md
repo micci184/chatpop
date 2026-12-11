@@ -1,7 +1,7 @@
 # AGENTS.md
 
 Guidance for AI coding agents (Claude Code and others) working in this repository.
-The full plan lives in `docs/chatpop-implementation-plan.md`; GitHub Issues `[I-xx]` are the unit of work.
+The full plan lives in `docs/implementation-plan.md`; GitHub Issues `[I-xx]` are the unit of work.
 
 ## Project
 
