@@ -32,7 +32,13 @@ the font decision and the contrast checks for the color pairs actually used.
 Under `prefers-reduced-motion: reduce` every duration token becomes `0ms`, and transform
 effects (e.g. the button press scale) are only applied with Tailwind's `motion-safe:` variant,
 so the UI stays static. Tailwind's default transition duration/easing point at the motion tokens,
-so a bare `transition` also becomes 0ms. No blinking or looping animation is used.
+so a bare `transition` also becomes 0ms. No blinking animation is used.
+
+The only looping animation is the gently bobbing speech bubble on the matchmaking screen
+(`src/client/features/matching/matching.css`: an 8px rise and fall, no opacity or color change),
+plus a one-off 320ms pop-in when a match is found. Under Reduced Motion both are removed: the
+CSS drops them in a `prefers-reduced-motion` query and the components skip the classes
+(`useReducedMotion`), so the screen is static.
 
 ### Removed Tailwind defaults
 

@@ -1,0 +1,43 @@
+/*
+ * Motion for the matchmaking screen (plan §8.4). Values come from the tokens in
+ * public/assets/theme.css; only small translate / scale / opacity changes are used.
+ * Under Reduced Motion both animations are removed (the components also skip the classes).
+ */
+
+/* Waiting: the speech bubble rises and settles gently. No flashing, no color change. */
+@keyframes matching-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+.matching-bob {
+  animation: matching-bob 1.8s var(--ease-standard) infinite;
+}
+
+/* Match found: one short pop-in (--motion-match, 320ms), then still. */
+@keyframes matching-pop {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.matching-pop {
+  animation: matching-pop var(--motion-match) var(--ease-pop) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .matching-bob,
+  .matching-pop {
+    animation: none;
+  }
+}
