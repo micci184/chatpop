@@ -182,13 +182,16 @@ in the two events it returns (ADR-002).
 
 A Durable Object has exactly one alarm, so every deadline is multiplexed into it. `src/server/matching/expiry.ts`
 holds the pure parts, with the clock passed in: `expireWaiters(state, now)` (every `WAITING` connection with
-`queueExpiresAt <= now` → `IDLE` + `queue.left{expired}`) and `nextDeadline(...)` (the earliest `sessionExpiresAt` /
-`queueExpiresAt` of the live connections).
+`queueExpiresAt <= now` → `IDLE` + `queue.left{expired}`) and `nextDeadline(sessionExpiries, state)` (the earliest
+session expiry of the live connections or `queueExpiresAt` of the waiters in `state`).
 
 - **One alarm, always the earliest deadline.** The DO re-arms the alarm after every accept, close, error, alarm run
-  and every frame that changed matching state (relaying changes none, so `chat.send` does not touch storage). The
-  deadlines are read from the attachments, so a hibernated object keeps them and its alarm; a waiter restored after
-  hibernation keeps its original `queueExpiresAt`.
+  and every frame that changed matching state (relaying changes none, so `chat.send` does not touch storage). Each
+  deadline comes from the source its expiry step reads: session expiries from the live attachments (which the alarm
+  walks), queue deadlines from the in-memory queue (which `expireWaiters` walks), so a run always clears what armed
+  it. Memory is rebuilt from the attachments after hibernation, so a restored waiter keeps its `queueExpiresAt` and
+  the stored alarm stays valid. A deadline still due right after a run can only be a broken invariant: it is pushed
+  back by `OVERDUE_RETRY_MS` (1 s) and logged by category, never re-armed in the past (no busy loop).
 - **An alarm run** handles what is due at that moment, in order: (1) sessions past `sessionExpiresAt` are ended in
   every state with `error{session_expired, fatal}` + close `4401` (a waiter leaves the queue without `queue.left`; a
   chat ends with the partner's `chat.ended{partner_disconnected}`; an `ENDED` side's `lastMatchId` /
@@ -201,7 +204,7 @@ holds the pure parts, with the clock passed in: `expireWaiters(state, now)` (eve
   toward `queue_full`, and a `queue.cancel` crossing the timeout gets `queue.left{expired}` then `invalid_state`.
 - **Nothing else grows.** All server state is per connection (memory + attachment) and goes with the connection; the
   only DO storage in use is the alarm. Per-session limit state (I-20) must be deleted at `sessionExpiresAt` through this
-  same alarm.
+  same alarm, and a queue expiry counts as leaving the queue for the requeue cooldown (hook in `expireQueue`).
 - **Not detected:** a client that vanished without the edge ever closing its socket. Heartbeats are auto-responded, so
   such a socket stays until the edge closes it or its session expires (24 h). Heartbeat-based sweeping
   (`getWebSocketAutoResponseTimestamp`) would need periodic wake-ups and is left for later if this is seen in practice.

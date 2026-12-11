@@ -15,6 +15,7 @@ import {
   type Applied,
   addConnection,
   cancel,
+  earliestQueueExpiry,
   emptyMatchingState,
   expireWaiters,
   type JoinContext,
@@ -25,6 +26,7 @@ import {
   nextDeadline,
   noCooldown,
   noExclusion,
+  OVERDUE_RETRY_MS,
   partnerOf,
   relay,
   relayTyping,
@@ -97,8 +99,8 @@ export type ConnectionEndCause = "closed" | "error" | "replaced" | "expired" | "
  *
  * Expiry (I-12) is driven by the object's single alarm, because heartbeats are auto-responded and never
  * wake the object. Every deadline is multiplexed into it: the alarm is armed for the earliest
- * `sessionExpiresAt` / `queueExpiresAt` of the live connections (`nextDeadline`, read from the
- * attachments, so it survives hibernation) and re-armed after every change. A run ends expired sessions
+ * `sessionExpiresAt` (live attachments) / `queueExpiresAt` (in-memory queue, rebuilt from attachments
+ * after hibernation) via `nextDeadline`, and re-armed after every change. A run ends expired sessions
  * (`session_expired`, close `4401`, in any state), sweeps connections memory still holds whose socket is
  * no longer live, and returns expired waiters to `IDLE` (`queue.left{expired}`). It acts only on what is
  * due at that moment, so a late or repeated alarm is harmless. The same checks run when a frame arrives
@@ -120,10 +122,18 @@ export class MatchingCoordinator extends DurableObject<Env> {
   private typingForwarded = new WeakMap<WebSocket, TypingForwarded>();
 
   /**
-   * How long a new queue entry may wait (`LIMITS.queueTimeoutMs`). An instance field only so integration
-   * tests can shorten it on their own instance and watch the real alarm fire; nothing else changes it.
+   * How long a new queue entry may wait (`LIMITS.queueTimeoutMs`).
+   *
+   * @internal Test seam only: integration tests shorten it on their own instance (`runInDurableObject`)
+   * to watch the real alarm fire. Production code never assigns it; it is not reachable from any request.
    */
   queueTimeoutMs: number = LIMITS.queueTimeoutMs;
+
+  /**
+   * Earliest `queueExpiresAt` in memory (`earliestQueueExpiry`), kept in step with `this.matching` by
+   * `apply`, so a frame skips the queue scan until a waiter is actually due.
+   */
+  private nextQueueExpiry: number | null = null;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -219,20 +229,35 @@ export class MatchingCoordinator extends DurableObject<Env> {
     }
     this.sweepOrphans();
     this.expireQueue(now);
-    await this.scheduleExpiryAlarm();
+    await this.scheduleExpiryAlarm(now);
   }
 
   /**
-   * Arm the alarm for the earliest session or queue expiry among live connections, or clear it if there
-   * are none. Writes only when the deadline changed, so it is cheap to call after every transition.
+   * Arm the alarm for the earliest session expiry (live attachments, as `alarm` reads them) or queue
+   * expiry (memory, as `expireQueue` reads it), or clear it if there is none. Writes only when the
+   * deadline changed, so it is cheap to call after every transition.
+   *
+   * `afterRunAt` is set by `alarm` once it has handled everything due at that time. A deadline that is
+   * still due then breaks an invariant (nothing due should be left); re-arming it in the past would fire
+   * the alarm again at once and loop, so it is pushed back by `OVERDUE_RETRY_MS` and logged (category
+   * only).
    */
-  private async scheduleExpiryAlarm(): Promise<void> {
-    const deadlines: ConnectionAttachment[] = [];
+  private async scheduleExpiryAlarm(afterRunAt?: number): Promise<void> {
+    const sessionExpiries: number[] = [];
     for (const ws of this.ctx.getWebSockets()) {
       const attachment = this.liveAttachment(ws);
-      if (attachment) deadlines.push(attachment);
+      if (attachment) sessionExpiries.push(attachment.sessionExpiresAt);
     }
-    const next = nextDeadline(deadlines);
+    let next = nextDeadline(sessionExpiries, this.matching);
+    if (afterRunAt !== undefined && next !== null && next <= afterRunAt) {
+      console.error(
+        JSON.stringify({ event: "matching_invariant_violated", category: "deadline_overdue" }),
+      );
+      next = afterRunAt + OVERDUE_RETRY_MS;
+    }
+    // Skipping the write is safe inside `alarm` too: every remaining deadline is later than `afterRunAt`,
+    // which is at or after the firing time (everything due was just handled, anything overdue was pushed
+    // back above), so `next` can never equal the alarm being run and a needed re-arm is never skipped.
     const current = await this.ctx.storage.getAlarm();
     if (next === current) return;
     if (next === null) {
@@ -317,8 +342,14 @@ export class MatchingCoordinator extends DurableObject<Env> {
     sendFatalAndClose(ws, "session_expired");
   }
 
-  /** Return every waiter past `queueExpiresAt` to `IDLE` with `queue.left{expired}` (protocol §5). */
+  /**
+   * Return every waiter past `queueExpiresAt` to `IDLE` with `queue.left{expired}` (protocol §5). Skips
+   * the scan while no waiter is due (`nextQueueExpiry`).
+   */
   private expireQueue(now: number): void {
+    if (this.nextQueueExpiry === null || this.nextQueueExpiry > now) return;
+    // Hook for I-20: a queue expiry also leaves the queue — record the requeue cooldown start
+    // (`lastQueueExitAt`) for each expired session, as `dropConnection` does.
     const result = expireWaiters(this.matching, now);
     if (result) this.apply(result);
   }
@@ -496,6 +527,7 @@ export class MatchingCoordinator extends DurableObject<Env> {
       }
     }
     this.matching = result.state;
+    this.nextQueueExpiry = earliestQueueExpiry(result.state);
     for (const { to, event } of result.send) {
       if (!broken.has(to)) this.send(to, event);
     }

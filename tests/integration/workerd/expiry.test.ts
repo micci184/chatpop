@@ -455,6 +455,66 @@ describe("orphan sweep", () => {
   });
 });
 
+describe("no alarm busy loop", () => {
+  it("ignores a past queueExpiresAt that only the attachment claims (deadline from memory)", async () => {
+    const stub = freshCoordinator();
+    const logged: unknown[] = [];
+    vi.spyOn(console, "error").mockImplementation((...args) => logged.push(...args));
+    const a = await connect(stub);
+    // Inconsistency: the attachment says WAITING with a deadline in the past, memory says IDLE.
+    await runInDurableObject(stub, (_instance, state) => {
+      for (const ws of state.getWebSockets(a.session.sessionId)) {
+        const current = readAttachment(ws) as ConnectionAttachment;
+        const now = Date.now();
+        ws.serializeAttachment({
+          ...current,
+          state: "WAITING",
+          waitingSince: now - 1_000,
+          queueExpiresAt: now - 500,
+        });
+      }
+    });
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    // Re-armed for the real next deadline, not in the past.
+    expect(await scheduledAlarm(stub)).toBe(a.session.expiresAt);
+    await settle();
+    expect(a.frames).toEqual([]);
+    expect(JSON.stringify(logged)).not.toContain("deadline_overdue");
+  });
+
+  it("pushes a deadline still due after a run back instead of re-arming in the past", async () => {
+    const stub = freshCoordinator();
+    const logged: unknown[] = [];
+    vi.spyOn(console, "error").mockImplementation((...args) => logged.push(...args));
+    await setQueueTimeout(stub, 200);
+    const a = await connect(stub);
+    a.send(JOIN);
+    const { expiresAt } = (await a.next()) as { expiresAt: number };
+    await runInDurableObject(stub, (instance, state) => {
+      // Break the queue step so the due waiter survives the run (an invariant violation).
+      Object.assign(instance, { expireQueue: () => {} });
+      // Keep the real alarm from firing on its own; runDurableObjectAlarm runs it on demand below.
+      return state.storage.setAlarm(expiresAt + 60_000);
+    });
+    await sleepUntil(expiresAt);
+    const before = Date.now();
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    const rearmed = (await scheduledAlarm(stub)) as number;
+    expect(rearmed).toBeGreaterThan(before);
+    expect(rearmed).toBeLessThanOrEqual(Date.now() + 1_000);
+    expect(JSON.stringify(logged)).toContain("deadline_overdue");
+    expect(JSON.stringify(logged)).not.toContain(a.session.sessionId);
+
+    // Once the step works again, the next run clears it.
+    await runInDurableObject(stub, (instance) => {
+      Reflect.deleteProperty(instance, "expireQueue");
+    });
+    await runDurableObjectAlarm(stub);
+    expect(await a.next()).toEqual(LEFT_EXPIRED);
+    expect(await scheduledAlarm(stub)).toBe(a.session.expiresAt);
+  });
+});
+
 describe("privacy", () => {
   it("keeps no body, token or id of an expired connection in attachments, storage or logs", async () => {
     const stub = freshCoordinator();

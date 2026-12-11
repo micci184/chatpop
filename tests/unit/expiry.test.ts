@@ -3,6 +3,7 @@ import {
   type Applied,
   addConnection,
   cancel,
+  earliestQueueExpiry,
   emptyMatchingState,
   expireWaiters,
   isConsistentRecord,
@@ -217,49 +218,50 @@ describe("expiry races", () => {
 });
 
 describe("nextDeadline", () => {
+  const empty = emptyMatchingState<Key>();
+
   it("is null without connections", () => {
-    expect(nextDeadline([])).toBeNull();
+    expect(nextDeadline([], empty)).toBeNull();
   });
 
   it("is the earliest session expiry when nobody waits", () => {
-    expect(
-      nextDeadline([
-        { sessionExpiresAt: 3_000, queueExpiresAt: null },
-        { sessionExpiresAt: 2_000, queueExpiresAt: null },
-      ]),
-    ).toBe(2_000);
+    expect(nextDeadline([3_000, 2_000], withConnections("a", "b"))).toBe(2_000);
   });
 
   it("multiplexes queue and session deadlines: whichever comes first", () => {
-    expect(
-      nextDeadline([
-        { sessionExpiresAt: 9_000, queueExpiresAt: 1_500 },
-        { sessionExpiresAt: 2_000, queueExpiresAt: null },
-      ]),
-    ).toBe(1_500);
-    expect(
-      nextDeadline([
-        { sessionExpiresAt: 1_000, queueExpiresAt: 1_500 },
-        { sessionExpiresAt: 2_000, queueExpiresAt: null },
-      ]),
-    ).toBe(1_000);
+    const state = waiting(["a"]); // queue deadline T0 + TIMEOUT
+    expect(nextDeadline([T0 + 2 * TIMEOUT], state)).toBe(T0 + TIMEOUT);
+    expect(nextDeadline([T0 + 1], state)).toBe(T0 + 1);
   });
 
   it("moves to the next earliest once the first deadline is handled", () => {
+    const sessions = [T0 + 100 * TIMEOUT];
     const state = waiting(["a", "b"], 1_000);
-    const deadlines = (s: MatchingState<Key>) =>
-      [...s.records.values()].map((r) => ({
-        sessionExpiresAt: T0 + 100 * TIMEOUT,
-        queueExpiresAt: r.queueExpiresAt,
-      }));
-    expect(nextDeadline(deadlines(state))).toBe(T0 + TIMEOUT);
+    expect(nextDeadline(sessions, state)).toBe(T0 + TIMEOUT);
     const after = (expireWaiters(state, T0 + TIMEOUT) as Applied<Key>).state;
-    expect(nextDeadline(deadlines(after))).toBe(T0 + 1_000 + TIMEOUT);
+    expect(nextDeadline(sessions, after)).toBe(T0 + 1_000 + TIMEOUT);
     const none = (expireWaiters(after, T0 + 1_000 + TIMEOUT) as Applied<Key>).state;
-    expect(nextDeadline(deadlines(none))).toBe(T0 + 100 * TIMEOUT);
+    expect(nextDeadline(sessions, none)).toBe(T0 + 100 * TIMEOUT);
   });
 
   it("returns a deadline in the past as is (the alarm fires at once)", () => {
-    expect(nextDeadline([{ sessionExpiresAt: 5, queueExpiresAt: 1 }])).toBe(1);
+    expect(nextDeadline([5], empty)).toBe(5);
+  });
+
+  it("only counts deadlines expireWaiters would clear, so a run never leaves its own deadline due", () => {
+    // A record that claims a queue deadline but is not in the queue (an inconsistency) is ignored by
+    // both: otherwise the alarm would be armed for a deadline no run can clear.
+    const state = waiting(["a"]);
+    const record = state.records.get("a");
+    const stray: MatchingState<Key> = { ...state, queue: [] };
+    expect(record?.queueExpiresAt).toBe(T0 + TIMEOUT);
+    expect(earliestQueueExpiry(stray)).toBeNull();
+    expect(expireWaiters(stray, T0 + TIMEOUT)).toBeNull();
+    expect(nextDeadline([T0 + 100 * TIMEOUT], stray)).toBe(T0 + 100 * TIMEOUT);
+    // And after any run, nothing left is due at that time.
+    const many = waiting(["w1", "w2", "w3"], 500);
+    const now = T0 + TIMEOUT + 600;
+    const after = (expireWaiters(many, now) as Applied<Key>).state;
+    expect(nextDeadline([now + 1], after) as number).toBeGreaterThan(now);
   });
 });

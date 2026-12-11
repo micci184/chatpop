@@ -46,22 +46,40 @@ export function expireWaiters<K>(state: MatchingState<K>, now: number): Applied<
   };
 }
 
-/** The deadlines of one live connection, as its attachment stores them. */
-export interface ConnectionDeadlines {
-  readonly sessionExpiresAt: number;
-  /** Set only while `WAITING`. */
-  readonly queueExpiresAt: number | null;
-}
-
 /**
- * When the alarm must fire next: the earliest session or queue expiry among `connections`, or `null`
- * when there is nothing to wait for (no live connection). A deadline in the past is returned as is; the
- * alarm then fires at once.
+ * The earliest `queueExpiresAt` among the waiters `expireWaiters` would look at (queue members whose record
+ * is `WAITING`), or `null` if nobody waits. Deliberately read from the same in-memory state as
+ * `expireWaiters`: if the alarm deadline came from another source (attachments) and the two ever
+ * disagreed, an alarm could fire for a deadline that no run ever clears and re-arm in the past forever.
  */
-export function nextDeadline(connections: Iterable<ConnectionDeadlines>): number | null {
+export function earliestQueueExpiry<K>(state: MatchingState<K>): number | null {
   let earliest = Number.POSITIVE_INFINITY;
-  for (const { sessionExpiresAt, queueExpiresAt } of connections) {
-    earliest = Math.min(earliest, sessionExpiresAt, queueExpiresAt ?? Number.POSITIVE_INFINITY);
+  for (const key of state.queue) {
+    const record = state.records.get(key);
+    if (record?.state === "WAITING" && record.queueExpiresAt !== null) {
+      earliest = Math.min(earliest, record.queueExpiresAt);
+    }
   }
   return Number.isFinite(earliest) ? earliest : null;
 }
+
+/**
+ * When the alarm must fire next: the earliest of the live connections' session expiries and the queue
+ * deadlines of `state` (`earliestQueueExpiry`), or `null` when there is nothing to wait for. Each source
+ * is the one its expiry step reads: the DO ends sessions by walking the live attachments and expires
+ * waiters from memory. A deadline in the past is returned as is; the alarm then fires at once.
+ */
+export function nextDeadline<K>(
+  sessionExpiries: Iterable<number>,
+  state: MatchingState<K>,
+): number | null {
+  let earliest = earliestQueueExpiry(state) ?? Number.POSITIVE_INFINITY;
+  for (const sessionExpiresAt of sessionExpiries) earliest = Math.min(earliest, sessionExpiresAt);
+  return Number.isFinite(earliest) ? earliest : null;
+}
+
+/**
+ * Retry delay when a deadline is still due right after an alarm run handled everything due: that can only
+ * be an invariant violation, and re-arming in the past would fire the alarm again at once, forever.
+ */
+export const OVERDUE_RETRY_MS = 1_000;
