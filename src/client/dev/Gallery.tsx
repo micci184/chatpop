@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { Bubble, Button, Card, Dialog, Input, Logo, TextArea } from "../components";
 
 /**
@@ -14,7 +14,9 @@ export function Gallery() {
         <Logo width={200} />
         <p className="font-display text-lead font-extrabold text-primary">No names. Just vibes.</p>
         <p className="text-body text-text">知らない誰かと、気ままにおしゃべり。</p>
-        <p className="rounded-pill bg-surface px-4 py-1 text-body text-text">Component gallery (dev only)</p>
+        <p className="rounded-pill bg-surface px-4 py-1 text-body text-text">
+          Component gallery (dev only)
+        </p>
       </header>
 
       <Section title="Colors">
@@ -30,7 +32,10 @@ export function Gallery() {
               ["danger", "bg-danger text-on-primary"],
             ] as const
           ).map(([name, className]) => (
-            <div key={name} className={`rounded-control px-3 py-4 text-body font-bold shadow-soft ${className}`}>
+            <div
+              key={name}
+              className={`rounded-control px-3 py-4 text-body font-bold shadow-soft ${className}`}
+            >
               {name}
             </div>
           ))}
@@ -57,11 +62,18 @@ export function Gallery() {
 
       <Section title="Card">
         <Card as="section" aria-labelledby="gallery-card-title">
-          <h3 id="gallery-card-title" className="font-display text-title font-extrabold text-primary">
+          <h3
+            id="gallery-card-title"
+            className="font-display text-title font-extrabold text-primary"
+          >
             会話が終了しました
           </h3>
-          <p className="mt-2 text-body text-text">相手が会話を終了しました。また新しい誰かと話してみませんか？</p>
-          <p className="mt-2 text-body text-muted">補助テキストは surface 上でのみ muted を使います。</p>
+          <p className="mt-2 text-body text-text">
+            相手が会話を終了しました。また新しい誰かと話してみませんか？
+          </p>
+          <p className="mt-2 text-body text-muted">
+            補助テキストは surface 上でのみ muted を使います。
+          </p>
         </Card>
       </Section>
 
@@ -71,14 +83,20 @@ export function Gallery() {
           <Bubble author="own" text="散歩してたよ〜 天気よかった" />
           <Bubble
             author="partner"
-            text={"長い URL も折り返します: https://example.com/a/very/long/path/that/should/wrap/nicely/in/the/bubble\n改行もそのまま <b>HTMLは解釈しない</b>"}
+            text={
+              "長い URL も折り返します: https://example.com/a/very/long/path/that/should/wrap/nicely/in/the/bubble\n改行もそのまま <b>HTMLは解釈しない</b>"
+            }
           />
         </div>
       </Section>
 
       <Section title="Inputs">
         <Card className="flex flex-col gap-4">
-          <Input label="ニックネーム（例）" placeholder="入力してください" hint="ここに補足を表示します。" />
+          <Input
+            label="ニックネーム（例）"
+            placeholder="入力してください"
+            hint="ここに補足を表示します。"
+          />
           <Input label="エラー表示" defaultValue="!!!" error="使えない文字が含まれています。" />
           <TextArea label="メッセージ" placeholder="メッセージを入力" />
         </Card>

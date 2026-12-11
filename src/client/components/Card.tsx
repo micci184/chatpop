@@ -8,9 +8,6 @@ export interface CardProps extends HTMLAttributes<HTMLDivElement> {
 
 export function Card({ as: Tag = "div", className, ...rest }: CardProps) {
   return (
-    <Tag
-      className={cx("rounded-card bg-surface p-6 text-text shadow-soft", className)}
-      {...rest}
-    />
+    <Tag className={cx("rounded-card bg-surface p-6 text-text shadow-soft", className)} {...rest} />
   );
 }

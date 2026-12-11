@@ -61,7 +61,9 @@ describe("Card", () => {
 
 describe("Bubble", () => {
   it("renders message text as plain text, never as HTML", () => {
-    const { container } = render(<Bubble author="partner" text={'<img src=x onerror="alert(1)"><b>hi</b>'} />);
+    const { container } = render(
+      <Bubble author="partner" text={'<img src=x onerror="alert(1)"><b>hi</b>'} />,
+    );
     expect(container.querySelector("img")).toBeNull();
     expect(container.querySelector("b")).toBeNull();
     expect(container.textContent).toContain('<img src=x onerror="alert(1)"><b>hi</b>');
@@ -99,38 +101,38 @@ describe("Input / TextArea", () => {
   });
 });
 
-describe("Dialog", () => {
-  function Harness({ onClose }: { onClose?: () => void }) {
-    const [open, setOpen] = useState(false);
-    return (
-      <>
-        <Button onClick={() => setOpen(true)}>開く</Button>
-        <Dialog
-          open={open}
-          onClose={() => {
-            onClose?.();
-            setOpen(false);
-          }}
-          title="終了しますか？"
-          description="戻れません。"
-          actions={<Button onClick={() => setOpen(false)}>閉じる</Button>}
-        />
-      </>
-    );
-  }
+function DialogHarness({ onClose }: { onClose?: () => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button onClick={() => setOpen(true)}>開く</Button>
+      <Dialog
+        open={open}
+        onClose={() => {
+          onClose?.();
+          setOpen(false);
+        }}
+        title="終了しますか？"
+        description="戻れません。"
+        actions={<Button onClick={() => setOpen(false)}>閉じる</Button>}
+      />
+    </>
+  );
+}
 
+describe("Dialog", () => {
   it("opens as a labelled modal and closes on Escape (cancel)", async () => {
     const onClose = vi.fn();
-    render(<Harness onClose={onClose} />);
+    render(<DialogHarness onClose={onClose} />);
     expect(screen.queryByRole("dialog")).toBeNull();
 
     await userEvent.click(screen.getByRole("button", { name: "開く" }));
     const dialog = screen.getByRole("dialog", { name: "終了しますか？" }) as HTMLDialogElement;
     expect(dialog.open).toBe(true);
     expect(dialog.getAttribute("aria-describedby")).toBeTruthy();
-    expect(document.getElementById(dialog.getAttribute("aria-describedby") ?? "")?.textContent).toBe(
-      "戻れません。",
-    );
+    expect(
+      document.getElementById(dialog.getAttribute("aria-describedby") ?? "")?.textContent,
+    ).toBe("戻れません。");
 
     // Browsers turn Escape on a modal <dialog> into a cancelable `cancel` event; happy-dom does
     // not, so dispatch that event directly to exercise the component's handling of it.
@@ -142,7 +144,7 @@ describe("Dialog", () => {
   });
 
   it("closes from an action button", async () => {
-    render(<Harness />);
+    render(<DialogHarness />);
     await userEvent.click(screen.getByRole("button", { name: "開く" }));
     const dialog = screen.getByRole("dialog") as HTMLDialogElement;
     await userEvent.click(screen.getByRole("button", { name: "閉じる" }));
@@ -150,7 +152,7 @@ describe("Dialog", () => {
   });
 
   it("returns focus to the opener after closing", async () => {
-    render(<Harness />);
+    render(<DialogHarness />);
     const opener = screen.getByRole("button", { name: "開く" });
     await userEvent.click(opener);
     await userEvent.click(screen.getByRole("button", { name: "閉じる" }));
@@ -159,7 +161,7 @@ describe("Dialog", () => {
 
   it("reports a native close so it can be reopened", async () => {
     const onClose = vi.fn();
-    render(<Harness onClose={onClose} />);
+    render(<DialogHarness onClose={onClose} />);
     await userEvent.click(screen.getByRole("button", { name: "開く" }));
     const dialog = screen.getByRole("dialog") as HTMLDialogElement;
 
@@ -173,7 +175,7 @@ describe("Dialog", () => {
 
   it("closes on a backdrop click but not on a drag that starts inside the content", async () => {
     const onClose = vi.fn();
-    render(<Harness onClose={onClose} />);
+    render(<DialogHarness onClose={onClose} />);
     await userEvent.click(screen.getByRole("button", { name: "開く" }));
     const dialog = screen.getByRole("dialog") as HTMLDialogElement;
 

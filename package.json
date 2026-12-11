@@ -14,7 +14,11 @@
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.worker.json --noEmit && tsc -p tsconfig.node.json --noEmit",
     "test": "vitest run",
-    "cf-typegen": "wrangler types src/server/worker-configuration.d.ts"
+    "cf-typegen": "wrangler types src/server/worker-configuration.d.ts",
+    "lint": "biome check --formatter-enabled=false --error-on-warnings .",
+    "lint:fix": "biome check --formatter-enabled=false --write .",
+    "format": "biome format --write .",
+    "format:check": "biome format ."
   },
   "dependencies": {
     "@fontsource/nunito": "5.3.1",
@@ -23,6 +27,7 @@
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.10",
     "@cloudflare/vite-plugin": "1.72.1",
     "@tailwindcss/vite": "4.3.5",
     "@testing-library/dom": "10.4.2",

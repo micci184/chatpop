@@ -1,4 +1,9 @@
-import { useId, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from "react";
+import {
+  type InputHTMLAttributes,
+  type ReactNode,
+  type TextareaHTMLAttributes,
+  useId,
+} from "react";
 import { cx } from "../lib/cx";
 
 interface FieldOwnProps {
@@ -76,7 +81,15 @@ export function Input({ label, hint, error, hideLabel, className, ...rest }: Inp
 
 export type TextAreaProps = FieldOwnProps & Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "id">;
 
-export function TextArea({ label, hint, error, hideLabel, className, rows = 3, ...rest }: TextAreaProps) {
+export function TextArea({
+  label,
+  hint,
+  error,
+  hideLabel,
+  className,
+  rows = 3,
+  ...rest
+}: TextAreaProps) {
   const { id, hintId, errorId, describedBy } = useFieldIds(hint, error);
   return (
     <FieldShell {...{ id, label, hint, error, hideLabel, hintId, errorId }}>

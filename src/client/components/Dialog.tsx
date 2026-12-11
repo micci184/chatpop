@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { type ReactNode, useEffect, useId, useRef } from "react";
 import { cx } from "../lib/cx";
 
 export interface DialogProps {
@@ -20,7 +20,15 @@ export interface DialogProps {
  * Modal dialog built on the native <dialog> element: `showModal()` provides the focus trap,
  * inert background, Escape handling, top-layer stacking and returning focus to the opener.
  */
-export function Dialog({ open, onClose, title, description, children, actions, className }: DialogProps) {
+export function Dialog({
+  open,
+  onClose,
+  title,
+  description,
+  children,
+  actions,
+  className,
+}: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const pointerDownOnBackdrop = useRef(false);
   const opener = useRef<HTMLElement | null>(null);
@@ -31,13 +39,16 @@ export function Dialog({ open, onClose, title, description, children, actions, c
     const dialog = ref.current;
     if (!dialog) return;
     if (open && !dialog.open) {
-      opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      opener.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
       dialog.showModal();
     }
     if (!open && dialog.open) dialog.close();
   }, [open]);
 
   return (
+    // The backdrop click is a pointer-only shortcut; keyboard users close with Escape (`cancel`).
+    // biome-ignore lint/a11y/useKeyWithClickEvents: Escape is the keyboard equivalent, handled natively.
     <dialog
       ref={ref}
       aria-labelledby={titleId}

@@ -16,6 +16,7 @@ Checked on 2026-12-11 (I-01) with Node.js 22.20.0 and pnpm 11.9.0.
 | vitest | 5.1.2 | peer `vite ^6.4 \|\| ^7 \|\| ^8` |
 | @types/node | 26.6.11 | |
 | @types/react / @types/react-dom | 19.3.3 / 19.3.0 | |
+| @biomejs/biome | 2.6.10 | Lint + format (I-04); see below |
 | tailwindcss / @tailwindcss/vite | 4.3.5 | I-05. Styling mapped to the CSS custom properties; `@tailwindcss/vite` peer `vite ^5.2 \|\| ^6 \|\| ^7 \|\| ^8`, verified with `pnpm build` on Vite 8.4.2 |
 | @fontsource/nunito | 5.3.1 | I-05. Self-hosted Nunito 800 (Latin subset), SIL OFL 1.1; avoids external font requests. See `docs/design-tokens.md` |
 | @testing-library/react / dom / user-event | 16.3.3 / 10.4.2 / 14.6.14 | I-05. Component tests (render, keyboard, focus) |
@@ -37,3 +38,22 @@ It requires a `cloudflare.config.ts` that imports from the new `cf` CLI package,
 and `cf` requires Node.js `^22.23 || ^24.22 || ^26.12`.
 Version 1.72.1 supports Vite 8 and Wrangler 4.171+ and keeps `wrangler.jsonc` as planned in §9.
 Revisit the migration to 2.x (and the required Node.js upgrade) once it has matured.
+
+## Decision: Biome for lint and format (I-04)
+
+Added `@biomejs/biome` 2.6.10 on 2026-12-11 for `pnpm lint`, `pnpm format` and `pnpm format:check`.
+
+- typescript-eslint 8.75.0 (latest) declares `typescript >=4.8.4 <6.1.0`, so it does not support TypeScript 7.0.2.
+- oxlint's type-aware mode needs the separate `oxlint-tsgolint` binary, and its formatter (oxfmt 0.x) is pre-1.0.
+- Biome is one self-contained binary (platform package via optional dependency, no install scripts),
+  does not depend on the `typescript` package, and covers TS/TSX/JSX, JSON/JSONC, CSS (with Tailwind directives) and YAML.
+
+Type-aware checks stay with `tsc` (`pnpm typecheck`). Biome's configuration is in `biome.json`;
+it skips files ignored by git, the generated `src/server/worker-configuration.d.ts`,
+the delivered brand assets in `public/assets`, and Markdown (left as authored to avoid churn in the plan documents).
+
+## CI and Dependabot (I-04)
+
+`.github/workflows/ci.yml` pins third-party actions to full commit SHAs (version in a comment);
+Dependabot (`.github/dependabot.yml`) proposes weekly grouped updates for npm and GitHub Actions
+with a 7-day cooldown. Major versions arrive as separate PRs; record the reason here when accepting one.
