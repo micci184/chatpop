@@ -3,7 +3,9 @@
  * state on `/`. Lives outside App so the session state machine (I-18) can use it without
  * importing the component tree.
  *
- * Planned additions: ended and error screens (I-16) — add their names here and their entries in
- * App's `screens` map.
+ * `ended` (src/client/pages/EndedPage.tsx) and `error` (src/client/pages/ErrorPage.tsx) need data
+ * from the connection (end reason, error kind) that only the session state machine (I-18) has, so
+ * App still shows placeholders for them; review the real pages at `/?gallery=ended` and
+ * `/?gallery=error`.
  */
-export type ScreenName = "landing" | "waiting" | "chat";
+export type ScreenName = "landing" | "waiting" | "chat" | "ended" | "error";

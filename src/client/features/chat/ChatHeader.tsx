@@ -6,9 +6,9 @@ import { FlagIcon, MoreIcon, PartnerIcon } from "./icons";
 export interface ChatHeaderProps {
   /** Confirmed "end chat" (sends `chat.leave`). */
   onLeave: () => void;
-  /** Block entry; the real flow is I-21. */
+  /** Block entry: the chat screen opens the block confirmation (`BlockDialog`). */
   onBlock: () => void;
-  /** Report entry; the real flow is I-21. */
+  /** Report entry: the chat screen opens the report form (`ReportDialog`). */
   onReport: () => void;
 }
 

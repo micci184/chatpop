@@ -32,6 +32,8 @@ const screens: Record<ScreenName, (go: Go) => ReactNode> = {
   // Placeholders until I-14 / I-15 plug their pages in.
   waiting: (go) => <PendingScreen name="待機画面" onBack={() => go("landing")} />,
   chat: (go) => <PendingScreen name="チャット画面" onBack={() => go("landing")} />,
+  ended: (go) => <PendingScreen name="終了画面" onBack={() => go("landing")} />,
+  error: (go) => <PendingScreen name="エラー画面" onBack={() => go("landing")} />,
 };
 
 const staticPages: Record<string, () => ReactNode> = {

@@ -1,9 +1,12 @@
 import { useEffect, useState } from "react";
+import type { ReportReason } from "../../shared/types";
 import { ChatAnnouncer } from "../features/chat/ChatAnnouncer";
 import { ChatHeader } from "../features/chat/ChatHeader";
 import { Composer } from "../features/chat/Composer";
 import type { ChatMessage } from "../features/chat/chatState";
 import { MessageList } from "../features/chat/MessageList";
+import { BlockDialog } from "../features/safety/BlockDialog";
+import { ReportDialog } from "../features/safety/ReportDialog";
 
 /**
  * Props of the chat screen: a view of `ChatState` plus intents. `useChatController` provides
@@ -20,10 +23,10 @@ export interface ChatPageProps {
   onTyping: (typing: boolean) => void;
   /** The user confirmed ending the chat (`chat.leave`). */
   onLeave: () => void;
-  /** Block entry (I-21). */
+  /** The user confirmed blocking the partner in the block dialog (`chat.block`, wired by I-21). */
   onBlock: () => void;
-  /** Report entry (I-21). */
-  onReport: () => void;
+  /** The user submitted the report dialog with a reason (`chat.report`, wired by I-21). */
+  onReport: (reason: ReportReason) => void;
 }
 
 interface ViewportBox {
@@ -74,6 +77,8 @@ export function ChatPage({
   onReport,
 }: ChatPageProps) {
   const keyboardViewport = useKeyboardViewport();
+  const [blockOpen, setBlockOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
 
   return (
     <div
@@ -88,10 +93,31 @@ export function ChatPage({
       }
     >
       <main className="flex h-full w-full max-w-content flex-col bg-surface pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] sm:shadow-raised">
-        <ChatHeader onLeave={onLeave} onBlock={onBlock} onReport={onReport} />
+        <ChatHeader
+          onLeave={onLeave}
+          onBlock={() => setBlockOpen(true)}
+          onReport={() => setReportOpen(true)}
+        />
         <MessageList messages={messages} partnerTyping={partnerTyping} onRetry={onRetry} />
         <Composer onSend={onSend} onTyping={onTyping} />
         <ChatAnnouncer messages={messages} />
+        <BlockDialog
+          open={blockOpen}
+          chatActive
+          onClose={() => setBlockOpen(false)}
+          onConfirm={() => {
+            setBlockOpen(false);
+            onBlock();
+          }}
+        />
+        <ReportDialog
+          open={reportOpen}
+          onClose={() => setReportOpen(false)}
+          onSubmit={(reason) => {
+            setReportOpen(false);
+            onReport(reason);
+          }}
+        />
       </main>
     </div>
   );

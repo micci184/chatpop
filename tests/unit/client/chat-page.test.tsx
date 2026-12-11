@@ -6,6 +6,11 @@ import {
   type ChatController,
   useChatController,
 } from "../../../src/client/features/chat/useChatController";
+import {
+  BLOCK_COPY,
+  REPORT_COPY,
+  REPORT_REASON_LABELS,
+} from "../../../src/client/features/safety/copy";
 import { ChatPage } from "../../../src/client/pages/ChatPage";
 import { LIMITS } from "../../../src/config/limits";
 import type { ClientEvent } from "../../../src/shared/types";
@@ -423,7 +428,7 @@ describe("ChatPage: scrolling and announcements", () => {
 });
 
 describe("ChatPage: end menu", () => {
-  it("confirms before leaving and exposes block / report entries", async () => {
+  it("confirms before leaving", async () => {
     setup();
     const user = userEvent.setup();
     const menu = screen.getByRole("button", { name: "メニュー" });
@@ -439,12 +444,40 @@ describe("ChatPage: end menu", () => {
     expect(sendSpy).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "終了する" }));
     expect(sendSpy).toHaveBeenCalledWith({ v: 1, type: "chat.leave", matchId: MATCH });
+  });
+
+  it("blocks only after the block dialog is confirmed", async () => {
+    setup();
+    const user = userEvent.setup();
+    const menu = screen.getByRole("button", { name: "メニュー" });
+    await user.click(menu);
+    await user.click(screen.getByRole("button", { name: "この相手をブロック" }));
+    const dialog = screen.getByRole("dialog", { name: BLOCK_COPY.title }) as HTMLDialogElement;
+    // The chat is running, so the dialog says that blocking ends it.
+    expect(dialog.textContent).toContain(BLOCK_COPY.endsChat);
+    await user.click(within(dialog).getByRole("button", { name: BLOCK_COPY.cancel }));
+    expect(onBlock).not.toHaveBeenCalled();
 
     await user.click(menu);
     await user.click(screen.getByRole("button", { name: "この相手をブロック" }));
+    await user.click(within(dialog).getByRole("button", { name: BLOCK_COPY.confirm }));
     expect(onBlock).toHaveBeenCalledOnce();
-    await user.click(menu);
+    expect(dialog.open).toBe(false);
+    expect(sendSpy).not.toHaveBeenCalled();
+  });
+
+  it("reports only with a reason chosen in the report dialog", async () => {
+    setup();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "メニュー" }));
     await user.click(screen.getByRole("button", { name: "通報する" }));
-    expect(onReport).toHaveBeenCalledOnce();
+    const dialog = screen.getByRole("dialog", { name: REPORT_COPY.title }) as HTMLDialogElement;
+    await user.click(within(dialog).getByRole("button", { name: REPORT_COPY.submit }));
+    expect(onReport).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole("radio", { name: REPORT_REASON_LABELS.spam }));
+    await user.click(within(dialog).getByRole("button", { name: REPORT_COPY.submit }));
+    expect(onReport).toHaveBeenCalledExactlyOnceWith("spam");
+    expect(dialog.open).toBe(false);
+    expect(sendSpy).not.toHaveBeenCalled();
   });
 });
