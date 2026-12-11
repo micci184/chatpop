@@ -9,7 +9,7 @@ the block / report flows I-21.
 | Piece | File | Role |
 |---|---|---|
 | Screen | `src/client/pages/ChatPage.tsx` | Layout (`100dvh`, safe areas, visual viewport), composes the parts below. Props only; no network. |
-| View model | `src/client/features/chat/chatState.ts` | Pure reducer over protocol events (`chat.message`, `chat.ack`, `chat.typing`, `error`) and local intents (`send`, `retry`, `disconnected`, timers). |
+| View model | `src/client/features/chat/chatState.ts` | Pure reducer over protocol events (`chat.message`, `chat.ack`, `chat.typing`, `chat.ended`, `error`) and local intents (`send`, `retry`, `disconnected`, timers). |
 | Controller | `src/client/features/chat/useChatController.ts` | Owns the reducer and timers, builds client events (`chat.send`, `chat.typing`, `chat.leave`) and hands them to an injected `send(event)`. Mount one per match. |
 | Draft rules | `src/client/features/chat/draft.ts` | CRLF/CR → LF, trim, then the shared `findTextProblem` (docs/protocol.md §3) with Japanese error text. |
 | Parts | `ChatHeader`, `MessageList`, `Composer`, `ChatAnnouncer` | Top bar + end menu, conversation + scroll handling, input, screen-reader announcements. |
@@ -69,14 +69,18 @@ not color alone.
 ### Typing
 
 - The partner indicator (「相手が入力中…」, static, no animation) shows on `chat.typing{typing:true}`,
-  disappears on `typing:false`, on a partner message, and `LIMITS.typingTtlMs` after the last `true`.
+  disappears on `typing:false`, on a partner message, on `chat.ended` or a lost connection, and
+  `LIMITS.typingTtlMs` after the last `true`. Events for another match are ignored.
   It is not announced to screen readers.
 - Own typing is reported with a leading + trailing throttle: at most one `chat.typing` per
   `LIMITS.typingMinIntervalMs`, and the final state (usually `false`) still goes out once the interval passes.
   Sending a message resets it without an extra `typing:false` (the partner's indicator clears on the message).
   Blurring the textarea reports `typing:false`; the send button cancels its `pointerdown` so pressing it keeps
   focus (and the soft keyboard) in the textarea and does not blur first. Reaching the button with Tab does blur,
-  so that path sends `typing:false` before `chat.send`.
+  so that path sends `typing:false` before `chat.send`. After `chat.ended` or a lost connection no
+  `chat.typing` goes out (a pending trailing one is cancelled).
+- The server relays typing only to the current partner and drops anything faster than
+  `typingMinIntervalMs − typingIntervalToleranceMs` (protocol §5, I-11).
 
 ### Validation
 

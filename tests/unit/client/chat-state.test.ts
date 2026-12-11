@@ -158,6 +158,37 @@ describe("chatReducer", () => {
     expect(afterMessage.partnerTyping).toBe(false);
   });
 
+  it("clears partner typing on chat.ended and ignores typing for another match", () => {
+    const typingOn = chatReducer(createChatState(MATCH), {
+      type: "server",
+      now: 0,
+      event: { v: 1, type: "chat.typing", matchId: MATCH, typing: true },
+    });
+    expect(typingOn.partnerTyping).toBe(true);
+    const ended = chatReducer(typingOn, {
+      type: "server",
+      now: 0,
+      event: { v: 1, type: "chat.ended", matchId: MATCH, reason: "partner_left" },
+    });
+    expect(ended.partnerTyping).toBe(false);
+    expect(ended.messages).toBe(typingOn.messages);
+
+    const foreign = { v: 1, type: "chat.typing", matchId: OTHER_MATCH, typing: true } as const;
+    const fresh = createChatState(MATCH);
+    expect(chatReducer(fresh, { type: "server", now: 0, event: foreign })).toBe(fresh);
+    const otherEnd = { v: 1, type: "chat.ended", matchId: OTHER_MATCH, reason: "left" } as const;
+    expect(chatReducer(typingOn, { type: "server", now: 0, event: otherEnd })).toBe(typingOn);
+  });
+
+  it("clears partner typing when the connection drops", () => {
+    const typingOn = chatReducer(createChatState(MATCH), {
+      type: "server",
+      now: 0,
+      event: { v: 1, type: "chat.typing", matchId: MATCH, typing: true },
+    });
+    expect(chatReducer(typingOn, { type: "disconnected" }).partnerTyping).toBe(false);
+  });
+
   it("fails unacknowledged messages without retry when the connection drops", () => {
     let state = chatReducer(sent("acked", "a1"), {
       type: "server",
