@@ -19,6 +19,7 @@ import { MatchingCoordinator } from "../../../src/server/durable-objects/matchin
 import type { AppBindings } from "../../../src/server/env";
 import worker from "../../../src/server/index";
 import { COORDINATOR_NAME } from "../../../src/server/routes/websocket";
+import { API_SECURITY_HEADERS } from "../../../src/server/security/headers";
 import { createSessionToken, SESSION_COOKIE_NAME, type Session } from "../../../src/server/session";
 import { CloseCode, decodeServerEvent, PING_FRAME, PONG_FRAME } from "../../../src/shared/protocol";
 import { HttpErrorBodySchema } from "../../../src/shared/schemas";
@@ -28,6 +29,13 @@ import type { ServerEvent } from "../../../src/shared/types";
 const TEST_SECRET = "integration-test-session-secret-0123456789";
 const BASE = "https://chatpop.example";
 const WS_PATH = "/api/ws?v=1";
+
+/** Headers every `/api` response carries (src/server/security/headers.ts). */
+function expectApiSecurityHeaders(res: Response): void {
+  for (const [name, value] of Object.entries(API_SECURITY_HEADERS)) {
+    expect(res.headers.get(name)).toBe(value);
+  }
+}
 
 function testEnv(overrides: Partial<AppBindings> = {}): AppBindings {
   return { ...env, SESSION_SECRET: TEST_SECRET, ...overrides };
@@ -49,13 +57,20 @@ async function newSession(now = Date.now()): Promise<{ cookie: string; session: 
 }
 
 function upgradeRequest(
-  init: { path?: string; origin?: string | null; cookie?: string; upgrade?: boolean } = {},
+  init: {
+    path?: string;
+    origin?: string | null;
+    cookie?: string;
+    upgrade?: boolean;
+    subprotocol?: string;
+  } = {},
 ): Request {
   const headers = new Headers();
   const origin = init.origin === undefined ? BASE : init.origin;
   if (origin !== null) headers.set("Origin", origin);
   if (init.upgrade !== false) headers.set("Upgrade", "websocket");
   if (init.cookie) headers.set("Cookie", init.cookie);
+  if (init.subprotocol !== undefined) headers.set("Sec-WebSocket-Protocol", init.subprotocol);
   return new Request(`${BASE}${init.path ?? WS_PATH}`, { headers });
 }
 
@@ -174,6 +189,7 @@ describe("GET /api/ws — HTTP rejections", () => {
     const res = await call(upgradeRequest({ origin, cookie }), envWithoutCoordinator());
     expect(res.status).toBe(403);
     expect(res.webSocket).toBeNull();
+    expectApiSecurityHeaders(res);
     expect(HttpErrorBodySchema.parse(await res.json())).toEqual({ error: "forbidden_origin" });
   });
 
@@ -182,19 +198,41 @@ describe("GET /api/ws — HTTP rejections", () => {
     const res = await call(upgradeRequest({ cookie, upgrade: false }), envWithoutCoordinator());
     expect(res.status).toBe(426);
     expect(res.headers.get("Upgrade")).toBe("websocket");
+    expectApiSecurityHeaders(res);
     expect(await res.json()).toEqual({ error: "upgrade_required" });
   });
+
+  it.each(["chatpop", "v1, chat", ""])(
+    "refuses an upgrade offering a subprotocol (%j) with 400 and accepts nothing",
+    async (subprotocol) => {
+      const { cookie } = await newSession();
+      const res = await call(upgradeRequest({ cookie, subprotocol }), envWithoutCoordinator());
+      expect(res.status).toBe(400);
+      expect(res.webSocket).toBeNull();
+      expectApiSecurityHeaders(res);
+      expect(HttpErrorBodySchema.parse(await res.json())).toEqual({ error: "invalid_request" });
+    },
+  );
 });
 
 describe("GET /api/ws — rejections inside the socket (no DO contact)", () => {
-  it.each(["/api/ws", "/api/ws?v=2", "/api/ws?v=01", "/api/ws?v=1&v=1", "/api/ws?v="])(
-    "rejects %s with unsupported_version and close 4000",
-    async (path) => {
-      const { cookie } = await newSession();
-      const res = await call(upgradeRequest({ path, cookie }), envWithoutCoordinator());
-      await expectRejected(res, "unsupported_version", CloseCode.protocolError);
-    },
-  );
+  it.each([
+    "/api/ws",
+    "/api/ws?v=2",
+    "/api/ws?v=01",
+    "/api/ws?v=1&v=1",
+    "/api/ws?v=",
+    "/api/ws?v=1&x=1",
+    "/api/ws?x=1&v=1",
+    "/api/ws?v=1&",
+    "/api/ws?%76=1",
+    "/api/ws?v=%31",
+    "/api/ws?v=1;",
+  ])("rejects %s with unsupported_version and close 4000", async (path) => {
+    const { cookie } = await newSession();
+    const res = await call(upgradeRequest({ path, cookie }), envWithoutCoordinator());
+    await expectRejected(res, "unsupported_version", CloseCode.protocolError);
+  });
 
   it("rejects a missing session with session_invalid and close 4401", async () => {
     const res = await call(upgradeRequest(), envWithoutCoordinator());

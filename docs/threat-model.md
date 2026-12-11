@@ -1,6 +1,6 @@
 # chatpop threat model
 
-Status: initial version (I-03), from plan §7.1 and §7.2. Updated by I-19–I-22 and verified in I-24.
+Status: initial version (I-03), from plan §7.1 and §7.2. Updated by I-19–I-22 (security headers: docs/security-headers.md) and verified in I-24.
 Vulnerabilities are reported privately (SECURITY.md / GitHub Private Vulnerability Reporting), never in public issues.
 
 ## Assets
@@ -22,7 +22,7 @@ Vulnerabilities are reported privately (SECURITY.md / GitHub Private Vulnerabili
 
 | Threat | Mitigation | Where |
 |---|---|---|
-| Cross-Site WebSocket Hijacking | Origin allow list on `/api/ws` and `POST /api/session`; `__Host-` prefixed `SameSite=Strict`, `HttpOnly`, `Secure` cookie (no subdomain can plant it); HMAC-signed session validated before upgrade | protocol §2, I-06/I-07/I-22 |
+| Cross-Site WebSocket Hijacking | Origin allow list on `/api/ws` and `POST /api/session`; `__Host-` prefixed `SameSite=Strict`, `HttpOnly`, `Secure` cookie (no subdomain can plant it); HMAC-signed session validated before upgrade; upgrade URL must be exactly `?v=1`, no subprotocol accepted | protocol §2, I-06/I-07/I-22 |
 | Cross-site session creation (login CSRF) | `POST` only, JSON content type, Origin check, Turnstile per session | protocol §2, I-19 |
 | Sending to another pair | No client-supplied destination exists; the server routes by its pair index; `matchId` must equal the sender's current match | protocol §5, I-09 |
 | Double match / race | Single Coordinator DO; synchronous state transitions without `await` in between; race rules defined; concurrency tests | ADR-001/003, I-08 |
@@ -30,7 +30,10 @@ Vulnerabilities are reported privately (SECURITY.md / GitHub Private Vulnerabili
 | Replay of stale events | `matchId` dies when a chat ends (`stale_match`); events checked against state (`invalid_state`) and session expiry; heartbeat cannot change state | protocol §5, §8 |
 | Bots / spam | Turnstile Siteverify on session creation (one-time tokens, hostname + action checked, replay guard, fail closed; test keys refused in production builds); per-session message, typing, requeue and report limits in the DO, not only per-location Worker limits | I-19/I-20 |
 | Resource exhaustion | `LIMITS.frameMaxBytes` checked before parsing; message length; `maxConnections`; connection cap (`server_busy`); queue cap `LIMITS.queueMaxLength` (`queue_full`); queue and session expiry; repeated violations close with `4008`; emergency stop | `src/config/limits.ts`, I-20 |
-| XSS via chat text | Text is rendered as plain text only; no HTML/Markdown; CSP restricted to self and Turnstile | protocol §3, I-15/I-22 |
+| XSS via chat text | Text is rendered as plain text only; no HTML/Markdown; CSP without `'unsafe-inline'`/`'unsafe-eval'`, scripts only from self and Turnstile, `object-src`/`base-uri 'none'` | protocol §3, I-15/I-22, docs/security-headers.md |
+| Clickjacking / framing | `frame-ancestors 'none'` + `X-Frame-Options: DENY` on every response | docs/security-headers.md |
+| Content sniffing, cross-origin embedding or window handles | `X-Content-Type-Options: nosniff`, `Cross-Origin-Resource-Policy` and `-Opener-Policy: same-origin` | docs/security-headers.md |
+| Downgrade to HTTP / caching of API responses | HSTS on the HTTPS origin; `Cache-Control: no-store` on every `/api` response | docs/security-headers.md |
 | Text spoofing and invisible messages (bidi overrides such as RLO, control characters, separators, deprecated format characters, noncharacters, hidden ASCII in tag characters, messages made only of invisible characters, line-break flooding) | Rejected by `MessageTextSchema` / `findTextProblem` (visible-character requirement, line-break cap); bubbles use `dir="auto"` + `unicode-bidi: plaintext` | protocol §3 |
 | Inconsistent state after hibernation | Attachments restored and validated; inconsistent connections are ended (`partner_disconnected`) | ADR-003, I-07/I-12 |
 | Multi-tab confusion / session sharing | One active connection per session, newest wins, old one closed with `session_replaced` | protocol §7 |
@@ -39,7 +42,7 @@ Vulnerabilities are reported privately (SECURITY.md / GitHub Private Vulnerabili
 | Partner identification | No partner identifier, IP, location or session id is ever sent; `matchId` is random per chat; the partner's internal `sessionId` stays server-side | protocol §3 |
 | Limit evasion by reconnecting / opening tabs | Rate counters and requeue cooldown are keyed by `sessionId`, not by connection | architecture.md, I-20 |
 | Reconnect storms during an emergency stop or overload | Upgrade rejections are sent as fatal `error` + 4xxx close (browsers hide handshake statuses); `GET /api/session` preflight returns 503 during a stop; no reconnect loops | protocol §2, §6 |
-| Leakage through logs / storage | No message bodies, tokens, cookies, secrets or raw IPs in logs, DO storage or attachments; error bodies carry codes only | ADR-002, I-22/I-24 |
+| Leakage through logs / storage | No message bodies, tokens, cookies, secrets or raw IPs in logs, DO storage or attachments; every application log line is `{event, category}` with a fixed category (`errorCategory`), never a message, stack, request or header; error bodies carry codes only | ADR-002, I-22/I-24 |
 | Version confusion | Strict schemas plus `v` on every frame and on the upgrade URL; mismatch is fatal | protocol §10 |
 | Cost increase | Usage monitoring, application limits, Free plan as baseline; application limits are not a billing hard cap | I-34 |
 
@@ -53,5 +56,8 @@ Vulnerabilities are reported privately (SECURITY.md / GitHub Private Vulnerabili
 - Block and report are only possible for the current or last match on the same connection. After a reload, reconnect
   or second tab (ADR-004/005) the previous partner can no longer be blocked or reported, because nothing about past
   matches is kept beyond the connection.
+- `Strict-Transport-Security` has no `includeSubDomains` / `preload` until the operator decides for the production
+  domain (I-32). The platform's own request logs (Workers observability) are outside the application's log rules
+  and are reviewed with the deployment (I-24/I-32).
 - Default-ignorable and combining characters are still allowed next to visible text (needed for real scripts and
   emoji); zalgo-style stacking is bounded only by the code point limit.

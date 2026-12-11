@@ -32,19 +32,30 @@ function isWebSocketUpgrade(request: Request): boolean {
   return request.headers.get("Upgrade")?.toLowerCase() === "websocket";
 }
 
-/** `?v=` must appear exactly once and equal PROTOCOL_VERSION. */
+/**
+ * The query must be exactly `?v=<PROTOCOL_VERSION>`: no other parameters, no repeats, no alternative
+ * encodings. The client never sends anything else, and nothing else has a meaning in this version.
+ */
 function hasSupportedVersion(url: URL): boolean {
-  const versions = url.searchParams.getAll("v");
-  return versions.length === 1 && versions[0] === String(PROTOCOL_VERSION);
+  return url.search === `?v=${PROTOCOL_VERSION}`;
+}
+
+/**
+ * chatpop negotiates no WebSocket subprotocol and its client never offers one. A browser that offered
+ * one would fail the handshake anyway, because the reply never selects it (RFC 6455 §4.1).
+ */
+function offersSubprotocol(request: Request): boolean {
+  return request.headers.has("Sec-WebSocket-Protocol");
 }
 
 /**
  * `GET /api/ws?v=1` — the WebSocket upgrade (docs/protocol.md §2).
  *
- * Checked in order: Origin (403, nothing accepted), Upgrade header (426), emergency stop, version,
- * session, connection-attempt limits. Every rejection after the first two is delivered inside a
- * Worker-side socket (fatal `error` frame + close code), without contacting the DO. Accepted upgrades are
- * forwarded to the Coordinator DO carrying only the internal `sessionId` and its expiry.
+ * Checked in order: Origin (403, nothing accepted), Upgrade header (426), no subprotocol offered (400),
+ * emergency stop, version, session, connection-attempt limits. Every rejection after the first three is
+ * delivered inside a Worker-side socket (fatal `error` frame + close code), without contacting the DO.
+ * Accepted upgrades are forwarded to the Coordinator DO carrying only the internal `sessionId` and its
+ * expiry.
  */
 export const websocketRoutes = new Hono<{ Bindings: AppBindings }>();
 
@@ -58,6 +69,9 @@ websocketRoutes.get("/", async (c) => {
     return c.json({ error: "upgrade_required" } satisfies HttpErrorBody, 426, {
       Upgrade: "websocket",
     });
+  }
+  if (offersSubprotocol(request)) {
+    return c.json({ error: "invalid_request" } satisfies HttpErrorBody, 400);
   }
 
   if (isEmergencyStopOn(c.env)) return rejectUpgrade("service_unavailable");
