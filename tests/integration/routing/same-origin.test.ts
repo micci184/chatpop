@@ -80,10 +80,14 @@ describe("SPA and API on one origin", () => {
     },
   );
 
-  it("runs the Worker first for /ws instead of the SPA fallback", async () => {
-    // The WebSocket endpoint is implemented by later issues; until then the Worker answers 404.
-    await expectJson("/ws", 404, { error: "not_found" });
-    await expectJson("/ws", 404, { error: "not_found" }, NAVIGATE);
+  it("runs the Worker first for the WebSocket endpoint /api/ws", async () => {
+    // Without an allowed Origin the Worker refuses before anything else; the SPA never answers.
+    await expectJson("/api/ws?v=1", 403, { error: "forbidden_origin" });
+    await expectJson("/api/ws?v=1", 403, { error: "forbidden_origin" }, NAVIGATE);
+  });
+
+  it("leaves /ws to the SPA (the endpoint is /api/ws)", async () => {
+    await expectSpaShell("/ws");
   });
 
   it("serves existing static files as themselves", async () => {

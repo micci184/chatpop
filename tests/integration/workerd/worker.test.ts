@@ -16,8 +16,8 @@ describe("Worker entrypoint", () => {
     expect(await res.json()).toEqual({ status: "ok" });
   });
 
-  it("answers unknown /api/* and /ws paths with a JSON 404", async () => {
-    for (const path of ["/api", "/api/does-not-exist", "/ws"]) {
+  it("answers unknown /api/* paths with a JSON 404", async () => {
+    for (const path of ["/api", "/api/does-not-exist", "/api/ws/extra"]) {
       const res = await fetchWorker(path);
       expect(res.status).toBe(404);
       expect(await res.json()).toEqual({ error: "not_found" });
@@ -44,10 +44,10 @@ describe("Matching Coordinator Durable Object", () => {
     });
   });
 
-  it("answers requests with a generic 501 until matching is implemented", async () => {
+  it("answers requests that are not internal connect requests with a generic 404", async () => {
     const stub = env.MATCHING_COORDINATOR.getByName("global");
     const res = await stub.fetch("https://chatpop.test/");
-    expect(res.status).toBe(501);
-    expect(await res.json()).toEqual({ error: "not_implemented" });
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: "not_found" });
   });
 });

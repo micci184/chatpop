@@ -64,7 +64,8 @@ imports from it, never the other way round.
 
 Stored with `ws.serializeAttachment()` (2 KiB limit) and read back with `ws.deserializeAttachment()`.
 Contents are restricted to what restoring requires; never message text, cookies, tokens, Turnstile tokens or IPs.
-I-07 implements it with a Zod schema and an attachment format version.
+I-07 implements it with a Zod schema and an attachment format version (`ConnectionAttachmentSchema` in
+`src/server/durable-objects/connection.ts`); a socket whose attachment fails the schema on restore is closed with `4500`.
 
 | Field | Type | Purpose |
 |---|---|---|

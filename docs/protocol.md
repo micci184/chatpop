@@ -127,6 +127,13 @@ Origin, sends one fatal `error` frame and closes with the matching code. Nothing
 The rejecting Worker uses a `WebSocketPair` and never contacts the DO, so rejected attempts cost no DO time.
 Accepted upgrades are forwarded with only an internal, non-secret `sessionId` (never the cookie value).
 
+Checks run in this order (`src/server/routes/websocket.ts`): Origin (`403`), `Upgrade: websocket` (`426`),
+emergency stop (I-20), `v`, session, connection-attempt limits (I-20). `LIMITS.maxConnections` is checked by the DO,
+which knows every socket, and is answered the same way (`server_busy`, close `4429`); the session's own older socket
+does not count, because the new one replaces it (§7). A server fault during the upgrade — no usable
+`SESSION_SECRET`, or the DO unreachable — is a bare close `4500`. The endpoint is exactly `/api/ws`; it lives under
+`/api` so the Static Assets router always runs the Worker for it (`assets.run_worker_first`).
+
 ## 3. Frames
 
 - Text frames only, each one JSON object. Binary frames are rejected (`invalid_frame`).

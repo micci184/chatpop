@@ -45,7 +45,7 @@ export type TurnstileResult = { success: true } | { success: false; reason: Turn
 
 /**
  * `TURNSTILE_SECRET_KEY` is missing, or is a public test key outside local development. Answered with
- * `500 internal_error` and logged as `turnstile_secret_misconfigured` (src/server/app.ts).
+ * `500 internal_error` and logged as `turnstile_secret_misconfigured` (src/server/error-category.ts).
  */
 export class TurnstileSecretError extends Error {
   constructor() {

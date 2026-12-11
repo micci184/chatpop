@@ -1,8 +1,10 @@
 import { Hono } from "hono";
 import type { AppBindings } from "./env";
+import { errorCategory } from "./error-category";
 import { sessionRoutes } from "./routes/session";
-import { TurnstileSecretError } from "./security/turnstile";
-import { SessionSecretError } from "./session";
+import { websocketRoutes } from "./routes/websocket";
+
+export { errorCategory } from "./error-category";
 
 /**
  * HTTP API for chatpop. Everything under `/api/*` is handled here;
@@ -14,18 +16,9 @@ app.get("/health", (c) => c.json({ status: "ok" }));
 
 app.route("/session", sessionRoutes);
 
-app.notFound((c) => c.json({ error: "not_found" }, 404));
+app.route("/ws", websocketRoutes);
 
-/**
- * Category of an unhandled error that is safe to log: a fixed label, or the error's class name. Never the
- * message, stack, request, headers (they carry the session cookie), tokens or IPs.
- */
-export function errorCategory(err: unknown): string {
-  if (err instanceof SessionSecretError) return "session_secret_misconfigured";
-  if (err instanceof TurnstileSecretError) return "turnstile_secret_misconfigured";
-  if (err instanceof Error && /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(err.name)) return err.name;
-  return "unknown";
-}
+app.notFound((c) => c.json({ error: "not_found" }, 404));
 
 // Never expose internal error details to clients (plan §8.3 / §7). Operators get only the category.
 app.onError((err, c) => {

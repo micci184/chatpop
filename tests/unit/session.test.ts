@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { LIMITS } from "../../src/config/limits";
-import { errorCategory } from "../../src/server/app";
+import { errorCategory } from "../../src/server/error-category";
 import { isTestSecretAllowed } from "../../src/server/security/human-verification";
 import { isAllowedOrigin } from "../../src/server/security/origin";
 import { TurnstileSecretError } from "../../src/server/security/turnstile";
