@@ -18,6 +18,7 @@ Checked on 2026-12-11 (I-01) with Node.js 22.20.0 and pnpm 11.9.0.
 | @types/node | 26.6.11 | |
 | @types/react / @types/react-dom | 19.3.3 / 19.3.0 | |
 | @biomejs/biome | 2.6.10 | Lint + format (I-04); see below |
+| zod | 4.6.7 | Added in I-03 for the shared protocol schemas (`src/shared/schemas`); runs in both the SPA and the Worker, no install scripts |
 
 Worker runtime types are generated from `wrangler.jsonc` into `src/server/worker-configuration.d.ts`
 (`pnpm cf-typegen`, workerd 1.20261207.1, `compatibility_date` 2026-12-07) instead of using `@cloudflare/workers-types`.
