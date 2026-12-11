@@ -22,7 +22,7 @@ Vulnerabilities are reported privately (SECURITY.md / GitHub Private Vulnerabili
 
 | Threat | Mitigation | Where |
 |---|---|---|
-| Cross-Site WebSocket Hijacking | Origin allow list on `/api/ws` and `POST /api/session`; `SameSite=Strict`, `HttpOnly`, `Secure` cookie; session validated before upgrade | protocol §2, I-06/I-07/I-22 |
+| Cross-Site WebSocket Hijacking | Origin allow list on `/api/ws` and `POST /api/session`; `__Host-` prefixed `SameSite=Strict`, `HttpOnly`, `Secure` cookie (no subdomain can plant it); HMAC-signed session validated before upgrade | protocol §2, I-06/I-07/I-22 |
 | Cross-site session creation (login CSRF) | `POST` only, JSON content type, Origin check, Turnstile per session | protocol §2, I-19 |
 | Sending to another pair | No client-supplied destination exists; the server routes by its pair index; `matchId` must equal the sender's current match | protocol §5, I-09 |
 | Double match / race | Single Coordinator DO; synchronous state transitions without `await` in between; race rules defined; concurrency tests | ADR-001/003, I-08 |
