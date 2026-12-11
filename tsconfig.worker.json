@@ -1,8 +1,11 @@
 {
+  // Worker source. Test directories are split by runtime so every one is type-checked:
+  //   tests/unit -> here, tests/integration/workerd -> tsconfig.test-workers.json,
+  //   tests/integration/routing -> tsconfig.node.json (tests/e2e gets its own config with Playwright).
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "lib": ["ES2023"],
     "types": []
   },
-  "include": ["src/server", "src/shared", "src/config", "tests"]
+  "include": ["src/server", "src/shared", "src/config", "tests/unit"]
 }

@@ -1,8 +1,9 @@
 {
+  // Node-side code: tool configs and tests that drive workerd from Node (Wrangler test harness).
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "lib": ["ES2023"],
     "types": ["node"]
   },
-  "include": ["vite.config.ts", "vitest.config.ts"]
+  "include": ["vite.config.ts", "vitest.config.ts", "tests/integration/routing"]
 }
