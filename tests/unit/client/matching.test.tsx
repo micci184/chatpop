@@ -226,7 +226,8 @@ describe("WaitingPage", () => {
   it("shows the searching state on pale purple with a cancel action and no counts or estimates", () => {
     renderPage();
     expect(heading().textContent).toBe("話し相手をさがしています");
-    expect(status().textContent).toBe("話し相手をさがしています");
+    // Nothing is announced on arrival: the shell focuses the heading, which reads the state.
+    expect(status().textContent).toBe("");
     expect(screen.getByRole("main").className).toContain("bg-accent");
     const cancel = screen.getByRole("button", { name: "キャンセル" });
     // The secondary hover fill equals the accent page, so hover is shown with the border.

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "../components";
 import {
   CANCELLED_COPY,
@@ -12,6 +12,7 @@ import {
 } from "../features/matching/copy";
 import { MatchingVisual, type MatchingVisualVariant } from "../features/matching/MatchingVisual";
 import type { MatchingViewState, RetryIntent } from "../features/matching/matchingState";
+import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { useReducedMotion } from "../hooks/useReducedMotion";
 import { cx } from "../lib/cx";
 
@@ -125,6 +126,19 @@ export function WaitingPage({
   const actionsRef = useRef<HTMLDivElement>(null);
   const content = contentFor(state, { onCancel, onRetry });
   const cancelling = state.status === "waiting" && state.cancelling;
+  useDocumentTitle(`${content.title} | chatpop`);
+
+  // The live region starts empty: on arrival the shell focuses the heading, which already reads
+  // the state, so a filled region would be read a second time. Only later changes are announced.
+  const currentAnnouncement = statusAnnouncement(state);
+  const mountAnnouncement = useRef<string | null>(currentAnnouncement);
+  const [announcement, setAnnouncement] = useState("");
+  useEffect(() => {
+    if (mountAnnouncement.current === null || currentAnnouncement !== mountAnnouncement.current) {
+      mountAnnouncement.current = null;
+      setAnnouncement(currentAnnouncement);
+    }
+  }, [currentAnnouncement]);
 
   // Move focus when the state changes (not on first render: the screen shell owns that).
   const previousStatus = useRef(state.status);
@@ -151,10 +165,10 @@ export function WaitingPage({
   return (
     <main
       aria-labelledby={headingId}
-      className="flex min-h-dvh flex-col items-center justify-center bg-accent px-4 pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] text-center"
+      className="flex min-h-dvh flex-col items-center justify-center bg-accent safe-px pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] text-center"
     >
       <p role="status" className="sr-only">
-        {statusAnnouncement(state)}
+        {announcement}
       </p>
       <div className="flex w-full max-w-content flex-col items-center gap-8">
         <MatchingVisual variant={content.visual} reducedMotion={reducedMotion} />

@@ -78,6 +78,10 @@ export function Dialog({
       }}
       className={cx(
         "m-auto w-[calc(100%-2rem)] max-w-content rounded-card bg-surface p-0 text-text shadow-raised",
+        // Tall dialogs (the report form on a 320px phone) scroll inside. With the soft keyboard up
+        // this only fits where `dvh` shrinks for it (`interactive-widget=resizes-content`, Chrome for
+        // Android); on iOS Safari the lower part may sit under the keyboard but still scrolls.
+        "max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain",
         "backdrop:bg-scrim",
         className,
       )}

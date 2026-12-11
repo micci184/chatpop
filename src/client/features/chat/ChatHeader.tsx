@@ -56,11 +56,16 @@ export function ChatHeader({
   useEffect(() => {
     if (!menuOpen) return;
     menuRef.current?.querySelector("button")?.focus();
+    const outside = (target: EventTarget | null) =>
+      target instanceof Node &&
+      !menuRef.current?.contains(target) &&
+      !triggerRef.current?.contains(target);
     const onPointerDown = (event: PointerEvent) => {
-      const target = event.target as Node;
-      if (!menuRef.current?.contains(target) && !triggerRef.current?.contains(target)) {
-        setMenuOpen(false);
-      }
+      if (outside(event.target)) setMenuOpen(false);
+    };
+    // Tabbing out of the open menu closes it, so it never covers the conversation unattended.
+    const onFocusIn = (event: FocusEvent) => {
+      if (outside(event.target)) setMenuOpen(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
@@ -68,14 +73,19 @@ export function ChatHeader({
       triggerRef.current?.focus();
     };
     document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("focusin", onFocusIn);
     document.addEventListener("keydown", onKeyDown);
     return () => {
       document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("focusin", onFocusIn);
       document.removeEventListener("keydown", onKeyDown);
     };
   }, [menuOpen]);
 
   const choose = (action: () => void) => {
+    // Hand focus back to the trigger before the entry is hidden: a dialog opened next returns
+    // focus to it on close, instead of to a hidden menu entry (which would drop focus to <body>).
+    triggerRef.current?.focus();
     setMenuOpen(false);
     action();
   };

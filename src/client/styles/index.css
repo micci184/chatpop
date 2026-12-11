@@ -82,6 +82,14 @@
 @utility duration-match {
   transition-duration: var(--motion-match);
 }
+/*
+ * Horizontal page padding (16px) that also clears the notch / rounded corners in landscape:
+ * index.html sets `viewport-fit=cover`, so the safe-area insets must be applied by the page.
+ */
+@utility safe-px {
+  padding-left: max(1rem, env(safe-area-inset-left));
+  padding-right: max(1rem, env(safe-area-inset-right));
+}
 /* Minimum touch target (44px). */
 @utility tap-target {
   min-height: var(--tap-target);
@@ -112,5 +120,27 @@
   :focus-visible {
     outline: 3px solid var(--color-focus);
     outline-offset: 2px;
+  }
+  /*
+   * Safety net for Reduced Motion (plan §8.4). The motion tokens already drop to 0ms and the
+   * matchmaking animations are removed in matching.css; this also stops any animation or smooth
+   * scroll added later (or by a stylesheet that does not use the tokens).
+   * With 0s durations `transitionend` / `animationend` may never fire, so no code may depend on
+   * them (use timers derived from the motion tokens, as the matchmaking transition does).
+   */
+  @media (prefers-reduced-motion: reduce) {
+    /* `!important` so the safety net wins over any later rule (biome-ignore per declaration). */
+    *,
+    ::before,
+    ::after {
+      /* biome-ignore lint/complexity/noImportantStyles: safety net, see above */
+      animation-duration: 0s !important;
+      /* biome-ignore lint/complexity/noImportantStyles: safety net, see above */
+      animation-iteration-count: 1 !important;
+      /* biome-ignore lint/complexity/noImportantStyles: safety net, see above */
+      transition-duration: 0s !important;
+      /* biome-ignore lint/complexity/noImportantStyles: safety net, see above */
+      scroll-behavior: auto !important;
+    }
   }
 }

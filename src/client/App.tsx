@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button, Card } from "./components";
 import type { ScreenName } from "./features/session/screens";
 import { useDocumentTitle } from "./hooks/useDocumentTitle";
+import { useScreenFocus } from "./hooks/useScreenFocus";
 import { LandingPage } from "./pages/LandingPage";
 import { LegalPlaceholderPage } from "./pages/LegalPlaceholderPage";
 
@@ -14,9 +15,10 @@ import { LegalPlaceholderPage } from "./pages/LegalPlaceholderPage";
  *    (`ScreenName` in features/session/screens.ts + the `screens` map below). These screens are
  *    not deep-linkable on purpose: matching state belongs to the server, and a reload always
  *    returns to the landing page. Any other path is rewritten to `/` (history.replaceState).
- * 3. On every screen change, focus moves to the new screen's <h1> so keyboard and screen-reader
- *    users are not left on <body>. Each screen must therefore render exactly one <h1>, and set its
- *    own title with `useDocumentTitle`.
+ * 3. On every screen change, focus moves to the new screen's <h1> (`useScreenFocus`), which also
+ *    makes screen readers announce the new screen; keyboard users are never left on <body>. Each
+ *    screen must therefore render exactly one <h1>, and set its own title with `useDocumentTitle`.
+ *    See docs/accessibility.md.
  *
  * EXTENSION POINT — adding a flow screen (waiting I-14, chat I-15, ended/error I-16):
  *   - add its name to `ScreenName`,
@@ -57,21 +59,11 @@ export function App({ path = window.location.pathname }: AppProps) {
 function Flow({ redirectToRoot }: { redirectToRoot: boolean }) {
   const [screen, setScreen] = useState<ScreenName>("landing");
   const container = useRef<HTMLDivElement>(null);
-  const previousScreen = useRef(screen);
+  useScreenFocus(container, screen);
 
   useEffect(() => {
     if (redirectToRoot) window.history.replaceState(null, "", "/");
   }, [redirectToRoot]);
-
-  useEffect(() => {
-    // Keep the browser's initial focus on page load; move it only when the screen changes.
-    if (previousScreen.current === screen) return;
-    previousScreen.current = screen;
-    const heading = container.current?.querySelector("h1");
-    if (!heading) return;
-    heading.setAttribute("tabindex", "-1");
-    heading.focus();
-  }, [screen]);
 
   return <div ref={container}>{screens[screen](setScreen)}</div>;
 }
@@ -80,7 +72,7 @@ function Flow({ redirectToRoot }: { redirectToRoot: boolean }) {
 function PendingScreen({ name, onBack }: { name: string; onBack: () => void }) {
   useDocumentTitle(`${name} | chatpop`);
   return (
-    <main className="mx-auto grid min-h-dvh w-full max-w-content place-items-center px-4">
+    <main className="mx-auto grid min-h-dvh w-full max-w-content place-items-center safe-px">
       <Card className="flex w-full flex-col items-center gap-4 text-center">
         <h1 className="font-display text-title font-extrabold text-primary">{name}は準備中です</h1>
         <Button variant="secondary" onClick={onBack}>
