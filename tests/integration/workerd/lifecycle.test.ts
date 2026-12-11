@@ -469,7 +469,9 @@ describe("after the end", () => {
     const a = await connect(stub);
     const b = await connect(stub);
     const matchId = await pair(a, b);
-    a.chat(matchId, "m1");
+    // A distinctive id: a short one like "m1" can occur by chance inside random session ids.
+    const clientMsgId = "client-msg-id-never-stored";
+    a.chat(matchId, clientMsgId);
     expect((await b.next()).type).toBe("chat.message");
     expect((await a.next()).type).toBe("chat.ack");
     a.leave(matchId);
@@ -480,7 +482,7 @@ describe("after the end", () => {
       JSON.stringify(state.getWebSockets().map((ws) => ws.deserializeAttachment())),
     );
     expect(stored).not.toContain(SECRET_TEXT);
-    expect(stored).not.toContain("m1");
+    expect(stored).not.toContain(clientMsgId);
     expect(JSON.stringify(logged)).not.toContain(SECRET_TEXT);
   });
 });
