@@ -21,14 +21,9 @@
   --color-focus: var(--color-primary);
   --color-scrim: color-mix(in srgb, var(--color-text) 45%, transparent);
 
-  /* Spacing scale (Tailwind: 1=4px, 2=8px, 3=12px, 4=16px, 6=24px, 8=32px, 12=48px) */
-  --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 12px;
-  --space-4: 16px;
-  --space-6: 24px;
-  --space-8: 32px;
-  --space-12: 48px;
+  /* Spacing — one 4px step (0.25rem); Tailwind's spacing utilities are multiples of it
+     (p-1=4, p-2=8, p-3=12, p-4=16, p-6=24, p-8=32, p-12=48px). Use only those steps. */
+  --space-1: 0.25rem;
 
   /* Shape */
   --radius-card: 24px;
@@ -45,10 +40,11 @@
   --font-body: system-ui, -apple-system, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP",
     "Yu Gothic UI", "Meiryo", sans-serif;
   --font-display: "Nunito", var(--font-body);
-  --font-size-body: 16px;
-  --font-size-lead: 18px;
-  --font-size-title: 24px;
-  --font-size-display: 32px;
+  /* Sizes in rem so the user's browser font-size setting is respected (1rem = 16px by default). */
+  --font-size-body: 1rem;
+  --font-size-lead: 1.125rem;
+  --font-size-title: 1.5rem;
+  --font-size-display: 2rem;
   --line-height-body: 1.6;
 
   /* Motion (plan §8.4) */

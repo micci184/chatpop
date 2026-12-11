@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -146,6 +146,45 @@ describe("Dialog", () => {
     await userEvent.click(screen.getByRole("button", { name: "開く" }));
     const dialog = screen.getByRole("dialog") as HTMLDialogElement;
     await userEvent.click(screen.getByRole("button", { name: "閉じる" }));
+    expect(dialog.open).toBe(false);
+  });
+
+  it("returns focus to the opener after closing", async () => {
+    render(<Harness />);
+    const opener = screen.getByRole("button", { name: "開く" });
+    await userEvent.click(opener);
+    await userEvent.click(screen.getByRole("button", { name: "閉じる" }));
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it("reports a native close so it can be reopened", async () => {
+    const onClose = vi.fn();
+    render(<Harness onClose={onClose} />);
+    await userEvent.click(screen.getByRole("button", { name: "開く" }));
+    const dialog = screen.getByRole("dialog") as HTMLDialogElement;
+
+    // e.g. the browser's close watcher closing the dialog without a cancelable `cancel`.
+    act(() => dialog.close());
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    await userEvent.click(screen.getByRole("button", { name: "開く" }));
+    expect(dialog.open).toBe(true);
+  });
+
+  it("closes on a backdrop click but not on a drag that starts inside the content", async () => {
+    const onClose = vi.fn();
+    render(<Harness onClose={onClose} />);
+    await userEvent.click(screen.getByRole("button", { name: "開く" }));
+    const dialog = screen.getByRole("dialog") as HTMLDialogElement;
+
+    fireEvent.pointerDown(screen.getByText("戻れません。"));
+    fireEvent.click(dialog);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(dialog.open).toBe(true);
+
+    fireEvent.pointerDown(dialog);
+    fireEvent.click(dialog);
+    expect(onClose).toHaveBeenCalledTimes(1);
     expect(dialog.open).toBe(false);
   });
 });

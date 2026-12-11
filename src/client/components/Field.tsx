@@ -67,7 +67,7 @@ export function Input({ label, hint, error, hideLabel, className, ...rest }: Inp
         id={id}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy}
-        className={cx(controlClass, "min-h-11", className)}
+        className={cx(controlClass, "min-h-(--tap-target)", className)}
         {...rest}
       />
     </FieldShell>
@@ -85,7 +85,7 @@ export function TextArea({ label, hint, error, hideLabel, className, rows = 3, .
         rows={rows}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy}
-        className={cx(controlClass, "min-h-11 resize-y", className)}
+        className={cx(controlClass, "min-h-(--tap-target) resize-y", className)}
         {...rest}
       />
     </FieldShell>

@@ -20,10 +20,10 @@ the font decision and the contrast checks for the color pairs actually used.
 |---|---|---|
 | Color (approved) | `--color-primary` `#4620B5`, `--color-background` `#FFBDE1`, `--color-accent` `#D8C5FF`, `--color-surface` `#FFF7FB`, `--color-text` `#292039`, `--color-muted` `#655777`, `--color-danger` `#A92350` | `bg-*`, `text-*`, `border-*` |
 | Color (roles) | `--color-on-primary` (white), `--color-border` (= muted), `--color-focus` (= primary), `--color-scrim` (text at 45%) | same |
-| Spacing | `--space-1/2/3/4/6/8/12` = 4/8/12/16/24/32/48px | Tailwind's 4px step: `p-1` … `p-12` |
+| Spacing | `--space-1` = 0.25rem (4px), the single step; Tailwind's `--spacing` is mapped to it | Multiples only at the plan's scale: `p-1/2/3/4/6/8/12` = 4/8/12/16/24/32/48px |
 | Radius | `--radius-card` 24px, `--radius-control` 16px, `--radius-pill` 999px, `--radius-bubble` 20px, `--radius-bubble-tail` 6px | `rounded-card` … |
 | Elevation | `--shadow-soft`, `--shadow-raised` (blurred, primary-tinted; no hard offset shadows) | `shadow-soft`, `shadow-raised` |
-| Type | `--font-body`, `--font-display`, `--font-size-body` 16px, `-lead` 18px, `-title` 24px, `-display` 32px, `--line-height-body` 1.6 | `font-body`, `font-display`, `text-body` … |
+| Type | `--font-body`, `--font-display`, `--font-size-body` 1rem (16px), `-lead` 1.125rem, `-title` 1.5rem, `-display` 2rem (rem, so the browser font-size setting is respected; the root stays at 100%), `--line-height-body` 1.6 | `font-body`, `font-display`, `text-body` … |
 | Motion | `--motion-fast` 120ms (press), `--motion-normal` 220ms (transition), `--motion-match` 320ms (match), `--ease-standard`, `--ease-pop` | `duration-fast/normal/match`, `ease-standard/pop` |
 | Layout | `--tap-target` 44px, `--content-max` 560px | `tap-target`, `max-w-content` |
 
@@ -31,7 +31,14 @@ the font decision and the contrast checks for the color pairs actually used.
 
 Under `prefers-reduced-motion: reduce` every duration token becomes `0ms`, and transform
 effects (e.g. the button press scale) are only applied with Tailwind's `motion-safe:` variant,
-so the UI stays static. No blinking or looping animation is used.
+so the UI stays static. Tailwind's default transition duration/easing point at the motion tokens,
+so a bare `transition` also becomes 0ms. No blinking or looping animation is used.
+
+### Removed Tailwind defaults
+
+Besides the palette, fonts, radii and shadows, the default type scale (`text-xs` … — sizes below
+the 16px body minimum), leading/tracking scales and animations (`animate-pulse`, `animate-ping`,
+`animate-bounce`) are removed. Use `text-body`, `text-lead`, `text-title` and `text-display`.
 
 ### Prohibited
 
@@ -63,7 +70,7 @@ large/bold-large text and UI component boundaries 3:1.
 | on-primary (white) | danger | 6.90 | Danger button | AA |
 | primary | background | 6.38 | Ghost button, headings on pink, focus outline | AA |
 | primary | surface | 9.35 | Secondary button, dialog/card titles, focus outline | AA |
-| primary | accent | 6.26 | Secondary button hover | AA |
+| primary | accent | 6.26 | Secondary/ghost button hover | AA |
 | text | background | 10.01 | Body text on pink | AA |
 | text | surface | 14.67 | Card, dialog and input text | AA |
 | text | accent | 9.82 | Partner chat bubble | AA |

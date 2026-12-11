@@ -13,15 +13,17 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   block?: boolean;
 }
 
+// Every variant has a 2px border so sizes match; secondary shows it in accent so the button stays
+// visible on surface cards and dialogs. Hover states change the fill, not only the shadow.
 const variantClass: Record<ButtonVariant, string> = {
-  primary: "bg-primary text-on-primary shadow-soft hover:shadow-raised",
-  secondary: "bg-surface text-primary shadow-soft hover:bg-accent",
-  ghost: "bg-transparent text-primary hover:bg-surface",
-  danger: "bg-danger text-on-primary shadow-soft hover:shadow-raised",
+  primary: "border-transparent bg-primary text-on-primary shadow-soft hover:shadow-raised",
+  secondary: "border-accent bg-surface text-primary shadow-soft hover:bg-accent",
+  ghost: "border-transparent bg-transparent text-primary hover:bg-accent",
+  danger: "border-transparent bg-danger text-on-primary shadow-soft hover:shadow-raised",
 };
 
 const sizeClass: Record<ButtonSize, string> = {
-  md: "min-h-11 px-6 text-body",
+  md: "px-6 text-body",
   lg: "min-h-14 px-8 text-lead",
 };
 
@@ -38,7 +40,7 @@ export function Button({
     <button
       type={type}
       className={cx(
-        "tap-target inline-flex items-center justify-center gap-2 font-display font-extrabold",
+        "tap-target inline-flex items-center border-2 justify-center gap-2 font-display font-extrabold",
         "cursor-pointer select-none transition ease-standard duration-fast",
         "motion-safe:active:scale-[0.97]",
         "disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none motion-safe:disabled:active:scale-100",

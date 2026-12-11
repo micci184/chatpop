@@ -7,16 +7,32 @@
 @import "tailwindcss";
 @import "@fontsource/nunito/latin-800.css";
 
-/* Drop Tailwind's default palette, fonts, radii and shadows: only brand tokens are usable. */
+/*
+ * Drop Tailwind's defaults so only brand tokens are usable: no default palette, no type sizes
+ * below the 16px body minimum (`text-xs`), no pulse/ping/bounce animations (blinking-style motion).
+ */
 @theme {
   --color-*: initial;
   --font-*: initial;
+  --text-*: initial;
+  --leading-*: initial;
+  --tracking-*: initial;
   --radius-*: initial;
   --shadow-*: initial;
+  --inset-shadow-*: initial;
+  --drop-shadow-*: initial;
+  --text-shadow-*: initial;
   --ease-*: initial;
+  --animate-*: initial;
+
+  /* A bare `transition` follows the motion tokens, so it also drops to 0ms under Reduced Motion. */
+  --default-transition-duration: var(--motion-normal);
+  --default-transition-timing-function: var(--ease-standard);
 }
 
 @theme inline reference {
+  --spacing: var(--space-1);
+
   --color-primary: var(--color-primary);
   --color-background: var(--color-background);
   --color-accent: var(--color-accent);
@@ -73,11 +89,11 @@
 }
 
 @layer base {
+  /* The root font size stays at the browser default (100%); token sizes are in rem. */
   html {
     background: var(--color-background);
     color: var(--color-text);
     font-family: var(--font-body);
-    font-size: var(--font-size-body);
     line-height: var(--line-height-body);
     -webkit-text-size-adjust: 100%;
   }
