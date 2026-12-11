@@ -337,18 +337,18 @@ describe("Coordinator DO transport", () => {
     });
   });
 
-  it("answers events per protocol while matching is not implemented, without changing state", async () => {
+  it("rejects events that are not allowed in IDLE without changing state", async () => {
     const { cookie, session } = await newSession();
     const client = await connect(cookie);
     const matchId = "6f1c1e4e-8f0e-4b8e-9a51-1f2d3c4b5a69";
 
-    client.send('{"v":1,"type":"queue.join"}');
+    client.send('{"v":1,"type":"queue.cancel"}');
     expect(await client.next()).toEqual({
       v: 1,
       type: "error",
       code: "invalid_state",
       fatal: false,
-      rejected: "queue.join",
+      rejected: "queue.cancel",
     });
     client.send(
       JSON.stringify({ v: 1, type: "chat.send", matchId, clientMsgId: "m1", text: "hi" }),

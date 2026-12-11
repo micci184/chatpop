@@ -88,6 +88,36 @@ These are internal ids only; they are never sent to any client.
 Limit state is deliberately **not** in the attachment: plan §7.1 requires per-session limits, and a reload or second
 tab creates a new connection (ADR-005) that must not reset counters or the requeue cooldown.
 
+### Matching (I-08)
+
+`src/server/matching` is a pure engine over an immutable `MatchingState` (records per connection, the queue oldest
+first, pairs by `matchId`). Every transition (`join`, `cancel`, `removeConnection`, `restore`) returns the new state,
+the connections whose record changed and the events to send; it never touches sockets or storage, and its randomness
+(`randomIndex`, `newMatchId`) and clock are injected so tests are deterministic. The Coordinator DO keys the engine by
+WebSocket, never by `sessionId`, so ending an old connection cannot touch a newer one of the same session.
+
+- **No attributes.** A connection is only its internal `sessionId` plus the queue / match fields above.
+- **Uniformly random selection** among the eligible waiting connections (Web Crypto, rejection sampling), not FIFO:
+  the time or order of joining does not decide who meets whom, so colluding clients cannot target each other or a
+  victim by timing their joins. Waiting is bounded by the queue timeout (I-12). In practice the queue holds at most
+  one connection plus those that are excluded from each other, because a join pairs at once whenever it can.
+- **Eligible** means `WAITING`, not the joiner itself, not another connection of the same session, and not excluded
+  by the I-21 predicate in either direction (`PairExclusion`; the default excludes nothing).
+- **Answers.** An accepted `queue.join` always gets `queue.waiting` first; when a partner is found in the same step,
+  both sides then get `match.found` with the same `matchId` (`crypto.randomUUID()`, never reused).
+- **Queue cap.** `queue_full` (with `LIMITS.queueFullRetryAfterMs`) applies only to a join that would have to wait
+  while `LIMITS.queueMaxLength` connections already wait; a join that can be paired never grows the queue.
+- **Atomicity.** The DO applies a transition in one synchronous step: adopt the state, write the attachment of every
+  changed socket (both sides of a pair), then send. No `await` happens between reading and writing matching state,
+  so no other event can interleave and no connection can be paired twice. Hooks called inside a transition (I-20
+  cooldown, I-21 exclusion) must be synchronous.
+- **Ending.** When a connection ends, its queue entry is dropped, or its chat ends: the partner becomes `ENDED` with
+  `chat.ended{partner_disconnected}` and keeps the match as `lastMatchId` / `lastPartnerSessionId` for block/report.
+- **Restore.** After a wake-up the queue is rebuilt in `waitingSince` order and a pair is kept only if exactly two
+  `MATCHED` attachments share the `matchId` and name each other; any other `MATCHED` side is ended as above. An
+  attachment that breaks its state's invariants (`WAITING` without queue times, `MATCHED` without match or partner)
+  is closed with `4500`.
+
 ## Architecture decision records
 
 ### ADR-001: A single Coordinator Durable Object for the MVP

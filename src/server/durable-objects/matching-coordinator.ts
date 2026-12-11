@@ -12,6 +12,22 @@ import {
 import type { ClientEvent, ServerEvent } from "../../shared/types";
 import { errorCategory } from "../error-category";
 import {
+  type Applied,
+  addConnection,
+  cancel,
+  emptyMatchingState,
+  type JoinContext,
+  join,
+  type MatchingState,
+  newMatchId,
+  noCooldown,
+  noExclusion,
+  removeConnection,
+  restore,
+  secureRandomIndex,
+  type Transition,
+} from "../matching";
+import {
   errorEvent,
   rejectUpgrade,
   safeClose,
@@ -23,6 +39,7 @@ import {
   markEnded,
   newAttachment,
   parseConnectRequest,
+  readAttachment,
   readSocket,
   writeAttachment,
 } from "./connection";
@@ -39,7 +56,15 @@ export type ConnectionEndCause = "closed" | "error" | "replaced" | "expired" | "
  * The MVP uses a single instance that owns the waiting queue, active pairs and every WebSocket.
  * I-07 implements the transport: Hibernation API accept, heartbeat auto-response, per-socket
  * attachments restored after hibernation, the one-connection-per-session policy, frame validation
- * and connection cleanup. Matching itself is I-08 (`handleEvent` / `endConnection` are its hooks).
+ * and connection cleanup. I-08 adds matchmaking: the pure engine in `src/server/matching` owns the
+ * queue and pair logic; this class only feeds it events and applies its results (`apply`).
+ *
+ * Atomicity invariant (ADR-003): every matching transition — join, cancel, pairing, ending a pair on
+ * disconnect, restore — reads `this.matching`, computes the next state, writes the attachments of every
+ * changed socket (both sides of a pair) and sends the resulting events in one synchronous step. There is
+ * no `await` between reading and writing matching state, so the input gate cannot interleave another
+ * event in the middle and no connection can be paired twice. Keep it that way: hooks called from a
+ * transition (exclusion for I-21, cooldown for I-20) must be synchronous, using in-memory data.
  *
  * Hibernation vs. connection loss: when the runtime evicts this object while sockets are open
  * (hibernation), the sockets stay connected and the next event re-runs the constructor, which restores
@@ -59,6 +84,9 @@ export type ConnectionEndCause = "closed" | "error" | "replaced" | "expired" | "
  * storage, WebSocket attachments or logs.
  */
 export class MatchingCoordinator extends DurableObject<Env> {
+  /** Queue and pair index, keyed by socket; rebuilt from attachments by `restoreConnections`. */
+  private matching: MatchingState<WebSocket> = emptyMatchingState();
+
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     // Answered by the runtime without waking a hibernated object (protocol §3 "Heartbeat").
@@ -67,26 +95,35 @@ export class MatchingCoordinator extends DurableObject<Env> {
   }
 
   /**
-   * Rebuild in-memory state from the sockets that survived hibernation (ADR-003). Runs on every
-   * construction: after a wake-up the sockets are still open and keep their state; on a fresh start
-   * there are none. Ended and non-OPEN sockets are skipped (their connection is over). An OPEN socket
-   * whose attachment is unreadable cannot be trusted and is closed (4500) without `endConnection`:
-   * nothing can be attributed to it, and I-08's restore treats a pair with a missing side as ended
-   * (the partner gets `partner_disconnected`). I-08 rebuilds its queue / pair indices here.
+   * Rebuild in-memory state from the sockets that survived hibernation (ADR-003), replacing whatever
+   * is in memory. Runs on every construction: after a wake-up the sockets are still open and keep their
+   * state; on a fresh start there are none. Ended and non-OPEN sockets are skipped (their connection is
+   * over). An OPEN socket whose attachment is unreadable, or whose matching fields break their state's
+   * invariants, cannot be trusted and is closed (4500): nothing can be attributed to it. The queue is
+   * rebuilt in `waitingSince` order; a pair whose other side is missing, ended or inconsistent is ended
+   * and its remaining side gets `chat.ended{partner_disconnected}` (protocol §4, ADR-004).
+   *
+   * Returns the attachments of the restored live connections.
    */
   restoreConnections(): ConnectionAttachment[] {
-    const restored: ConnectionAttachment[] = [];
+    const live: [WebSocket, ConnectionAttachment][] = [];
     for (const ws of this.ctx.getWebSockets()) {
       if (ws.readyState !== WebSocket.OPEN) continue;
       const record = readSocket(ws);
       if (record.kind === "live") {
-        restored.push(record.attachment);
+        live.push([ws, record.attachment]);
       } else if (record.kind === "invalid") {
         markEnded(ws);
         safeClose(ws, CloseCode.internalError, "internal_error");
       }
     }
-    return restored;
+    const result = restore(live);
+    for (const ws of result.invalid) {
+      markEnded(ws);
+      safeClose(ws, CloseCode.internalError, "internal_error");
+    }
+    this.apply(result);
+    return [...result.state.records.keys()].flatMap((ws) => readAttachment(ws) ?? []);
   }
 
   override async fetch(request: Request): Promise<Response> {
@@ -122,11 +159,17 @@ export class MatchingCoordinator extends DurableObject<Env> {
     const [client, server] = Object.values(new WebSocketPair()) as [WebSocket, WebSocket];
     this.ctx.acceptWebSocket(server, [sessionId]);
     writeAttachment(server, newAttachment({ sessionId, expiresAt: sessionExpiresAt }));
+    this.matching = addConnection(this.matching, server, sessionId);
     this.send(server, { v: PROTOCOL_VERSION, type: "session.ready", sessionExpiresAt });
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  /** Ends every connection whose session has expired (protocol §8), then re-arms for the next one. */
+  /**
+   * Ends every connection whose session has expired (protocol §8), then re-arms for the next one.
+   * Hook for I-12: also expire queue entries whose `queueExpiresAt` has passed (`queue.left{expired}`)
+   * and include `queueExpiresAt` in `scheduleExpiryAlarm`. Until then a waiting connection stays queued
+   * until it cancels, matches, disconnects or its session expires.
+   */
   override async alarm(): Promise<void> {
     const now = Date.now();
     for (const ws of this.ctx.getWebSockets()) {
@@ -179,7 +222,7 @@ export class MatchingCoordinator extends DurableObject<Env> {
     const record = readSocket(ws);
     if (record.kind === "ended") return;
     if (record.kind === "invalid") {
-      markEnded(ws);
+      this.endConnection(ws, "invalid");
       safeClose(ws, CloseCode.internalError, "internal_error");
       return;
     }
@@ -211,8 +254,9 @@ export class MatchingCoordinator extends DurableObject<Env> {
   }
 
   /**
-   * Dispatch a decoded event (protocol §5). Matching is I-08: until then no event changes state, and
-   * each is answered as the protocol answers it for a connection that has no queue entry or match.
+   * Dispatch a decoded event (protocol §5), authorizing in the protocol's fixed order: match-scoped
+   * events against the target match (`stale_match`), then queue events against the state
+   * (`invalid_state`), then limits (`rate_limited`, `queue_full`).
    */
   private handleEvent(ws: WebSocket, _attachment: ConnectionAttachment, event: ClientEvent): void {
     switch (event.type) {
@@ -221,40 +265,98 @@ export class MatchingCoordinator extends DurableObject<Env> {
         safeSend(ws, PONG_FRAME);
         return;
       case "queue.join":
+        this.transition(ws, event.type, join(this.matching, ws, this.joinContext()));
+        return;
       case "queue.cancel":
-        // TODO(I-08): queueing. Not available yet, so the event is not allowed in any state.
-        this.send(ws, errorEvent("invalid_state", { rejected: event.type }));
+        this.transition(ws, event.type, cancel(this.matching, ws));
         return;
       case "chat.send":
       case "chat.typing":
       case "chat.leave":
       case "chat.block":
-      case "chat.report":
-        // Rule 1: without a current or last match there is no target match. I-08 adds pairs.
-        this.send(
-          ws,
-          errorEvent(
-            "stale_match",
-            event.type === "chat.send"
-              ? { rejected: event.type, clientMsgId: event.clientMsgId }
-              : { rejected: event.type },
-          ),
-        );
+      case "chat.report": {
+        const details =
+          event.type === "chat.send"
+            ? { rejected: event.type, clientMsgId: event.clientMsgId }
+            : { rejected: event.type };
+        // Rule 1: the target is the current match, or for block / report in ENDED the last one.
+        const record = this.matching.records.get(ws);
+        const target =
+          record?.state === "MATCHED"
+            ? record.matchId
+            : record?.state === "ENDED" &&
+                (event.type === "chat.block" || event.type === "chat.report")
+              ? record.lastMatchId
+              : null;
+        if (target === null || event.matchId !== target) {
+          this.send(ws, errorEvent("stale_match", details));
+          return;
+        }
+        // TODO(I-09 relay, I-10 leave, I-11 typing, I-21 block / report): handle the event for the
+        // target match. Until then it is refused without changing state.
+        this.send(ws, errorEvent("internal_error", details));
         return;
+      }
+    }
+  }
+
+  /** Inputs of `queue.join`. Everything a transition calls must be synchronous (class invariant). */
+  private joinContext(): JoinContext {
+    return {
+      now: Date.now(),
+      queueTimeoutMs: LIMITS.queueTimeoutMs,
+      queueMaxLength: LIMITS.queueMaxLength,
+      queueFullRetryAfterMs: LIMITS.queueFullRetryAfterMs,
+      randomIndex: secureRandomIndex,
+      newMatchId,
+      // Hook for I-21: exclude blocked pairs (both directions) from candidate selection.
+      isExcluded: noExclusion,
+      // Hook for I-20: requeue cooldown per sessionId (`lastQueueExitAt`, protocol §8).
+      requeueCooldownMs: noCooldown,
+    };
+  }
+
+  /** Apply an accepted transition, or answer the rejected event with its error (state unchanged). */
+  private transition(
+    ws: WebSocket,
+    rejected: "queue.join" | "queue.cancel",
+    result: Transition<WebSocket>,
+  ): void {
+    if (result.ok) {
+      this.apply(result);
+    } else if (result.code === "invalid_state") {
+      this.send(ws, errorEvent(result.code, { rejected }));
+    } else {
+      this.send(ws, errorEvent(result.code, { rejected, retryAfterMs: result.retryAfterMs }));
     }
   }
 
   /**
-   * A connection is over (ADR-004): mark its socket ended so nothing acts on it again. Hook for I-08:
-   * before marking, remove this connection from the queue or end its chat (partner gets
-   * `chat.ended{partner_disconnected}`), using this socket's own attachment. Cleanup must act per
-   * socket, never by `sessionId`: a newer connection of the same session may already be live. A no-op
-   * for sockets already ended (a replaced or expired socket reports `webSocketClose` later). Must never
-   * log identifiers or content.
+   * Commit a matching transition: adopt the new state, write the attachment of every changed socket,
+   * then send the events. Synchronous by design (see the class comment); attachments are written before
+   * anything is sent, so a hibernation right after this call restores exactly what the clients were told.
+   */
+  private apply(result: Applied<WebSocket>): void {
+    this.matching = result.state;
+    for (const ws of result.changed) {
+      const record = result.state.records.get(ws);
+      const attachment = readAttachment(ws);
+      if (record && attachment) writeAttachment(ws, { ...attachment, ...record });
+    }
+    for (const { to, event } of result.send) this.send(to, event);
+  }
+
+  /**
+   * A connection is over (ADR-004): remove it from the queue, or end its chat (the partner gets
+   * `chat.ended{partner_disconnected}` and keeps this match as its last one for block / report), then
+   * mark its socket ended so nothing acts on it again. Cleanup acts per socket, never by `sessionId`:
+   * a newer connection of the same session may already be live. A no-op for sockets already ended (a
+   * replaced or expired socket reports `webSocketClose` later). Must never log identifiers or content.
    */
   private endConnection(ws: WebSocket, _cause: ConnectionEndCause): void {
     if (readSocket(ws).kind === "ended") return;
-    // Nothing else to release until matching exists (I-08).
+    // Hook for I-20: record the requeue cooldown start (`lastQueueExitAt`) for this session.
+    this.apply(removeConnection(this.matching, ws));
     markEnded(ws);
   }
 

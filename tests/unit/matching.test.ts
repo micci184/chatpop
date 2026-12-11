@@ -1,0 +1,599 @@
+import { describe, expect, it } from "vitest";
+import {
+  type Applied,
+  addConnection,
+  cancel,
+  emptyMatchingState,
+  idleRecord,
+  type JoinContext,
+  join,
+  type MatchingState,
+  type MatchRecord,
+  newMatchId,
+  noCooldown,
+  noExclusion,
+  removeConnection,
+  restore,
+  secureRandomIndex,
+  type Transition,
+} from "../../src/server/matching";
+import { MatchIdSchema } from "../../src/shared/schemas";
+
+type Key = string;
+
+const NOW = 1_000_000;
+const TIMEOUT = 300_000;
+
+/** Deterministic match ids that still satisfy MatchIdSchema. */
+function sequentialIds(): () => string {
+  let n = 0;
+  return () => `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`;
+}
+
+/** A small deterministic PRNG (LCG) for randomized but reproducible tests. */
+function seededIndex(seed: number): (n: number) => number {
+  let x = seed >>> 0;
+  return (n) => {
+    x = (Math.imul(x, 1_664_525) + 1_013_904_223) >>> 0;
+    return x % n;
+  };
+}
+
+function context(overrides: Partial<JoinContext> = {}): JoinContext {
+  return {
+    now: NOW,
+    queueTimeoutMs: TIMEOUT,
+    queueMaxLength: 100,
+    queueFullRetryAfterMs: 10_000,
+    randomIndex: () => 0,
+    newMatchId: sequentialIds(),
+    isExcluded: noExclusion,
+    requeueCooldownMs: noCooldown,
+    ...overrides,
+  };
+}
+
+const sid = (key: Key) => `session-${key}`;
+
+/** A state with IDLE connections whose session id is derived from the key. */
+function withConnections(...keys: Key[]): MatchingState<Key> {
+  return keys.reduce(
+    (state, key) => addConnection(state, key, sid(key)),
+    emptyMatchingState<Key>(),
+  );
+}
+
+function ok<K>(transition: Transition<K>): Applied<K> {
+  if (!transition.ok) throw new Error(`rejected: ${transition.code}`);
+  return transition;
+}
+
+function record(state: MatchingState<Key>, key: Key): MatchRecord {
+  const found = state.records.get(key);
+  if (!found) throw new Error(`no record for ${key}`);
+  return found;
+}
+
+/** Join every key in order with one shared context; returns the final state. */
+function joinAll(state: MatchingState<Key>, keys: Key[], ctx = context()): MatchingState<Key> {
+  return keys.reduce((current, key) => ok(join(current, key, ctx)).state, state);
+}
+
+/** The structural invariants every reachable state must satisfy. */
+function expectConsistent(state: MatchingState<Key>): void {
+  expect(new Set(state.queue).size).toBe(state.queue.length);
+  for (const key of state.queue) {
+    const r = record(state, key);
+    expect(r.state).toBe("WAITING");
+    expect(r.waitingSince).not.toBeNull();
+    expect(r.queueExpiresAt).not.toBeNull();
+    expect(r.matchId).toBeNull();
+  }
+  const paired = new Set<Key>();
+  for (const [matchId, [a, b]] of state.pairs) {
+    expect(a).not.toBe(b);
+    const ra = record(state, a);
+    const rb = record(state, b);
+    expect(ra.sessionId).not.toBe(rb.sessionId);
+    expect([ra.state, rb.state]).toEqual(["MATCHED", "MATCHED"]);
+    expect([ra.matchId, rb.matchId]).toEqual([matchId, matchId]);
+    expect(ra.partnerSessionId).toBe(rb.sessionId);
+    expect(rb.partnerSessionId).toBe(ra.sessionId);
+    expect(paired.has(a) || paired.has(b)).toBe(false);
+    paired.add(a);
+    paired.add(b);
+  }
+  for (const [key, r] of state.records) {
+    if (r.state === "WAITING") expect(state.queue).toContain(key);
+    if (r.state === "MATCHED") expect(paired.has(key)).toBe(true);
+    if (r.state !== "MATCHED") expect([r.matchId, r.partnerSessionId]).toEqual([null, null]);
+    if (r.state !== "ENDED") expect([r.lastMatchId, r.lastPartnerSessionId]).toEqual([null, null]);
+  }
+}
+
+describe("connections", () => {
+  it("start IDLE with only a session id and no attributes", () => {
+    const state = withConnections("a");
+    expect(record(state, "a")).toEqual(idleRecord(sid("a")));
+    expect(Object.keys(record(state, "a")).sort()).toEqual([
+      "lastMatchId",
+      "lastPartnerSessionId",
+      "matchId",
+      "partnerSessionId",
+      "queueExpiresAt",
+      "sessionId",
+      "state",
+      "waitingSince",
+    ]);
+  });
+
+  it("cannot be registered twice", () => {
+    expect(() => addConnection(withConnections("a"), "a", sid("a"))).toThrow();
+  });
+});
+
+describe("queue.join", () => {
+  it("puts a lone joiner in the queue and answers queue.waiting with the expiry", () => {
+    const result = ok(join(withConnections("a"), "a", context()));
+    expect(result.changed).toEqual(["a"]);
+    expect(result.send).toEqual([
+      { to: "a", event: { v: 1, type: "queue.waiting", expiresAt: NOW + TIMEOUT } },
+    ]);
+    expect(record(result.state, "a")).toEqual({
+      ...idleRecord(sid("a")),
+      state: "WAITING",
+      waitingSince: NOW,
+      queueExpiresAt: NOW + TIMEOUT,
+    });
+    expect(result.state.queue).toEqual(["a"]);
+    expectConsistent(result.state);
+  });
+
+  it("pairs two joiners: both get match.found with the same matchId in one transition", () => {
+    const waiting = ok(join(withConnections("a", "b"), "a", context())).state;
+    const result = ok(join(waiting, "b", context({ newMatchId: () => "match-1" })));
+
+    expect(result.changed).toEqual(["b", "a"]);
+    expect(result.send).toEqual([
+      { to: "b", event: { v: 1, type: "queue.waiting", expiresAt: NOW + TIMEOUT } },
+      { to: "b", event: { v: 1, type: "match.found", matchId: "match-1" } },
+      { to: "a", event: { v: 1, type: "match.found", matchId: "match-1" } },
+    ]);
+    expect(result.state.queue).toEqual([]);
+    expect(result.state.pairs.get("match-1")).toEqual(["a", "b"]);
+    expect(record(result.state, "a")).toMatchObject({
+      state: "MATCHED",
+      matchId: "match-1",
+      partnerSessionId: sid("b"),
+      waitingSince: null,
+      queueExpiresAt: null,
+    });
+    expect(record(result.state, "b")).toMatchObject({
+      state: "MATCHED",
+      matchId: "match-1",
+      partnerSessionId: sid("a"),
+    });
+    expectConsistent(result.state);
+  });
+
+  it("leaves the third of three joiners waiting", () => {
+    const state = joinAll(withConnections("a", "b", "c"), ["a", "b", "c"]);
+    expect(state.pairs.size).toBe(1);
+    expect(state.queue).toEqual(["c"]);
+    expectConsistent(state);
+  });
+
+  it("never double-matches under many interleaved joins, cancels and disconnects", () => {
+    for (let seed = 1; seed <= 25; seed++) {
+      const keys = Array.from({ length: 40 }, (_, i) => `k${i}`);
+      const pick = seededIndex(seed);
+      const ctx = context({ randomIndex: pick, newMatchId });
+      let state = withConnections(...keys);
+      const found = new Map<string, Key[]>();
+      for (let step = 0; step < 300; step++) {
+        const key = keys[pick(keys.length)] as Key;
+        const action = pick(4);
+        if (action === 3) {
+          state = removeConnection(state, key).state;
+          state = addConnection(state, `${key}-${step}`, sid(`${key}-${step}`));
+          keys[keys.indexOf(key)] = `${key}-${step}`;
+        } else {
+          const result = action === 2 ? cancel(state, key) : join(state, key, ctx);
+          if (result.ok) {
+            state = result.state;
+            for (const { to, event } of result.send) {
+              if (event.type === "match.found") {
+                found.set(event.matchId, [...(found.get(event.matchId) ?? []), to]);
+              }
+            }
+          }
+        }
+        expectConsistent(state);
+      }
+      // Every match id went to exactly two distinct connections, once each.
+      expect(found.size).toBeGreaterThan(0);
+      for (const recipients of found.values()) {
+        expect(recipients).toHaveLength(2);
+        expect(new Set(recipients).size).toBe(2);
+      }
+    }
+  });
+
+  it("rejects a second join while WAITING (invalid_state) without changing anything", () => {
+    const state = ok(join(withConnections("a"), "a", context())).state;
+    expect(join(state, "a", context())).toEqual({ ok: false, code: "invalid_state" });
+  });
+
+  it("rejects a join while MATCHED and for an unknown connection", () => {
+    const state = joinAll(withConnections("a", "b"), ["a", "b"]);
+    expect(join(state, "a", context())).toEqual({ ok: false, code: "invalid_state" });
+    expect(join(state, "zz", context())).toEqual({ ok: false, code: "invalid_state" });
+  });
+
+  it("allows a join from ENDED and clears the previous match", () => {
+    let state = joinAll(withConnections("a", "b", "c"), ["a", "b"]);
+    state = removeConnection(state, "b").state;
+    expect(record(state, "a")).toMatchObject({ state: "ENDED", lastPartnerSessionId: sid("b") });
+
+    const result = ok(join(state, "a", context()));
+    expect(record(result.state, "a")).toMatchObject({
+      state: "WAITING",
+      lastMatchId: null,
+      lastPartnerSessionId: null,
+    });
+    expectConsistent(result.state);
+  });
+
+  it("never pairs a connection with another connection of its own session", () => {
+    let state = addConnection(withConnections("old"), "new", sid("old"));
+    state = joinAll(state, ["old", "new"]);
+    expect(state.pairs.size).toBe(0);
+    expect(state.queue).toEqual(["old", "new"]);
+    expectConsistent(state);
+  });
+
+  it("picks the partner uniformly from the eligible waiting connections via randomIndex", () => {
+    const base = joinAll(withConnections("a", "b", "c", "x"), ["a", "b", "c"], {
+      ...context(),
+      isExcluded: () => true,
+    });
+    expect(base.queue).toEqual(["a", "b", "c"]);
+
+    const asked: number[] = [];
+    const result = ok(
+      join(
+        base,
+        "x",
+        context({
+          isExcluded: (s, o) => s === sid("b") || o === sid("b"),
+          randomIndex: (n) => {
+            asked.push(n);
+            return 1;
+          },
+        }),
+      ),
+    );
+    // Eligible: a and c (b is excluded); index 1 is c.
+    expect(asked).toEqual([2]);
+    expect(record(result.state, "c").partnerSessionId).toBe(sid("x"));
+    expect(result.state.queue).toEqual(["a", "b"]);
+  });
+
+  it("throws if randomIndex returns an index out of range", () => {
+    const state = ok(join(withConnections("a", "b"), "a", context())).state;
+    for (const bad of [-1, 1, 0.5, Number.NaN]) {
+      expect(() => join(state, "b", context({ randomIndex: () => bad }))).toThrow(RangeError);
+    }
+  });
+
+  it("refuses to reuse a live matchId", () => {
+    const state = joinAll(withConnections("a", "b", "c", "d"), ["a", "b", "c"], {
+      ...context(),
+      newMatchId: () => "same",
+    });
+    expect(() => join(state, "d", context({ newMatchId: () => "same" }))).toThrow(/collision/);
+  });
+
+  it("issues unguessable UUID v4 match ids by default", () => {
+    const ids = Array.from({ length: 50 }, () => newMatchId());
+    for (const id of ids) expect(MatchIdSchema.safeParse(id).success).toBe(true);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
+describe("exclusion hook (I-21)", () => {
+  it("excludes nothing by default", () => {
+    expect(noExclusion("a", "b")).toBe(false);
+  });
+
+  it.each([
+    [
+      "the joiner excludes the candidate",
+      (s: string, o: string) => s === sid("b") && o === sid("a"),
+    ],
+    [
+      "the candidate excludes the joiner",
+      (s: string, o: string) => s === sid("a") && o === sid("b"),
+    ],
+  ])("keeps excluded sessions apart when %s", (_label, isExcluded) => {
+    const ctx = context({ isExcluded });
+    const state = joinAll(withConnections("a", "b", "c"), ["a", "b"], ctx);
+    expect(state.pairs.size).toBe(0);
+    expect(state.queue).toEqual(["a", "b"]);
+
+    // A third session is still matched with one of them.
+    const next = ok(join(state, "c", ctx)).state;
+    expect(next.pairs.size).toBe(1);
+    expectConsistent(next);
+  });
+
+  it("is asked with session ids only", () => {
+    const calls: unknown[][] = [];
+    joinAll(withConnections("a", "b"), ["a", "b"], {
+      ...context(),
+      isExcluded: (...args) => {
+        calls.push(args);
+        return false;
+      },
+    });
+    expect(calls).toEqual([
+      [sid("b"), sid("a")],
+      [sid("a"), sid("b")],
+    ]);
+  });
+});
+
+describe("limits", () => {
+  it("answers queue_full when queueMaxLength connections already wait", () => {
+    const ctx = context({ queueMaxLength: 2, isExcluded: () => true });
+    const state = joinAll(withConnections("a", "b", "c"), ["a", "b"], ctx);
+    expect(join(state, "c", ctx)).toEqual({ ok: false, code: "queue_full", retryAfterMs: 10_000 });
+  });
+
+  it("still pairs a joiner while the queue is full, since it does not grow the queue", () => {
+    const state = joinAll(withConnections("a", "b", "c"), ["a"], context({ queueMaxLength: 1 }));
+    expect(join(state, "c", context({ queueMaxLength: 1, isExcluded: () => true }))).toEqual({
+      ok: false,
+      code: "queue_full",
+      retryAfterMs: 10_000,
+    });
+    const result = ok(join(state, "b", context({ queueMaxLength: 1 })));
+    expect(result.state.pairs.size).toBe(1);
+    expect(result.state.queue).toEqual([]);
+  });
+
+  it("checks the requeue cooldown hook (I-20) after the state and before the queue cap", () => {
+    const cooling = context({ requeueCooldownMs: () => 1_500, queueMaxLength: 0 });
+    expect(join(withConnections("a"), "a", cooling)).toEqual({
+      ok: false,
+      code: "rate_limited",
+      retryAfterMs: 1_500,
+    });
+    const waiting = ok(join(withConnections("a"), "a", context())).state;
+    expect(join(waiting, "a", cooling)).toEqual({ ok: false, code: "invalid_state" });
+    expect(noCooldown("a", NOW)).toBe(0);
+  });
+
+  it("passes the session id and server time to the cooldown hook", () => {
+    const calls: unknown[][] = [];
+    join(withConnections("a"), "a", {
+      ...context(),
+      requeueCooldownMs: (...args) => {
+        calls.push(args);
+        return 0;
+      },
+    });
+    expect(calls).toEqual([[sid("a"), NOW]]);
+  });
+});
+
+describe("queue.cancel", () => {
+  it("returns a waiting connection to IDLE with queue.left{cancelled}", () => {
+    const state = ok(join(withConnections("a", "b"), "a", context())).state;
+    const result = ok(cancel(state, "a"));
+    expect(result.send).toEqual([
+      { to: "a", event: { v: 1, type: "queue.left", reason: "cancelled" } },
+    ]);
+    expect(record(result.state, "a")).toEqual(idleRecord(sid("a")));
+    expect(result.state.queue).toEqual([]);
+
+    // A cancelled connection is no longer a candidate.
+    const next = ok(join(result.state, "b", context())).state;
+    expect(next.pairs.size).toBe(0);
+    expect(next.queue).toEqual(["b"]);
+  });
+
+  it("rejects a cancel in IDLE, a second cancel and an unknown connection", () => {
+    const state = withConnections("a");
+    expect(cancel(state, "a")).toEqual({ ok: false, code: "invalid_state" });
+    const cancelled = ok(cancel(ok(join(state, "a", context())).state, "a")).state;
+    expect(cancel(cancelled, "a")).toEqual({ ok: false, code: "invalid_state" });
+    expect(cancel(state, "zz")).toEqual({ ok: false, code: "invalid_state" });
+  });
+
+  it("rejects a cancel that crosses match.found (the connection is MATCHED)", () => {
+    const state = joinAll(withConnections("a", "b"), ["a", "b"]);
+    expect(cancel(state, "a")).toEqual({ ok: false, code: "invalid_state" });
+    expect(cancel(state, "b")).toEqual({ ok: false, code: "invalid_state" });
+    expectConsistent(state);
+  });
+});
+
+describe("removeConnection", () => {
+  it("drops a waiting connection from the queue", () => {
+    const state = ok(join(withConnections("a", "b"), "a", context())).state;
+    const result = removeConnection(state, "a");
+    expect(result.send).toEqual([]);
+    expect(result.state.records.has("a")).toBe(false);
+    expect(result.state.queue).toEqual([]);
+    expect(ok(join(result.state, "b", context())).state.pairs.size).toBe(0);
+  });
+
+  it("ends a chat: the partner becomes ENDED with partner_disconnected and keeps the last match", () => {
+    const state = joinAll(withConnections("a", "b"), ["a", "b"], {
+      ...context(),
+      newMatchId: () => "match-1",
+    });
+    const result = removeConnection(state, "b");
+    expect(result.changed).toEqual(["a"]);
+    expect(result.send).toEqual([
+      {
+        to: "a",
+        event: { v: 1, type: "chat.ended", matchId: "match-1", reason: "partner_disconnected" },
+      },
+    ]);
+    expect(record(result.state, "a")).toEqual({
+      ...idleRecord(sid("a")),
+      state: "ENDED",
+      lastMatchId: "match-1",
+      lastPartnerSessionId: sid("b"),
+    });
+    expect(result.state.pairs.size).toBe(0);
+    expectConsistent(result.state);
+  });
+
+  it("is a no-op for unknown, IDLE or already removed connections", () => {
+    const state = withConnections("a");
+    expect(removeConnection(state, "zz")).toEqual({ ok: true, state, changed: [], send: [] });
+    const removed = removeConnection(state, "a").state;
+    expect(removed.records.size).toBe(0);
+    expect(removeConnection(removed, "a").send).toEqual([]);
+  });
+
+  it("acts per connection: removing an old connection leaves the session's new one alone", () => {
+    let state = joinAll(withConnections("old", "b"), ["old", "b"]);
+    state = addConnection(state, "new", sid("old"));
+    const result = removeConnection(state, "old");
+    expect(record(result.state, "new")).toEqual(idleRecord(sid("old")));
+    expect(record(result.state, "b").state).toBe("ENDED");
+    expect(result.send.map(({ to }) => to)).toEqual(["b"]);
+  });
+});
+
+describe("restore", () => {
+  const waitingRecord = (key: Key, since: number): MatchRecord => ({
+    ...idleRecord(sid(key)),
+    state: "WAITING",
+    waitingSince: since,
+    queueExpiresAt: since + TIMEOUT,
+  });
+  const matched = (key: Key, matchId: string, partner: Key): MatchRecord => ({
+    ...idleRecord(sid(key)),
+    state: "MATCHED",
+    matchId,
+    partnerSessionId: sid(partner),
+  });
+
+  it("round-trips a state built by transitions", () => {
+    const state = joinAll(withConnections("a", "b", "c", "d"), ["a", "b", "c"]);
+    const restored = restore(state.records);
+    expect(restored.invalid).toEqual([]);
+    expect(restored.send).toEqual([]);
+    expect(restored.state).toEqual(state);
+  });
+
+  it("orders the queue by waitingSince and keeps consistent pairs", () => {
+    const restored = restore<Key>([
+      ["late", waitingRecord("late", 30)],
+      ["a", matched("a", "m1", "b")],
+      ["early", waitingRecord("early", 10)],
+      ["b", matched("b", "m1", "a")],
+      ["idle", idleRecord(sid("idle"))],
+    ]);
+    expect(restored.state.queue).toEqual(["early", "late"]);
+    expect([...restored.state.pairs]).toEqual([["m1", ["a", "b"]]]);
+    expect(restored.send).toEqual([]);
+    expectConsistent(restored.state);
+
+    // The restored queue works: the earliest waiter is eligible and paired.
+    const next = ok(join(restored.state, "idle", context())).state;
+    expect(record(next, "early").partnerSessionId).toBe(sid("idle"));
+  });
+
+  it.each([
+    ["a side is missing", [["a", matched("a", "m1", "b")]]],
+    [
+      "the partners do not name each other",
+      [
+        ["a", matched("a", "m1", "b")],
+        ["c", matched("c", "m1", "x")],
+      ],
+    ],
+    [
+      "more than two connections share the match",
+      [
+        ["a", matched("a", "m1", "b")],
+        ["b", matched("b", "m1", "a")],
+        ["c", matched("c", "m1", "a")],
+      ],
+    ],
+  ] as [string, [Key, MatchRecord][]][])("ends every side of a pair when %s", (_label, entries) => {
+    const restored = restore<Key>(entries);
+    expect(restored.state.pairs.size).toBe(0);
+    for (const [key, original] of entries) {
+      expect(record(restored.state, key)).toEqual({
+        ...idleRecord(original.sessionId),
+        state: "ENDED",
+        lastMatchId: "m1",
+        lastPartnerSessionId: original.partnerSessionId,
+      });
+    }
+    expect(restored.changed).toEqual(entries.map(([key]) => key));
+    expect(restored.send).toEqual(
+      entries.map(([key]) => ({
+        to: key,
+        event: { v: 1, type: "chat.ended", matchId: "m1", reason: "partner_disconnected" },
+      })),
+    );
+    expectConsistent(restored.state);
+  });
+
+  it("reports inconsistent records as invalid and ends their partner", () => {
+    const restored = restore<Key>([
+      ["w", { ...waitingRecord("w", 10), queueExpiresAt: null }],
+      ["m", { ...matched("m", "m1", "p"), partnerSessionId: null }],
+      ["p", matched("p", "m1", "m")],
+      ["ok", waitingRecord("ok", 20)],
+    ]);
+    expect(restored.invalid).toEqual(["w", "m"]);
+    expect(restored.state.records.has("w")).toBe(false);
+    expect(restored.state.records.has("m")).toBe(false);
+    expect(record(restored.state, "p").state).toBe("ENDED");
+    expect(restored.state.queue).toEqual(["ok"]);
+    expectConsistent(restored.state);
+  });
+
+  it("keeps ENDED records with their last match for block / report", () => {
+    const ended: MatchRecord = {
+      ...idleRecord(sid("e")),
+      state: "ENDED",
+      lastMatchId: "m0",
+      lastPartnerSessionId: sid("gone"),
+    };
+    const restored = restore<Key>([["e", ended]]);
+    expect(record(restored.state, "e")).toEqual(ended);
+    expect(restored.send).toEqual([]);
+  });
+});
+
+describe("secureRandomIndex", () => {
+  it("returns integers in range", () => {
+    for (const n of [1, 2, 3, 7, 100, 2 ** 31 + 1]) {
+      for (let i = 0; i < 200; i++) {
+        const value = secureRandomIndex(n);
+        expect(Number.isInteger(value)).toBe(true);
+        expect(value).toBeGreaterThanOrEqual(0);
+        expect(value).toBeLessThan(n);
+      }
+    }
+  });
+
+  it("covers every index of a small range", () => {
+    const seen = new Set(Array.from({ length: 500 }, () => secureRandomIndex(4)));
+    expect([...seen].sort()).toEqual([0, 1, 2, 3]);
+  });
+
+  it.each([0, -1, 1.5, Number.NaN, 2 ** 32 + 1])("rejects the range %s", (n) => {
+    expect(() => secureRandomIndex(n)).toThrow(RangeError);
+  });
+});
