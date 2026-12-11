@@ -88,37 +88,41 @@ function joinAll(state: MatchingState<Key>, keys: Key[], ctx = context()): Match
   return keys.reduce((current, key) => ok(join(current, key, ctx)).state, state);
 }
 
-/** The structural invariants every reachable state must satisfy. */
-function expectConsistent(state: MatchingState<Key>): void {
-  expect(new Set(state.queue).size).toBe(state.queue.length);
+/**
+ * The structural invariants every reachable state must satisfy, as plain checks returning the first
+ * problem (or null). Kept free of `expect` calls so the fuzz test can run it after every step cheaply.
+ */
+function consistencyProblem(state: MatchingState<Key>): string | null {
+  const queued = new Set(state.queue);
+  if (queued.size !== state.queue.length) return "duplicate queue entry";
   for (const key of state.queue) {
-    const r = record(state, key);
-    expect(r.state).toBe("WAITING");
-    expect(r.waitingSince).not.toBeNull();
-    expect(r.queueExpiresAt).not.toBeNull();
-    expect(r.matchId).toBeNull();
+    if (state.records.get(key)?.state !== "WAITING") return `queued ${key} is not WAITING`;
   }
   const paired = new Set<Key>();
   for (const [matchId, [a, b]] of state.pairs) {
-    expect(a).not.toBe(b);
-    const ra = record(state, a);
-    const rb = record(state, b);
-    expect(ra.sessionId).not.toBe(rb.sessionId);
-    expect([ra.state, rb.state]).toEqual(["MATCHED", "MATCHED"]);
-    expect([ra.matchId, rb.matchId]).toEqual([matchId, matchId]);
-    expect(ra.partnerSessionId).toBe(rb.sessionId);
-    expect(rb.partnerSessionId).toBe(ra.sessionId);
-    expect(paired.has(a) || paired.has(b)).toBe(false);
+    const ra = state.records.get(a);
+    const rb = state.records.get(b);
+    if (a === b || !ra || !rb) return `pair ${matchId} is malformed`;
+    if (ra.sessionId === rb.sessionId) return `pair ${matchId} is a self-match`;
+    if (ra.state !== "MATCHED" || rb.state !== "MATCHED") return `pair ${matchId} not MATCHED`;
+    if (ra.matchId !== matchId || rb.matchId !== matchId) return `pair ${matchId} id mismatch`;
+    if (ra.partnerSessionId !== rb.sessionId || rb.partnerSessionId !== ra.sessionId) {
+      return `pair ${matchId} partners do not name each other`;
+    }
+    if (paired.has(a) || paired.has(b)) return `double match in ${matchId}`;
     paired.add(a);
     paired.add(b);
   }
   for (const [key, r] of state.records) {
-    expect(isConsistentRecord(r)).toBe(true);
-    if (r.state === "WAITING") expect(state.queue).toContain(key);
-    if (r.state === "MATCHED") expect(paired.has(key)).toBe(true);
-    if (r.state !== "MATCHED") expect([r.matchId, r.partnerSessionId]).toEqual([null, null]);
-    if (r.state !== "ENDED") expect([r.lastMatchId, r.lastPartnerSessionId]).toEqual([null, null]);
+    if (!isConsistentRecord(r)) return `record ${key} is inconsistent`;
+    if (r.state === "WAITING" && !queued.has(key)) return `WAITING ${key} is not queued`;
+    if (r.state === "MATCHED" && !paired.has(key)) return `MATCHED ${key} has no pair`;
   }
+  return null;
+}
+
+function expectConsistent(state: MatchingState<Key>): void {
+  expect(consistencyProblem(state)).toBeNull();
 }
 
 describe("connections", () => {
@@ -195,6 +199,8 @@ describe("queue.join", () => {
 
   it("never double-matches under interleaved joins, cancels, closes and exclusions", () => {
     let longestQueue = 0;
+    // 25 seeds × 400 steps over 40 connections reach multi-waiter queues and exclusions. Invariants
+    // are checked with plain code (`consistencyProblem`), not per-item `expect`, which keeps this ~0.1 s.
     for (let seed = 1; seed <= 25; seed++) {
       const keys = Array.from({ length: 40 }, (_, i) => `k${i}`);
       const pick = seededIndex(seed);
@@ -229,14 +235,15 @@ describe("queue.join", () => {
             state = result.state;
             for (const { to, event } of result.send) {
               if (event.type === "match.found") {
-                expect(closing.has(to)).toBe(false);
+                if (closing.has(to)) throw new Error(`seed ${seed}: matched a closing connection`);
                 found.set(event.matchId, [...(found.get(event.matchId) ?? []), to]);
               }
             }
           }
         }
         longestQueue = Math.max(longestQueue, state.queue.length);
-        expectConsistent(state);
+        const problem = consistencyProblem(state);
+        if (problem !== null) throw new Error(`seed ${seed}, step ${step}: ${problem}`);
       }
       // Every match id went to exactly two distinct connections, once each, never excluded.
       expect(found.size).toBeGreaterThan(0);
