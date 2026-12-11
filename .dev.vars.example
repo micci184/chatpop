@@ -8,8 +8,12 @@
 SESSION_SECRET=
 
 # Only keys listed in `secrets.required` (wrangler.jsonc) are loaded from this file.
-#
-# Turnstile: until I-19, `pnpm dev` accepts any token on localhost (development stub compiled into dev
-# builds only); `pnpm preview` and deployed builds reject every token.
 
-# Turnstile test secret key (I-19).
+# Turnstile secret key for Siteverify (I-19). This is Cloudflare's PUBLIC "always passes" test secret
+# (https://developers.cloudflare.com/turnstile/troubleshooting/testing/), the documented local value.
+# It pairs with the SPA's default test sitekey in `pnpm dev`, and only works there: outside a development
+# build on a loopback host the Worker refuses any test key (500). Other test secrets for local checks:
+#   2x0000000000000000000000000000000AA  always fails
+#   3x0000000000000000000000000000000AA  always fails as an already-spent token (timeout-or-duplicate)
+# Never put a real widget secret here or in any committed file; deployed keys come from I-32.
+TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA

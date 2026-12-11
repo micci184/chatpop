@@ -167,14 +167,9 @@ tab creates a new connection (ADR-005) that must not reset counters or the reque
   narrow that.
 - **Secret.** `SESSION_SECRET` is dedicated to session signing and used for nothing else; only its length is checked
   (≥ 32 characters), so it must come from a CSPRNG (`openssl rand -base64 32`).
-- **Human verification.** `POST /api/session` calls a `VerifyHuman` function. Until I-19 implements Siteverify the
-  deployed verifier rejects every token (fail closed). A development stub accepts any token only when the Worker was
-  compiled by `vite dev` / Vitest (`import.meta.env.DEV`, a build-time constant: `vite build` folds it to `false`
-  and drops the stub) **and** the request targets a loopback host. There is no runtime switch: with
-  `secrets.required` Wrangler loads only declared keys from `.dev.vars`, and a deployable flag would be one
-  misconfiguration away from production. `tests/integration/routing/dev-stub.test.ts` runs both the real dev server
-  (201 on localhost) and a real production build (stub absent, 403 on localhost). `pnpm preview` serves the
-  production build, so it cannot create sessions until I-19.
+- **Human verification.** `POST /api/session` calls a `VerifyHuman` function backed by Turnstile Siteverify
+  (I-19, ADR-008). `pnpm preview` serves the production build, which refuses Turnstile test keys, so it cannot
+  create sessions with the local `.dev.vars`.
 - **Consequences.** A session cannot be revoked before it expires; logout is "drop the cookie", and the emergency
   stop (I-20) still blocks everything. Rotating `SESSION_SECRET` invalidates every session (clients re-verify).
   A missing or short secret makes every session check fail closed (`readSession` throws `SessionSecretError`, with
@@ -183,3 +178,40 @@ tab creates a new connection (ADR-005) that must not reset counters or the reque
 - **Local development caveat (unverified).** Chromium and Firefox accept `Secure` and `__Host-` cookies on
   `http://localhost`; Safari/WebKit may not. If the session cookie is not stored in Safari during `pnpm dev`,
   develop in Chromium or Firefox (or serve the dev server over HTTPS); do not weaken the cookie attributes.
+
+### ADR-008: Turnstile Siteverify on session creation
+
+- **Context.** Plan §7 requires a server-side Turnstile check before a session exists (I-19), failing closed, with
+  hostname/action checks, no token reuse and no test keys in production.
+- **Server.** `src/server/security/turnstile.ts` POSTs `secret`, `response` and a fresh `idempotency_key` (form
+  encoded) to `https://challenges.cloudflare.com/turnstile/v0/siteverify` with a 5 s timeout. Only
+  `success: true` with `hostname` equal to the request's own hostname and `action` equal to `TURNSTILE_ACTION`
+  (`"start"`, `src/shared/turnstile`) passes. Network errors, timeouts, non-2xx, malformed JSON and
+  `success: false` all answer `403 turnstile_failed`; the reason stays internal. `cdata` is not used: the token is
+  already bound to this request by being single-use and posted straight from the widget callback.
+- **Replay.** Siteverify rejects reused tokens with `timeout-or-duplicate`, but its redemption check is eventually
+  consistent. Each isolate therefore also claims a token's SHA-256 digest in a bounded in-memory map for the token's
+  300 s lifetime before calling Siteverify (`TokenReplayGuard`). It is per isolate and best effort; Siteverify stays
+  the authority. Nothing is persisted. Test secrets (local development only) skip it, because test sitekeys always
+  return the same dummy token; use the "spent" test secret from `.dev.vars.example` to see a replay locally.
+- **Privacy.** `remoteip` is not sent: Siteverify does not need it and the visitor's IP should not leave the Worker
+  for a third party. Tokens, the secret and IPs are never logged; operator logs carry fixed categories only
+  (`turnstile_siteverify` + `unavailable` / `invalid_response` / configuration error codes). The privacy policy
+  (I-31) must mention that the widget runs Cloudflare's challenge in the browser.
+- **Keys.** `TURNSTILE_SECRET_KEY` is a required Worker secret. A missing secret, or a Cloudflare test key
+  (`isTurnstileTestKey`) outside a development build on a loopback host, throws `TurnstileSecretError` before any
+  network call: `500 internal_error`, logged as `turnstile_secret_misconfigured`. The loopback exception is guarded
+  by `import.meta.env.DEV`, which `vite build` folds to `false`, and test-key answers (always `hostname:
+  example.com`, no `action`) skip the hostname/action checks only there. `pnpm dev` thus runs the real Siteverify
+  code path with the public test keys from `.dev.vars.example`; the former "accept any token" stub is gone.
+  `tests/integration/routing/turnstile-build.test.ts` builds the app as `pnpm build` does and checks that the
+  exception is compiled out, that the SPA ships no test sitekey, and that a test secret is refused on localhost.
+- **Client.** The landing page runs the check after consent and the CTA (`src/client/features/turnstile`): the
+  explicit-render script loads on demand from `challenges.cloudflare.com` (never proxied), the widget uses
+  `appearance: interaction-only`, and its token goes straight to `POST /api/session`. Expiry, timeout, widget
+  errors and every failed session request (`turnstile_failed`, `rate_limited`, `service_unavailable`, other)
+  show a plain-language alert and a retry button that renders a fresh widget. The sitekey comes from
+  `VITE_TURNSTILE_SITE_KEY` at build time; development builds default to the "always passes" test sitekey and
+  production builds refuse test sitekeys (no key → "verification unavailable"). Deployed keys are set in I-32.
+- **CSP (I-22).** Allow `https://challenges.cloudflare.com` in `script-src` and `frame-src` (or use a nonce with
+  `strict-dynamic` on the script).

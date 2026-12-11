@@ -71,8 +71,12 @@ Rules:
 - The Origin "allow list" is exactly the origin the request was sent to (SPA and API share one origin, ADR-001).
   Any hostname that reaches the Worker therefore counts as "self", including `*.workers.dev` and preview URLs; what
   limits those is the Siteverify hostname check (I-19) and disabling `workers.dev` / previews for deployments (I-32).
-- The Turnstile token is sent to Siteverify exactly once, with the expected hostname/action checked (I-19).
-  Failure → `403 turnstile_failed`, no cookie. Tokens are never logged or stored.
+- The Turnstile token is sent to Siteverify exactly once, with the expected hostname (the request's own) and
+  action (`"start"`, `TURNSTILE_ACTION`) checked (I-19, architecture.md ADR-008). Rejection, reuse
+  (`timeout-or-duplicate` or a token this Worker already saw), a mismatch, or Siteverify being unreachable,
+  slow (> 5 s) or malformed → `403 turnstile_failed`, no cookie. The client then shows a retry that renders a
+  fresh widget. Tokens are never logged or stored. A missing or test Turnstile secret outside local development
+  → `500 internal_error`.
 - Creating a session replaces any previous session cookie of the browser.
 - Checks run in this order: emergency stop (I-20), Origin, content type, body, rate limit (I-20), Turnstile.
   Session responses carry `Cache-Control: no-store`.

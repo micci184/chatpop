@@ -1,12 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { LIMITS } from "../../src/config/limits";
 import { errorCategory } from "../../src/server/app";
-import {
-  isDevelopmentStubEnabled,
-  rejectUntilTurnstileIsImplemented,
-  resolveVerifyHuman,
-} from "../../src/server/security/human-verification";
+import { isTestSecretAllowed } from "../../src/server/security/human-verification";
 import { isAllowedOrigin } from "../../src/server/security/origin";
+import { TurnstileSecretError } from "../../src/server/security/turnstile";
 import {
   readSessionCookie,
   SESSION_COOKIE_NAME,
@@ -169,10 +166,10 @@ describe("human verification", () => {
     "http://[::1]:8787/api/session",
   ];
 
-  it("allows the development stub only in a development build on a loopback host", () => {
+  it("allows Turnstile test keys only in a development build on a loopback host", () => {
     for (const url of LOOPBACK) {
-      expect(isDevelopmentStubEnabled(true, url)).toBe(true);
-      expect(isDevelopmentStubEnabled(false, url)).toBe(false);
+      expect(isTestSecretAllowed(true, url)).toBe(true);
+      expect(isTestSecretAllowed(false, url)).toBe(false);
     }
   });
 
@@ -182,31 +179,15 @@ describe("human verification", () => {
     "https://chatpop.workers.dev/api/session",
     "http://127.0.0.2/api/session",
     "http://10.0.0.1/api/session",
-  ])("never uses the stub on non-loopback host %s", (url) => {
-    expect(isDevelopmentStubEnabled(true, url)).toBe(false);
-    expect(resolveVerifyHuman(url)).toBe(rejectUntilTurnstileIsImplemented);
-  });
-
-  it("uses the stub on loopback hosts in this (development) build", async () => {
-    // Vitest compiles with import.meta.env.DEV = true, like `vite dev`; the production build is
-    // covered by tests/integration/routing/dev-stub.test.ts.
-    expect(import.meta.env.DEV).toBe(true);
-    for (const url of LOOPBACK) {
-      const verify = resolveVerifyHuman(url);
-      expect(verify).not.toBe(rejectUntilTurnstileIsImplemented);
-      await expect(verify("any-token")).resolves.toBe(true);
-      await expect(verify("")).resolves.toBe(false);
-    }
-  });
-
-  it("rejects every token until Turnstile is implemented (I-19)", async () => {
-    await expect(rejectUntilTurnstileIsImplemented("any-token")).resolves.toBe(false);
+  ])("never allows test keys on non-loopback host %s", (url) => {
+    expect(isTestSecretAllowed(true, url)).toBe(false);
   });
 });
 
 describe("error logging", () => {
   it("logs only a safe category, never the message", () => {
     expect(errorCategory(new SessionSecretError())).toBe("session_secret_misconfigured");
+    expect(errorCategory(new TurnstileSecretError())).toBe("turnstile_secret_misconfigured");
     expect(errorCategory(new TypeError("cookie=v1.secret"))).toBe("TypeError");
     const odd = new Error("x");
     odd.name = "name with cookie=v1.secret";

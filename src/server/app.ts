@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import type { AppBindings } from "./env";
 import { sessionRoutes } from "./routes/session";
+import { TurnstileSecretError } from "./security/turnstile";
 import { SessionSecretError } from "./session";
 
 /**
@@ -21,6 +22,7 @@ app.notFound((c) => c.json({ error: "not_found" }, 404));
  */
 export function errorCategory(err: unknown): string {
   if (err instanceof SessionSecretError) return "session_secret_misconfigured";
+  if (err instanceof TurnstileSecretError) return "turnstile_secret_misconfigured";
   if (err instanceof Error && /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(err.name)) return err.name;
   return "unknown";
 }

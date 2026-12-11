@@ -90,8 +90,11 @@ sessionRoutes.post("/", async (c) => {
   if (!body.success) return c.json(errorBody("invalid_request"), 400);
 
   await assertSessionSecret(c.env.SESSION_SECRET);
-  const verifyHuman = resolveVerifyHuman(c.req.url);
-  if (!(await verifyHuman(body.data.turnstileToken))) {
+  // Throws TurnstileSecretError (500) before any network call if the secret is missing or a test key
+  // outside local development. Every failure reason maps to the same 403; reasons stay internal.
+  const verifyHuman = resolveVerifyHuman(c.req.url, c.env.TURNSTILE_SECRET_KEY);
+  const verdict = await verifyHuman(body.data.turnstileToken);
+  if (!verdict.success) {
     return c.json(errorBody("turnstile_failed"), 403);
   }
 
