@@ -245,7 +245,7 @@ export class MatchingCoordinator extends DurableObject<Env> {
       }
       return;
     }
-    this.handleEvent(ws, attachment, decoded.event);
+    this.handleEvent(ws, decoded.event);
   }
 
   private expire(ws: WebSocket): void {
@@ -258,7 +258,7 @@ export class MatchingCoordinator extends DurableObject<Env> {
    * events against the target match (`stale_match`), then queue events against the state
    * (`invalid_state`), then limits (`rate_limited`, `queue_full`).
    */
-  private handleEvent(ws: WebSocket, _attachment: ConnectionAttachment, event: ClientEvent): void {
+  private handleEvent(ws: WebSocket, event: ClientEvent): void {
     switch (event.type) {
       case "ping":
         // A ping that is not byte-identical to PING_FRAME reaches the object; answer it ourselves.
@@ -301,7 +301,7 @@ export class MatchingCoordinator extends DurableObject<Env> {
   }
 
   /** Inputs of `queue.join`. Everything a transition calls must be synchronous (class invariant). */
-  private joinContext(): JoinContext {
+  private joinContext(): JoinContext<WebSocket> {
     return {
       now: Date.now(),
       queueTimeoutMs: LIMITS.queueTimeoutMs,
@@ -313,6 +313,8 @@ export class MatchingCoordinator extends DurableObject<Env> {
       isExcluded: noExclusion,
       // Hook for I-20: requeue cooldown per sessionId (`lastQueueExitAt`, protocol §8).
       requeueCooldownMs: noCooldown,
+      // A waiter whose socket is closing (its webSocketClose has not run yet) must not be matched.
+      isAvailable: (ws) => this.liveAttachment(ws) !== null,
     };
   }
 
@@ -338,12 +340,27 @@ export class MatchingCoordinator extends DurableObject<Env> {
    */
   private apply(result: Applied<WebSocket>): void {
     this.matching = result.state;
+    const broken: WebSocket[] = [];
     for (const ws of result.changed) {
       const record = result.state.records.get(ws);
+      if (!record) continue;
       const attachment = readAttachment(ws);
-      if (record && attachment) writeAttachment(ws, { ...attachment, ...record });
+      if (attachment) {
+        writeAttachment(ws, { ...attachment, ...record });
+      } else {
+        broken.push(ws);
+      }
     }
     for (const { to, event } of result.send) this.send(to, event);
+    // A tracked connection whose attachment is unreadable breaks the invariant that memory and
+    // attachments agree: it cannot be trusted any more, so it is ended like any other lost connection.
+    for (const ws of broken) {
+      console.error(
+        JSON.stringify({ event: "matching_invariant_violated", category: "attachment_unreadable" }),
+      );
+      this.endConnection(ws, "invalid");
+      safeClose(ws, CloseCode.internalError, "internal_error");
+    }
   }
 
   /**

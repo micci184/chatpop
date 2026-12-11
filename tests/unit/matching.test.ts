@@ -5,6 +5,7 @@ import {
   cancel,
   emptyMatchingState,
   idleRecord,
+  isConsistentRecord,
   type JoinContext,
   join,
   type MatchingState,
@@ -39,7 +40,14 @@ function seededIndex(seed: number): (n: number) => number {
   };
 }
 
-function context(overrides: Partial<JoinContext> = {}): JoinContext {
+/** A small deterministic string hash (FNV-1a) for seeded exclusion predicates. */
+function hash(text: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0;
+  return h;
+}
+
+function context(overrides: Partial<JoinContext<Key>> = {}): JoinContext<Key> {
   return {
     now: NOW,
     queueTimeoutMs: TIMEOUT,
@@ -49,6 +57,7 @@ function context(overrides: Partial<JoinContext> = {}): JoinContext {
     newMatchId: sequentialIds(),
     isExcluded: noExclusion,
     requeueCooldownMs: noCooldown,
+    isAvailable: () => true,
     ...overrides,
   };
 }
@@ -104,6 +113,7 @@ function expectConsistent(state: MatchingState<Key>): void {
     paired.add(b);
   }
   for (const [key, r] of state.records) {
+    expect(isConsistentRecord(r)).toBe(true);
     if (r.state === "WAITING") expect(state.queue).toContain(key);
     if (r.state === "MATCHED") expect(paired.has(key)).toBe(true);
     if (r.state !== "MATCHED") expect([r.matchId, r.partnerSessionId]).toEqual([null, null]);
@@ -183,40 +193,63 @@ describe("queue.join", () => {
     expectConsistent(state);
   });
 
-  it("never double-matches under many interleaved joins, cancels and disconnects", () => {
+  it("never double-matches under interleaved joins, cancels, closes and exclusions", () => {
+    let longestQueue = 0;
     for (let seed = 1; seed <= 25; seed++) {
       const keys = Array.from({ length: 40 }, (_, i) => `k${i}`);
       const pick = seededIndex(seed);
-      const ctx = context({ randomIndex: pick, newMatchId });
+      // A seeded, one-directional exclusion over roughly a third of the ordered session pairs, so
+      // several waiters build up and selection runs over more than one candidate.
+      const isExcluded = (s: string, o: string) => (hash(`${s}|${o}`) + seed) % 3 === 0;
+      // Connections whose socket is closing: still registered, but never available.
+      const closing = new Set<Key>();
+      const ctx = context({
+        randomIndex: pick,
+        newMatchId,
+        isExcluded,
+        isAvailable: (key) => !closing.has(key),
+      });
       let state = withConnections(...keys);
       const found = new Map<string, Key[]>();
-      for (let step = 0; step < 300; step++) {
+      for (let step = 0; step < 400; step++) {
         const key = keys[pick(keys.length)] as Key;
-        const action = pick(4);
-        if (action === 3) {
+        const action = pick(6);
+        if (action === 5 && !closing.has(key)) {
+          closing.add(key);
+        } else if (action >= 4) {
+          // The close event arrives: the connection is removed and the session reconnects.
+          closing.delete(key);
           state = removeConnection(state, key).state;
-          state = addConnection(state, `${key}-${step}`, sid(`${key}-${step}`));
-          keys[keys.indexOf(key)] = `${key}-${step}`;
-        } else {
-          const result = action === 2 ? cancel(state, key) : join(state, key, ctx);
+          const fresh = `${key}-${step}`;
+          state = addConnection(state, fresh, sid(fresh));
+          keys[keys.indexOf(key)] = fresh;
+        } else if (!closing.has(key)) {
+          const result = action === 3 ? cancel(state, key) : join(state, key, ctx);
           if (result.ok) {
             state = result.state;
             for (const { to, event } of result.send) {
               if (event.type === "match.found") {
+                expect(closing.has(to)).toBe(false);
                 found.set(event.matchId, [...(found.get(event.matchId) ?? []), to]);
               }
             }
           }
         }
+        longestQueue = Math.max(longestQueue, state.queue.length);
         expectConsistent(state);
       }
-      // Every match id went to exactly two distinct connections, once each.
+      // Every match id went to exactly two distinct connections, once each, never excluded.
       expect(found.size).toBeGreaterThan(0);
       for (const recipients of found.values()) {
         expect(recipients).toHaveLength(2);
-        expect(new Set(recipients).size).toBe(2);
+        const [a, b] = recipients.map((key) => sid(key));
+        expect(a).not.toBe(b);
+        expect(isExcluded(a as string, b as string) || isExcluded(b as string, a as string)).toBe(
+          false,
+        );
       }
     }
+    expect(longestQueue).toBeGreaterThan(2);
   });
 
   it("rejects a second join while WAITING (invalid_state) without changing anything", () => {
@@ -277,6 +310,38 @@ describe("queue.join", () => {
     expect(asked).toEqual([2]);
     expect(record(result.state, "c").partnerSessionId).toBe(sid("x"));
     expect(result.state.queue).toEqual(["a", "b"]);
+  });
+
+  it("never picks a waiter whose connection is unavailable (closing)", () => {
+    const state = joinAll(withConnections("a", "b", "c"), ["a", "b"], {
+      ...context(),
+      isExcluded: () => true,
+    });
+    const asked: Key[] = [];
+    const isAvailable = (key: Key) => {
+      asked.push(key);
+      return key !== "a";
+    };
+    const result = ok(join(state, "c", context({ isAvailable })));
+    expect(asked).toContain("a");
+    expect(asked).not.toContain("c");
+    expect(record(result.state, "b").partnerSessionId).toBe(sid("c"));
+    // The closing waiter is left for its close event to remove.
+    expect(result.state.queue).toEqual(["a"]);
+    expect(result.send.map(({ to }) => to)).not.toContain("a");
+
+    const none = ok(join(state, "c", context({ isAvailable: () => false })));
+    expect(none.state.pairs.size).toBe(0);
+    expect(none.state.queue).toEqual(["a", "b", "c"]);
+  });
+
+  it("never picks a waiter past its queueExpiresAt (removal itself is I-12)", () => {
+    const state = ok(join(withConnections("a", "b"), "a", context())).state;
+    const late = ok(join(state, "b", context({ now: NOW + TIMEOUT })));
+    expect(late.state.pairs.size).toBe(0);
+    expect(late.state.queue).toEqual(["a", "b"]);
+    const inTime = ok(join(state, "b", context({ now: NOW + TIMEOUT - 1 })));
+    expect(inTime.state.pairs.size).toBe(1);
   });
 
   it("throws if randomIndex returns an index out of range", () => {
@@ -494,9 +559,9 @@ describe("restore", () => {
 
   it("orders the queue by waitingSince and keeps consistent pairs", () => {
     const restored = restore<Key>([
-      ["late", waitingRecord("late", 30)],
+      ["late", waitingRecord("late", NOW - 10)],
       ["a", matched("a", "m1", "b")],
-      ["early", waitingRecord("early", 10)],
+      ["early", waitingRecord("early", NOW - 30)],
       ["b", matched("b", "m1", "a")],
       ["idle", idleRecord(sid("idle"))],
     ]);
@@ -561,6 +626,56 @@ describe("restore", () => {
     expect(record(restored.state, "p").state).toBe("ENDED");
     expect(restored.state.queue).toEqual(["ok"]);
     expectConsistent(restored.state);
+  });
+
+  it.each([
+    ["IDLE with a leftover match", { ...idleRecord("s"), matchId: "m1", partnerSessionId: "p" }],
+    ["IDLE with queue times", { ...idleRecord("s"), waitingSince: 1, queueExpiresAt: 2 }],
+    [
+      "IDLE with a last match",
+      { ...idleRecord("s"), lastMatchId: "m0", lastPartnerSessionId: "p" },
+    ],
+    [
+      "WAITING with a match",
+      { ...idleRecord("s"), state: "WAITING", waitingSince: 1, queueExpiresAt: 2, matchId: "m1" },
+    ],
+    ["WAITING without an expiry", { ...idleRecord("s"), state: "WAITING", waitingSince: 1 }],
+    ["MATCHED without a partner", { ...idleRecord("s"), state: "MATCHED", matchId: "m1" }],
+    [
+      "MATCHED with queue times",
+      {
+        ...idleRecord("s"),
+        state: "MATCHED",
+        matchId: "m1",
+        partnerSessionId: "p",
+        waitingSince: 1,
+        queueExpiresAt: 2,
+      },
+    ],
+    [
+      "MATCHED with itself",
+      { ...idleRecord("s"), state: "MATCHED", matchId: "m1", partnerSessionId: "s" },
+    ],
+    ["ENDED without a last match", { ...idleRecord("s"), state: "ENDED" }],
+    [
+      "ENDED with a current match",
+      {
+        ...idleRecord("s"),
+        state: "ENDED",
+        matchId: "m1",
+        partnerSessionId: "p",
+        lastMatchId: "m0",
+        lastPartnerSessionId: "p",
+      },
+    ],
+  ] as [string, MatchRecord][])("treats %s as invalid", (_label, bad) => {
+    expect(isConsistentRecord(bad)).toBe(false);
+    const restored = restore<Key>([
+      ["bad", bad],
+      ["fine", idleRecord("other")],
+    ]);
+    expect(restored.invalid).toEqual(["bad"]);
+    expect([...restored.state.records.keys()]).toEqual(["fine"]);
   });
 
   it("keeps ENDED records with their last match for block / report", () => {

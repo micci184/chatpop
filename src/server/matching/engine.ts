@@ -18,6 +18,11 @@ import type { ServerEvent, SessionState } from "../../shared/types";
  *   the queue in the same transition.
  * - **Exclusion** (I-21): `isExcluded` is asked in both directions, so a one-sided block keeps both
  *   sessions apart. The default excludes nothing.
+ * - **Availability.** A waiter whose connection is already on its way out (a CLOSING socket whose close
+ *   event has not run yet) is skipped via `isAvailable`, so nobody is paired with a ghost; its close
+ *   event removes it later. Waiters past `queueExpiresAt` are skipped too.
+ * - States are copied on every transition (O(n) in connections). n is bounded by
+ *   `LIMITS.maxConnections` (≈100 in the MVP), so this stays cheap and keeps transitions pure.
  * - Keys (`K`) identify one connection — the DO uses the WebSocket itself — so ending a connection never
  *   touches a newer connection of the same session.
  *
@@ -93,7 +98,7 @@ export type RequeueCooldown = (sessionId: string, now: number) => number;
 /** Default cooldown until I-20: none. */
 export const noCooldown: RequeueCooldown = () => 0;
 
-export interface JoinContext {
+export interface JoinContext<K> {
   /** Server time of the event. */
   readonly now: number;
   readonly queueTimeoutMs: number;
@@ -107,6 +112,11 @@ export interface JoinContext {
   readonly newMatchId: () => string;
   readonly isExcluded: PairExclusion;
   readonly requeueCooldownMs: RequeueCooldown;
+  /**
+   * Whether a waiting connection can still receive a match right now (the DO: socket OPEN and not
+   * ended). Unavailable waiters are never picked. Must be synchronous.
+   */
+  readonly isAvailable: (key: K) => boolean;
 }
 
 export function emptyMatchingState<K>(): MatchingState<K> {
@@ -149,7 +159,7 @@ export function addConnection<K>(
  * partner is found, both sides then get `match.found` with the same `matchId`. Joining clears the
  * previous match (`lastMatchId`), so it can no longer be blocked or reported (protocol §8).
  */
-export function join<K>(state: MatchingState<K>, key: K, ctx: JoinContext): Transition<K> {
+export function join<K>(state: MatchingState<K>, key: K, ctx: JoinContext<K>): Transition<K> {
   const record = state.records.get(key);
   if (!record || (record.state !== "IDLE" && record.state !== "ENDED")) {
     return { ok: false, code: "invalid_state" };
@@ -257,8 +267,7 @@ export interface Restored<K> extends Applied<K> {
  * `waitingSince` (ties keep the input order). A pair is kept only if exactly two `MATCHED` records
  * share the `matchId` and name each other as partner; any other `MATCHED` record ends as if its partner
  * had disconnected (`ENDED`, `chat.ended{partner_disconnected}`). Records that break their state's
- * invariants (`WAITING` without queue times, `MATCHED` without a match or partner) are returned as
- * `invalid`; their partner, if any, then ends too.
+ * invariants (`isConsistentRecord`) are returned as `invalid`; their partner, if any, then ends too.
  */
 export function restore<K>(entries: Iterable<readonly [K, MatchRecord]>): Restored<K> {
   const records = new Map<K, MatchRecord>();
@@ -268,27 +277,16 @@ export function restore<K>(entries: Iterable<readonly [K, MatchRecord]>): Restor
 
   for (const [key, record] of entries) {
     if (records.has(key)) continue;
-    switch (record.state) {
-      case "WAITING":
-        if (record.waitingSince === null || record.queueExpiresAt === null) {
-          invalid.push(key);
-          continue;
-        }
-        waiting.push([key, record.waitingSince]);
-        break;
-      case "MATCHED": {
-        if (record.matchId === null || record.partnerSessionId === null) {
-          invalid.push(key);
-          continue;
-        }
-        const members = byMatch.get(record.matchId) ?? [];
-        members.push(key);
-        byMatch.set(record.matchId, members);
-        break;
-      }
-      case "IDLE":
-      case "ENDED":
-        break;
+    if (!isConsistentRecord(record)) {
+      invalid.push(key);
+      continue;
+    }
+    if (record.state === "WAITING" && record.waitingSince !== null) {
+      waiting.push([key, record.waitingSince]);
+    } else if (record.state === "MATCHED" && record.matchId !== null) {
+      const members = byMatch.get(record.matchId) ?? [];
+      members.push(key);
+      byMatch.set(record.matchId, members);
     }
     records.set(key, record);
   }
@@ -323,19 +321,50 @@ export function restore<K>(entries: Iterable<readonly [K, MatchRecord]>): Restor
   return { ...applied(state, changed, send), invalid };
 }
 
+/**
+ * Whether a record's fields fit its state, exactly as the transitions write them: queue times only
+ * while `WAITING`, the current match and partner only while `MATCHED`, the last match and partner only
+ * (and always) while `ENDED`, nothing while `IDLE`.
+ */
+export function isConsistentRecord(record: MatchRecord): boolean {
+  const waiting = record.waitingSince !== null && record.queueExpiresAt !== null;
+  const noWaiting = record.waitingSince === null && record.queueExpiresAt === null;
+  const matched = record.matchId !== null && record.partnerSessionId !== null;
+  const noMatch = record.matchId === null && record.partnerSessionId === null;
+  const last = record.lastMatchId !== null && record.lastPartnerSessionId !== null;
+  const noLast = record.lastMatchId === null && record.lastPartnerSessionId === null;
+  switch (record.state) {
+    case "IDLE":
+      return noWaiting && noMatch && noLast;
+    case "WAITING":
+      return waiting && noMatch && noLast;
+    case "MATCHED":
+      return noWaiting && matched && noLast && record.partnerSessionId !== record.sessionId;
+    case "ENDED":
+      return noWaiting && noMatch && last;
+    default:
+      return false;
+  }
+}
+
 function isEligible<K>(
   state: MatchingState<K>,
   key: K,
   record: MatchRecord,
   other: K,
-  ctx: JoinContext,
+  ctx: JoinContext<K>,
 ): boolean {
   if (other === key) return false;
   const candidate = state.records.get(other);
   return (
     candidate !== undefined &&
     candidate.state === "WAITING" &&
+    // A queue entry past its expiry is never picked. Removing it with `queue.left{expired}` is I-12's
+    // alarm; until then it only lingers in the queue (and counts toward the cap).
+    candidate.queueExpiresAt !== null &&
+    candidate.queueExpiresAt > ctx.now &&
     candidate.sessionId !== record.sessionId &&
+    ctx.isAvailable(other) &&
     !ctx.isExcluded(record.sessionId, candidate.sessionId) &&
     !ctx.isExcluded(candidate.sessionId, record.sessionId)
   );

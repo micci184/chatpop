@@ -1,5 +1,5 @@
 import { env, runInDurableObject } from "cloudflare:test";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { LIMITS } from "../../../src/config/limits";
 import {
   ATTACHMENT_VERSION,
@@ -8,7 +8,7 @@ import {
   ConnectionAttachmentSchema,
   readAttachment,
 } from "../../../src/server/durable-objects/connection";
-import type { MatchingCoordinator } from "../../../src/server/durable-objects/matching-coordinator";
+import { MatchingCoordinator } from "../../../src/server/durable-objects/matching-coordinator";
 import { createSessionToken, type Session } from "../../../src/server/session";
 import { CloseCode, decodeServerEvent } from "../../../src/shared/protocol";
 import type { ServerEvent } from "../../../src/shared/types";
@@ -81,6 +81,7 @@ const clients: TestClient[] = [];
 
 afterEach(async () => {
   await Promise.all(clients.splice(0).map((client) => client.close()));
+  vi.restoreAllMocks();
 });
 
 let instances = 0;
@@ -334,10 +335,76 @@ describe("matchmaking over real sockets", () => {
     expect([a2.frames, b.frames]).toEqual([[], []]);
     expect((await attachment(stub, a2))?.state).toBe("IDLE");
     expect((await attachment(stub, b))?.state).toBe("ENDED");
+  });
 
-    // The same two sessions can meet again, under a new match id.
+  // Current behaviour, on purpose: avoiding the immediate previous partner (plan F-07 "new partner") is
+  // deferred to a later issue (I-21 or I-16). Change this test when that lands.
+  it("re-matches the same two sessions at once if both search again (previous-partner avoidance deferred)", async () => {
+    const stub = freshCoordinator();
+    const a = await connect(stub);
+    const b = await connect(stub);
+    const matchId = await pair(a, b);
+    await a.close();
+    expect((await b.next()).type).toBe("chat.ended");
+
+    const a2 = await connect(stub, a.session);
     const again = await pair(a2, b);
     expect(again).not.toBe(matchId);
+  });
+
+  it("never matches a waiter whose socket is closing (its close event not yet processed)", async () => {
+    const stub = freshCoordinator();
+    const a = await connect(stub);
+    const b = await connect(stub);
+    const c = await connect(stub);
+    a.send(JOIN);
+    await expectWaiting(a);
+
+    await runInDurableObject<MatchingCoordinator, unknown>(stub, async (instance, state) => {
+      const [wsA] = state.getWebSockets(a.session.sessionId) as [WebSocket];
+      const [wsB] = state.getWebSockets(b.session.sessionId) as [WebSocket];
+      // The server starts closing a; its webSocketClose has not run, so a is still queued in memory.
+      wsA.close(CloseCode.normal, "closing");
+      expect(wsA.readyState).not.toBe(WebSocket.OPEN);
+      await instance.webSocketMessage(wsB, JOIN);
+    });
+    await expectWaiting(b);
+    await a.closed;
+    await settle();
+    expect(b.frames).toEqual([]);
+    expect(a.frames).toEqual([]);
+
+    // b kept its place: the next joiner is paired with b.
+    c.send(JOIN);
+    await expectWaiting(c);
+    const matchId = await expectMatch(c);
+    expect(await expectMatch(b)).toBe(matchId);
+  });
+
+  it("ends a socket whose attachment became unreadable when a transition changes it", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const stub = freshCoordinator();
+    const a = await connect(stub);
+    const b = await connect(stub);
+    const matchId = await pair(a, b);
+
+    await runInDurableObject<MatchingCoordinator, unknown>(stub, (_instance, state) => {
+      const [wsB] = state.getWebSockets(b.session.sessionId) as [WebSocket];
+      wsB.serializeAttachment({ broken: true });
+    });
+    await a.close();
+
+    expect(await b.next()).toEqual({
+      v: 1,
+      type: "chat.ended",
+      matchId,
+      reason: "partner_disconnected",
+    });
+    expect(await b.closed).toEqual({ code: CloseCode.internalError, reason: "internal_error" });
+    expect(errors).toHaveBeenCalledWith(
+      JSON.stringify({ event: "matching_invariant_violated", category: "attachment_unreadable" }),
+    );
+    expect(JSON.stringify(errors.mock.calls)).not.toContain(b.session.sessionId);
   });
 });
 
@@ -432,6 +499,54 @@ describe("hibernation restore", () => {
       });
       expect((await attachment(stub, client))?.state).toBe("ENDED");
     }
+  });
+
+  it("ends a pair whose other side is CLOSING at restore; its late close sends nothing more", async () => {
+    const stub = freshCoordinator();
+    const a = await connect(stub);
+    const b = await connect(stub);
+    const matchId = await pair(a, b);
+
+    await runInDurableObject<MatchingCoordinator, unknown>(stub, (instance, state) => {
+      const [wsA] = state.getWebSockets(a.session.sessionId) as [WebSocket];
+      // a is closing but not yet marked ended: restore skips it as a non-OPEN socket.
+      wsA.close(CloseCode.normal, "closing");
+      instance.restoreConnections();
+    });
+    expect(await b.next()).toEqual({
+      v: 1,
+      type: "chat.ended",
+      matchId,
+      reason: "partner_disconnected",
+    });
+
+    // The late webSocketClose of a finds nothing left to end.
+    await a.closed;
+    await settle();
+    expect(b.frames).toEqual([]);
+    expect(await attachment(stub, b)).toMatchObject({ state: "ENDED", lastMatchId: matchId });
+  });
+
+  // vitest-pool-workers cannot evict a live instance, so a real wake-up is approximated by running the
+  // constructor over the same sockets. The runtime still routes events to the original instance.
+  it("restores through the real constructor, which sends chat.ended for a broken pair", async () => {
+    const stub = freshCoordinator();
+    const a = await connect(stub);
+    const b = await connect(stub);
+    const matchId = await pair(a, b);
+
+    await runInDurableObject<MatchingCoordinator, unknown>(stub, (_instance, state) => {
+      const [wsA] = state.getWebSockets(a.session.sessionId) as [WebSocket];
+      wsA.serializeAttachment({ av: ATTACHMENT_VERSION, ended: true });
+      new MatchingCoordinator(state, env);
+    });
+    expect(await b.next()).toEqual({
+      v: 1,
+      type: "chat.ended",
+      matchId,
+      reason: "partner_disconnected",
+    });
+    expect(await attachment(stub, b)).toMatchObject({ state: "ENDED", lastMatchId: matchId });
   });
 
   it("closes a socket whose matching fields are inconsistent with 4500", async () => {
