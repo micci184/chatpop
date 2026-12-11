@@ -71,8 +71,16 @@ Rules:
 - The Origin "allow list" is exactly the origin the request was sent to (SPA and API share one origin, ADR-001).
   Any hostname that reaches the Worker therefore counts as "self", including `*.workers.dev` and preview URLs; what
   limits those is the Siteverify hostname check (I-19) and disabling `workers.dev` / previews for deployments (I-32).
-- The Turnstile token is sent to Siteverify exactly once, with the expected hostname/action checked (I-19).
-  Failure → `403 turnstile_failed`, no cookie. Tokens are never logged or stored.
+- The Turnstile token is redeemed once at Siteverify (one retry with the same idempotency key after a network
+  error, timeout, 5xx or `internal-error`), with the expected hostname (the request's own) and action (`"start"`,
+  `TURNSTILE_ACTION`) checked (I-19, architecture.md ADR-008).
+  - Rejection, reuse (`timeout-or-duplicate`, or a token this Worker isolate already saw) or a hostname/action
+    mismatch → `403 turnstile_failed`, no cookie. The client shows a retry that renders a fresh widget.
+  - Siteverify unreachable, slower than 3 s per attempt, answering 5xx / another non-2xx, or malformed →
+    `503 service_unavailable`, no cookie (fail closed; an outage, not the user's fault).
+  - A missing or test Turnstile secret outside local development → `500 internal_error`.
+  - Tokens are never logged or persisted. Only their SHA-256 digests are kept, in Worker memory, for 300 s
+    (the replay guard).
 - Creating a session replaces any previous session cookie of the browser.
 - Checks run in this order: emergency stop (I-20), Origin, content type, body, rate limit (I-20), Turnstile.
   Session responses carry `Cache-Control: no-store`.
@@ -84,7 +92,7 @@ Rules:
 | 403 | `turnstile_failed` | Siteverify rejected the token (or it was reused) |
 | 415 | `unsupported_media_type` | Not `application/json` |
 | 429 | `rate_limited` | Session-creation limit hit (I-20) |
-| 503 | `service_unavailable` | Emergency stop is on |
+| 503 | `service_unavailable` | Emergency stop is on, or Siteverify is unavailable (I-19) |
 | 500 | `internal_error` | Server misconfiguration (e.g. no usable `SESSION_SECRET`); no cookie |
 
 ### `GET /api/session` — check the current session

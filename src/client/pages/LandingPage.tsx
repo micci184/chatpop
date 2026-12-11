@@ -3,15 +3,19 @@ import { BRANDING } from "../../config/branding";
 import { Button, Card, Logo } from "../components";
 import { LANDING_COPY } from "../features/landing/copy";
 import { TwoBubbles } from "../features/landing/TwoBubbles";
+import { HumanCheck, type HumanCheckProps } from "../features/turnstile/HumanCheck";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { cx } from "../lib/cx";
 
 export interface LandingPageProps {
   /**
-   * Called when the user has consented and pressed the CTA. The page itself never connects to
-   * the server: session creation, Turnstile and matching are wired by the shell (I-18, I-19).
+   * Called once the user has consented, pressed the CTA and passed the human check, i.e. after
+   * `POST /api/session` issued the session cookie (I-19). The WebSocket connection and matching are
+   * wired by the shell (I-18).
    */
   onStart: () => void;
+  /** Test seams for the human check (sitekey, session creation). */
+  verification?: Omit<HumanCheckProps, "onVerified">;
 }
 
 const linkClass = cx(
@@ -21,8 +25,10 @@ const linkClass = cx(
 );
 
 /** Top screen (plan §8.3): logo, bubble motif, copy, usage notice, consent and the start CTA. */
-export function LandingPage({ onStart }: LandingPageProps) {
+export function LandingPage({ onStart, verification }: LandingPageProps) {
   const [agreed, setAgreed] = useState(false);
+  // The human check runs after the CTA; withdrawing consent cancels it.
+  const [started, setStarted] = useState(false);
   const consentId = useId();
   const hintId = useId();
   useDocumentTitle(BRANDING.name);
@@ -66,22 +72,28 @@ export function LandingPage({ onStart }: LandingPageProps) {
               type="checkbox"
               checked={agreed}
               aria-describedby={agreed ? undefined : hintId}
-              onChange={(event) => setAgreed(event.target.checked)}
+              onChange={(event) => {
+                setAgreed(event.target.checked);
+                if (!event.target.checked) setStarted(false);
+              }}
               className="size-6 shrink-0 cursor-pointer accent-primary"
             />
             <span>{LANDING_COPY.consentLabel}</span>
           </label>
 
+          {/* While the check runs the CTA stays focusable (aria-disabled), so keyboard focus is not lost. */}
           <Button
             size="lg"
             block
-            className="mt-3"
+            className="mt-3 aria-disabled:cursor-wait aria-disabled:opacity-50"
             disabled={!agreed}
+            aria-disabled={started || undefined}
             aria-describedby={agreed ? undefined : hintId}
-            onClick={onStart}
+            onClick={() => setStarted(true)}
           >
             {LANDING_COPY.cta}
           </Button>
+          {agreed && started && <HumanCheck {...verification} onVerified={onStart} />}
           {!agreed && (
             <p
               id={hintId}

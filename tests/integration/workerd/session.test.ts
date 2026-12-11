@@ -1,22 +1,71 @@
 import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LIMITS } from "../../../src/config/limits";
 import type { AppBindings } from "../../../src/server/env";
 import worker from "../../../src/server/index";
 import { createSessionToken, SESSION_COOKIE_NAME } from "../../../src/server/session";
 import { HttpErrorBodySchema, SessionInfoResponseSchema } from "../../../src/shared/schemas";
+import { TURNSTILE_ACTION, TURNSTILE_TEST_SECRET_KEYS } from "../../../src/shared/turnstile";
 
 // Test-only key; real values live in `.dev.vars` / `wrangler secret`.
 const TEST_SECRET = "integration-test-session-secret-0123456789";
 
+/** A made-up Turnstile secret in the shape of a real one (never a real key). */
+const FAKE_TURNSTILE_SECRET = "0x4AAAAAAA-integration-test-not-a-real-secret";
+
 /**
- * The bindings of wrangler.jsonc plus a test-only secret. Vitest compiles the Worker like `vite dev`
- * (`import.meta.env.DEV`), so the development stub answers loopback hosts here; requests to `PROD`
- * see the same verifier as a deployed build. The build itself is checked in
- * tests/integration/routing/dev-stub.test.ts.
+ * The bindings of wrangler.jsonc plus test-only secrets. Like `.dev.vars.example`, the Turnstile secret is
+ * Cloudflare's public "always passes" test key. Vitest compiles the Worker like `vite dev`
+ * (`import.meta.env.DEV`), so that key is accepted on loopback hosts; requests to `PROD` see the same
+ * verifier as a deployed build. The build itself is checked in
+ * tests/integration/routing/turnstile-build.test.ts. Siteverify is always mocked: no test reaches the network.
  */
 function testEnv(): AppBindings {
-  return { ...env, SESSION_SECRET: TEST_SECRET };
+  return {
+    ...env,
+    SESSION_SECRET: TEST_SECRET,
+    TURNSTILE_SECRET_KEY: TURNSTILE_TEST_SECRET_KEYS.pass,
+  };
+}
+
+/** Bindings as deployed: a real-looking secret, so hostname and action are checked. */
+function prodEnv(): AppBindings {
+  return { ...testEnv(), TURNSTILE_SECRET_KEY: FAKE_TURNSTILE_SECRET };
+}
+
+/** What Siteverify answers for test secret keys: hostname example.com, no action. */
+const TEST_KEY_ANSWER = { success: true, hostname: "example.com", "error-codes": [] };
+const PROD_ANSWER = { success: true, hostname: "chatpop.example", action: TURNSTILE_ACTION };
+
+let siteverify: ReturnType<typeof vi.fn<typeof fetch>>;
+
+function answerSiteverify(make: () => Response | Promise<Response>): void {
+  siteverify.mockImplementation(async (input) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if (url !== "https://challenges.cloudflare.com/turnstile/v0/siteverify") {
+      throw new Error(`unexpected fetch ${url}`);
+    }
+    return make();
+  });
+}
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status });
+}
+
+beforeEach(() => {
+  siteverify = vi.fn<typeof fetch>();
+  vi.spyOn(globalThis, "fetch").mockImplementation(siteverify);
+  answerSiteverify(() => json(TEST_KEY_ANSWER));
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+/** Turnstile tokens are single-use: every request gets its own. */
+function freshTokenBody(): string {
+  return JSON.stringify({ turnstileToken: `token-${crypto.randomUUID()}` });
 }
 
 const LOCAL = "http://localhost:5173";
@@ -45,7 +94,7 @@ function postSession(
   return new Request(`${base}/api/session`, {
     method: "POST",
     headers,
-    body: init.body ?? JSON.stringify({ turnstileToken: "dev-token" }),
+    body: init.body ?? freshTokenBody(),
   });
 }
 
@@ -66,7 +115,7 @@ function cookiePair(res: Response): string {
 }
 
 describe("POST /api/session", () => {
-  it("issues a session with a hardened cookie (development stub)", async () => {
+  it("issues a session with a hardened cookie (local test keys)", async () => {
     const before = Date.now();
     const res = await call(postSession(LOCAL), testEnv());
     expect(res.status).toBe(201);
@@ -146,8 +195,10 @@ describe("POST /api/session", () => {
     await expectError(await call(postSession(LOCAL, { body }), testEnv()), 400, "invalid_request");
   });
 
-  it("requires Turnstile on non-loopback hosts", async () => {
-    await expectError(await call(postSession(PROD), testEnv()), 403, "turnstile_failed");
+  it("does not call Siteverify for an invalid request", async () => {
+    await call(postSession(LOCAL, { body: "{}" }), testEnv());
+    await call(postSession(LOCAL, { origin: "https://evil.example" }), testEnv());
+    expect(siteverify).not.toHaveBeenCalled();
   });
 
   it("fails closed without a usable SESSION_SECRET", async () => {
@@ -155,6 +206,64 @@ describe("POST /api/session", () => {
       const res = await call(postSession(LOCAL), { ...testEnv(), SESSION_SECRET: secret });
       await expectError(res, 500, "internal_error");
     }
+  });
+});
+
+describe("POST /api/session — Turnstile", () => {
+  it("issues a session when Siteverify confirms this host and action", async () => {
+    answerSiteverify(() => json(PROD_ANSWER));
+    const res = await call(postSession(PROD), prodEnv());
+    expect(res.status).toBe(201);
+    expect(siteverify).toHaveBeenCalledTimes(1);
+    const form = siteverify.mock.calls[0]?.[1]?.body as URLSearchParams;
+    expect(form.get("secret")).toBe(FAKE_TURNSTILE_SECRET);
+    expect(form.has("remoteip")).toBe(false);
+  });
+
+  it.each([
+    ["success:false", () => json({ success: false, "error-codes": ["invalid-input-response"] })],
+    [
+      "timeout-or-duplicate",
+      () => json({ success: false, "error-codes": ["timeout-or-duplicate"] }),
+    ],
+    ["a hostname mismatch", () => json({ ...PROD_ANSWER, hostname: "evil.example" })],
+    ["an action mismatch", () => json({ ...PROD_ANSWER, action: "login" })],
+  ])("rejects the token on %s (403)", async (_, make) => {
+    answerSiteverify(make);
+    await expectError(await call(postSession(PROD), prodEnv()), 403, "turnstile_failed");
+  });
+
+  it.each([
+    ["HTTP 500", () => json(PROD_ANSWER, 500)],
+    ["a malformed answer", () => new Response("not json")],
+    [
+      "a network error",
+      () => {
+        throw new TypeError("network down");
+      },
+    ],
+  ])("fails closed as an outage on %s (503)", async (_, make) => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    answerSiteverify(make);
+    await expectError(await call(postSession(PROD), prodEnv()), 503, "service_unavailable");
+  });
+
+  it("rejects a replayed token", async () => {
+    answerSiteverify(() => json(PROD_ANSWER));
+    const body = freshTokenBody();
+    expect((await call(postSession(PROD, { body }), prodEnv())).status).toBe(201);
+    await expectError(await call(postSession(PROD, { body }), prodEnv()), 403, "turnstile_failed");
+    expect(siteverify).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["a missing secret", ""],
+    ["a test secret on a non-loopback host", TURNSTILE_TEST_SECRET_KEYS.pass],
+  ])("fails closed with %s, before calling Siteverify", async (_, secret) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const res = await call(postSession(PROD), { ...prodEnv(), TURNSTILE_SECRET_KEY: secret });
+    await expectError(res, 500, "internal_error");
+    expect(siteverify).not.toHaveBeenCalled();
   });
 });
 

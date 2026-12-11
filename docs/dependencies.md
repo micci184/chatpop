@@ -24,6 +24,10 @@ Checked on 2026-12-11 (I-01) with Node.js 22.20.0 and pnpm 11.9.0.
 | @testing-library/react / dom / user-event | 16.3.3 / 10.4.2 / 14.6.14 | I-05. Component tests (render, keyboard, focus) |
 | happy-dom | 21.0.4 | I-05. DOM environment for component tests; implements `HTMLDialogElement.showModal` |
 
+No package is used for Cloudflare Turnstile (I-19): the Worker calls Siteverify with `fetch`, and the SPA loads
+Cloudflare's script from `challenges.cloudflare.com` at runtime (Cloudflare requires it not to be bundled, proxied or
+cached), with a small typed wrapper in `src/client/features/turnstile`.
+
 Motion and Lucide (plan §3) are not installed yet: no current component needs them.
 They are added with the screens that use them.
 

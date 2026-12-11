@@ -1,21 +1,31 @@
+import { TURNSTILE_ACTION } from "../../shared/turnstile";
+import { type TurnstileResult, verifyTurnstile } from "./turnstile";
+
 /**
- * Human verification for `POST /api/session`.
+ * Human verification for `POST /api/session`: Cloudflare Turnstile Siteverify (I-19, ./turnstile.ts).
  *
- * Turnstile Siteverify is implemented in I-19. Until then the deployed verifier rejects every token
- * (fail closed: no sessions can be created outside local development). The development stub accepts any
- * token, and is selected only when BOTH hold:
+ * Every build, `pnpm dev` included, runs the real Siteverify call. Local development uses Cloudflare's
+ * published test keys (`.dev.vars.example`), which Siteverify answers without checking the hostname or
+ * action. Test secret keys are therefore accepted only when BOTH hold:
  *
  * 1. the Worker was compiled by the Vite dev server (`pnpm dev`) or Vitest: `import.meta.env.DEV` is a
- *    build-time constant that `vite build` replaces with `false`, so the stub branch is removed from the
- *    deployed bundle (checked by tests/integration/routing/dev-stub.test.ts against a real build);
+ *    build-time constant that `vite build` replaces with `false`, so this branch is removed from the
+ *    deployed bundle (checked by tests/integration/routing/turnstile-build.test.ts against a real build);
  * 2. the request targets a loopback host (`localhost`, `*.localhost`, `127.0.0.1`, `[::1]`).
  *
- * No runtime variable can turn the stub on: Wrangler only loads `.dev.vars` keys declared in
- * `secrets.required`, and a deployable switch would be one misconfiguration away from production.
+ * `import.meta.env.DEV` follows Vite's mode, which follows `NODE_ENV`: deployable builds must run with `NODE_ENV`
+ * unset or `production`. TODO(I-32): build with `NODE_ENV=production` in the deploy workflow and run
+ * tests/integration/routing/turnstile-build.test.ts before deploying.
+ *
+ * Anywhere else a test secret key is a misconfiguration (`TurnstileSecretError`, 500), never a pass.
+ * No runtime variable can relax this: a deployable switch would be one mistake away from production.
  */
-export type VerifyHuman = (token: string) => Promise<boolean>;
+export type VerifyHuman = (token: string) => Promise<TurnstileResult>;
 
-export const rejectUntilTurnstileIsImplemented: VerifyHuman = async () => false;
+export interface HumanVerificationOptions {
+  /** Test seam for Siteverify. */
+  fetch?: typeof fetch;
+}
 
 function isLoopbackHost(hostname: string): boolean {
   return (
@@ -26,15 +36,25 @@ function isLoopbackHost(hostname: string): boolean {
   );
 }
 
-/** Whether the development stub may answer a request to `requestUrl` in a build where `isDevBuild`. */
-export function isDevelopmentStubEnabled(isDevBuild: boolean, requestUrl: string): boolean {
+/** Whether test secret keys may answer a request to `requestUrl` in a build where `isDevBuild`. */
+export function isTestSecretAllowed(isDevBuild: boolean, requestUrl: string): boolean {
   return isDevBuild && isLoopbackHost(new URL(requestUrl).hostname);
 }
 
-export function resolveVerifyHuman(requestUrl: string): VerifyHuman {
-  // Keep `import.meta.env.DEV` inline so `vite build` folds this to `false` and drops the stub.
-  if (import.meta.env.DEV && isDevelopmentStubEnabled(true, requestUrl)) {
-    return async (token) => token.length > 0;
-  }
-  return rejectUntilTurnstileIsImplemented;
+export function resolveVerifyHuman(
+  requestUrl: string,
+  secret: string | undefined,
+  options: HumanVerificationOptions = {},
+): VerifyHuman {
+  // Keep `import.meta.env.DEV` inline so `vite build` folds this to `false` and drops the helper.
+  const allowTestSecret = import.meta.env.DEV ? isTestSecretAllowed(true, requestUrl) : false;
+  const expectedHostname = new URL(requestUrl).hostname;
+  return (token) =>
+    verifyTurnstile(token, {
+      secret,
+      expectedHostname,
+      expectedAction: TURNSTILE_ACTION,
+      allowTestSecret,
+      ...options,
+    });
 }

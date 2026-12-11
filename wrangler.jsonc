@@ -13,10 +13,13 @@
   //   SESSION_SECRET  HMAC key for session cookies (I-06), at least 32 random characters,
   //                   e.g. `openssl rand -base64 32`. Dedicated to sessions: never reuse it for another
   //                   purpose or service. Rotating it invalidates every session.
+  //   TURNSTILE_SECRET_KEY  Turnstile widget secret for Siteverify (I-19). Locally: Cloudflare's published
+  //                   test secret (see .dev.vars.example). Deployed: the real widget secret (I-32); a test
+  //                   key is refused outside local development.
   // With `secrets.required` set, Wrangler loads only these keys from `.dev.vars`. There is deliberately no
-  // runtime switch for the development Turnstile stub (see src/server/security/human-verification.ts).
+  // runtime switch that relaxes Turnstile (see src/server/security/human-verification.ts).
   "secrets": {
-    "required": ["SESSION_SECRET"]
+    "required": ["SESSION_SECRET", "TURNSTILE_SECRET_KEY"]
   },
 
   // Workers Static Assets serve the SPA from the same origin as the API.

@@ -22,7 +22,8 @@ import { LegalPlaceholderPage } from "./pages/LegalPlaceholderPage";
  *   - add its name to `ScreenName`,
  *   - replace / add its entry in `screens` with `(go) => <YourPage … />`, calling `go("…")` to
  *     move on.
- * Server wiring (session, Turnstile, WebSocket) is added here later by I-18/I-19, not in pages.
+ * The landing page runs Turnstile and creates the session before calling `onStart` (I-19); the
+ * WebSocket connection and its state machine are wired here by I-18, not in pages.
  * The dev-only component gallery stays at `/?gallery` (see main.tsx).
  */
 type Go = (screen: ScreenName) => void;

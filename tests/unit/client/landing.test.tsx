@@ -1,16 +1,57 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../../src/client/App";
 import { LANDING_COPY } from "../../../src/client/features/landing/copy";
+import type {
+  TurnstileApi,
+  TurnstileRenderOptions,
+} from "../../../src/client/features/turnstile/loadTurnstile";
 import { LandingPage } from "../../../src/client/pages/LandingPage";
 import { BRANDING } from "../../../src/config/branding";
+
+/** A stand-in for the Turnstile global: records widgets so tests can fire their callbacks. */
+function installTurnstile() {
+  const widgets: TurnstileRenderOptions[] = [];
+  const api: TurnstileApi = {
+    render: vi.fn((_el: HTMLElement, options: TurnstileRenderOptions) => {
+      widgets.push(options);
+      return `w${widgets.length}`;
+    }),
+    reset: vi.fn(),
+    remove: vi.fn(),
+  };
+  window.turnstile = api;
+  return { api, widgets };
+}
+
+let turnstile: ReturnType<typeof installTurnstile>;
 
 beforeEach(() => {
   document.title = "initial";
   window.history.replaceState(null, "", "/");
+  turnstile = installTurnstile();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(
+      async () =>
+        new Response(JSON.stringify({ v: 1, sessionExpiresAt: Date.now() + 1 }), { status: 201 }),
+    ),
+  );
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  delete window.turnstile;
+  vi.unstubAllGlobals();
+});
+
+/** Waits for the widget to render, then completes it with `token`. */
+async function passTurnstile(token = "token-1") {
+  await waitFor(() => expect(turnstile.widgets.length).toBeGreaterThan(0));
+  await act(async () => {
+    turnstile.widgets.at(-1)?.callback?.(token);
+  });
+}
 
 function getCta() {
   return screen.getByRole("button", { name: "はじめる" }) as HTMLButtonElement;
@@ -67,6 +108,7 @@ describe("LandingPage", () => {
     expect(screen.queryByText(LANDING_COPY.consentRequiredHint)).toBeNull();
     expect(getConsent().hasAttribute("aria-describedby")).toBe(false);
     await userEvent.click(cta);
+    await passTurnstile();
     expect(onStart).toHaveBeenCalledTimes(1);
 
     // Withdrawing consent disables the CTA again.
@@ -101,6 +143,10 @@ describe("LandingPage", () => {
     await userEvent.tab();
     expect(document.activeElement).toBe(getCta());
     await userEvent.keyboard("{Enter}");
+    // Focus stays on the CTA while the check runs.
+    expect(document.activeElement).toBe(getCta());
+    expect(getCta().getAttribute("aria-disabled")).toBe("true");
+    await passTurnstile();
     expect(onStart).toHaveBeenCalledTimes(1);
 
     await userEvent.tab();
@@ -122,8 +168,9 @@ describe("App shell", () => {
     render(<App path="/" />);
     await userEvent.click(getConsent());
     await userEvent.click(getCta());
+    await passTurnstile();
 
-    expect(screen.queryByRole("button", { name: "はじめる" })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "はじめる" })).toBeNull());
     const heading = screen.getByRole("heading", { level: 1 });
     expect(heading.textContent).toContain("待機画面");
     expect(document.activeElement).toBe(heading);
