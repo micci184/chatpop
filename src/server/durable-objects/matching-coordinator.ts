@@ -25,10 +25,12 @@ import {
   noExclusion,
   partnerOf,
   relay,
+  relayTyping,
   removeConnection,
   restore,
   secureRandomIndex,
   type Transition,
+  type TypingForwarded,
 } from "../matching";
 import {
   type ErrorDetails,
@@ -62,7 +64,8 @@ export type ConnectionEndCause = "closed" | "error" | "replaced" | "expired" | "
  * attachments restored after hibernation, the one-connection-per-session policy, frame validation
  * and connection cleanup. I-08 adds matchmaking: the pure engine in `src/server/matching` owns the
  * queue and pair logic; this class only feeds it events and applies its results (`apply`). I-09 relays
- * `chat.send` to the partner resolved from the pair index (`relay`); relaying changes no state.
+ * `chat.send` to the partner resolved from the pair index (`relay`); relaying changes no state. I-11
+ * relays `chat.typing` the same way (`relayTyping`), throttled in memory and never stored.
  *
  * Chat lifecycle (I-10): every end of a chat is the engine's single `endChat` transition, applied here
  * in one synchronous step — `chat.leave` (sender `chat.ended{left}`, partner `chat.ended{partner_left}`)
@@ -100,6 +103,12 @@ export type ConnectionEndCause = "closed" | "error" | "replaced" | "expired" | "
 export class MatchingCoordinator extends DurableObject<Env> {
   /** Queue and pair index, keyed by socket; rebuilt from attachments by `restoreConnections`. */
   private matching: MatchingState<WebSocket> = emptyMatchingState();
+  /**
+   * Typing throttle (I-11): the last `chat.typing` forwarded per connection. Memory only, never
+   * persisted: lost on hibernation (which needs an idle object, longer than the interval anyway), and
+   * dropped with the socket. Hook for I-20: fold into the per-session limit state.
+   */
+  private typingForwarded = new WeakMap<WebSocket, TypingForwarded>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -337,7 +346,25 @@ export class MatchingCoordinator extends DurableObject<Env> {
           }
           return;
         }
-        // TODO(I-11 typing, I-21 block / report): handle the event for the target match. I-21 ends an
+        if (event.type === "chat.typing") {
+          // As for `chat.send`: a broken partner ends the chat first, so the event becomes stale.
+          this.endBrokenPartner(ws);
+          const result = relayTyping(this.matching, ws, event, {
+            now: Date.now(),
+            isAvailable: (key) => this.liveAttachment(key) !== null,
+            minIntervalMs: LIMITS.typingMinIntervalMs - LIMITS.typingIntervalToleranceMs,
+            last: this.typingForwarded.get(ws),
+          });
+          if (result.kind === "forward") {
+            this.typingForwarded.set(ws, result.forwarded);
+            this.send(result.to, result.event);
+          } else if (result.kind === "stale_match") {
+            this.send(ws, errorEvent("stale_match", details));
+          }
+          // Dropped (throttled, or the partner is going away): silently, per protocol §5.
+          return;
+        }
+        // TODO(I-21 block / report): handle the event for the target match. I-21 ends an
         // active chat on block with `endChat(state, ws, { self: "blocked", partner: "partner_left" })`.
         // Until then it is refused without changing state.
         this.send(ws, errorEvent("internal_error", details));

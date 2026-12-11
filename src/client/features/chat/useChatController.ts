@@ -28,7 +28,10 @@ export interface ChatControllerOptions {
 
 export interface ChatController {
   state: ChatState;
-  /** Feed a server event (`chat.message`, `chat.ack`, `chat.typing`, `error`). */
+  /**
+   * Feed a server event (`chat.message`, `chat.ack`, `chat.typing`, `chat.ended`, `error`).
+   * `chat.ended` clears the partner's typing indicator and stops own typing reports.
+   */
   receive: (event: ChatServerEvent) => void;
   /**
    * The connection dropped. Unacknowledged messages fail as `disconnected` without retry: losing
@@ -102,7 +105,16 @@ export function useChatController({
     lastValue: false,
     pending: null as boolean | null,
     timer: null as ReturnType<typeof setTimeout> | null,
+    /** The chat ended or the connection dropped: nothing more is reported. */
+    stopped: false,
   });
+  const stopTyping = useCallback(() => {
+    const t = typing.current;
+    t.stopped = true;
+    t.pending = null;
+    if (t.timer !== null) clearTimeout(t.timer);
+    t.timer = null;
+  }, []);
   const emitTyping = useCallback(
     (value: boolean) => {
       const t = typing.current;
@@ -116,6 +128,7 @@ export function useChatController({
   const setTyping = useCallback(
     (value: boolean) => {
       const t = typing.current;
+      if (t.stopped) return;
       if (!value && !t.lastValue && t.pending === null) return;
       const wait = t.lastAt + LIMITS.typingMinIntervalMs - Date.now();
       if (wait <= 0 && t.timer === null) {
@@ -177,10 +190,17 @@ export function useChatController({
   );
 
   const receive = useCallback(
-    (event: ChatServerEvent) => dispatch({ type: "server", event, now: Date.now() }),
-    [],
+    (event: ChatServerEvent) => {
+      // Typing after the end would only be answered with `stale_match`.
+      if (event.type === "chat.ended" && event.matchId === matchId) stopTyping();
+      dispatch({ type: "server", event, now: Date.now() });
+    },
+    [matchId, stopTyping],
   );
-  const disconnected = useCallback(() => dispatch({ type: "disconnected" }), []);
+  const disconnected = useCallback(() => {
+    stopTyping();
+    dispatch({ type: "disconnected" });
+  }, [stopTyping]);
   const leave = useCallback(
     () => sendRef.current({ v: PROTOCOL_VERSION, type: "chat.leave", matchId }),
     [matchId],
