@@ -30,9 +30,11 @@ type Go = (screen: ScreenName) => void;
 
 const screens: Record<ScreenName, (go: Go) => ReactNode> = {
   landing: (go) => <LandingPage onStart={() => go("waiting")} />,
-  // Placeholders until I-14 / I-15 plug their pages in.
+  // Placeholders until I-18 wires the I-14 / I-15 / I-16 pages (they need connection state).
   waiting: (go) => <PendingScreen name="待機画面" onBack={() => go("landing")} />,
   chat: (go) => <PendingScreen name="チャット画面" onBack={() => go("landing")} />,
+  ended: (go) => <PendingScreen name="終了画面" onBack={() => go("landing")} />,
+  error: (go) => <PendingScreen name="エラー画面" onBack={() => go("landing")} />,
 };
 
 const staticPages: Record<string, () => ReactNode> = {

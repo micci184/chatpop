@@ -1,9 +1,18 @@
 import { useEffect, useState } from "react";
+import type { ReportReason } from "../../shared/types";
 import { ChatAnnouncer } from "../features/chat/ChatAnnouncer";
 import { ChatHeader } from "../features/chat/ChatHeader";
 import { Composer } from "../features/chat/Composer";
 import type { ChatMessage } from "../features/chat/chatState";
 import { MessageList } from "../features/chat/MessageList";
+import { BlockDialog } from "../features/safety/BlockDialog";
+import { ReportDialog } from "../features/safety/ReportDialog";
+import {
+  canStartSafetyAction,
+  type SafetyActionStatus,
+  safetyStatusText,
+} from "../features/safety/status";
+import { cx } from "../lib/cx";
 
 /**
  * Props of the chat screen: a view of `ChatState` plus intents. `useChatController` provides
@@ -20,10 +29,21 @@ export interface ChatPageProps {
   onTyping: (typing: boolean) => void;
   /** The user confirmed ending the chat (`chat.leave`). */
   onLeave: () => void;
-  /** Block entry (I-21). */
+  /** The user confirmed blocking the partner in the block dialog (`chat.block`, wired by I-21). */
   onBlock: () => void;
-  /** Report entry (I-21). */
-  onReport: () => void;
+  /** The user submitted the report dialog with a reason (`chat.report`, wired by I-21). */
+  onReport: (reason: ReportReason) => void;
+  /**
+   * Report progress for the current match, driven by I-21 from `chat.reported` / `error`
+   * (default `available`). While `sending` and after `done` the menu entry is disabled, so one
+   * match is reported at most once; `failed` allows another try. Progress is shown and announced.
+   */
+  reportStatus?: SafetyActionStatus | undefined;
+  /**
+   * Block progress for the current match (default `available`). A successful block also ends the
+   * chat (`chat.ended{blocked}`), so `done` is normally replaced by the end screen right away.
+   */
+  blockStatus?: SafetyActionStatus | undefined;
 }
 
 interface ViewportBox {
@@ -72,8 +92,12 @@ export function ChatPage({
   onLeave,
   onBlock,
   onReport,
+  reportStatus = "available",
+  blockStatus = "available",
 }: ChatPageProps) {
   const keyboardViewport = useKeyboardViewport();
+  const [blockOpen, setBlockOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
 
   return (
     <div
@@ -88,11 +112,65 @@ export function ChatPage({
       }
     >
       <main className="flex h-full w-full max-w-content flex-col bg-surface pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] sm:shadow-raised">
-        <ChatHeader onLeave={onLeave} onBlock={onBlock} onReport={onReport} />
+        <ChatHeader
+          onLeave={onLeave}
+          onBlock={() => setBlockOpen(true)}
+          onReport={() => setReportOpen(true)}
+          blockStatus={blockStatus}
+          reportStatus={reportStatus}
+        />
+        <SafetyNotice reportStatus={reportStatus} blockStatus={blockStatus} />
         <MessageList messages={messages} partnerTyping={partnerTyping} onRetry={onRetry} />
         <Composer onSend={onSend} onTyping={onTyping} />
         <ChatAnnouncer messages={messages} />
+        <BlockDialog
+          open={blockOpen && canStartSafetyAction(blockStatus)}
+          chatActive
+          onClose={() => setBlockOpen(false)}
+          onConfirm={() => {
+            setBlockOpen(false);
+            onBlock();
+          }}
+        />
+        <ReportDialog
+          open={reportOpen && canStartSafetyAction(reportStatus)}
+          onClose={() => setReportOpen(false)}
+          onSubmit={(reason) => {
+            setReportOpen(false);
+            onReport(reason);
+          }}
+        />
       </main>
+    </div>
+  );
+}
+
+/**
+ * One-line report / block progress under the header. The `status` region is always rendered so
+ * changes are announced; it takes no space while empty. Text stays `text` on accent (danger text
+ * on accent fails AA, see design-tokens.md); a failure is marked by weight and wording.
+ */
+function SafetyNotice({
+  reportStatus,
+  blockStatus,
+}: {
+  reportStatus: SafetyActionStatus;
+  blockStatus: SafetyActionStatus;
+}) {
+  const lines = [
+    { key: "block", status: blockStatus, text: safetyStatusText("block", blockStatus) },
+    { key: "report", status: reportStatus, text: safetyStatusText("report", reportStatus) },
+  ].filter((line) => line.text !== null);
+  return (
+    <div role="status" className={cx(lines.length > 0 && "bg-accent px-4 py-2")}>
+      {lines.map((line) => (
+        <p
+          key={line.key}
+          className={cx("text-body text-text", line.status === "failed" && "font-bold")}
+        >
+          {line.text}
+        </p>
+      ))}
     </div>
   );
 }

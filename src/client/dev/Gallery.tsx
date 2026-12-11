@@ -1,6 +1,8 @@
 import { type ReactNode, useState } from "react";
 import { Bubble, Button, Card, Dialog, Input, Logo, TextArea } from "../components";
 import { ChatPreview } from "./ChatPreview";
+import { EndedPreview } from "./EndedPreview";
+import { ErrorPreview } from "./ErrorPreview";
 import { WaitingPreview } from "./WaitingPreview";
 
 /**
@@ -12,6 +14,10 @@ export function Gallery() {
   if (new URLSearchParams(window.location.search).get("gallery") === "waiting")
     return <WaitingPreview />;
   if (new URLSearchParams(window.location.search).get("gallery") === "chat") return <ChatPreview />;
+  if (new URLSearchParams(window.location.search).get("gallery") === "ended")
+    return <EndedPreview />;
+  if (new URLSearchParams(window.location.search).get("gallery") === "error")
+    return <ErrorPreview />;
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-content flex-col gap-8 px-4 py-8 pb-[max(2rem,env(safe-area-inset-bottom))]">
