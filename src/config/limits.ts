@@ -26,6 +26,8 @@ export const LIMITS = {
   sessionTtlMs: 24 * 60 * 60_000,
   /** Maximum concurrent WebSocket connections on the Coordinator DO (plan §7, test value). */
   maxConnections: 100,
+  /** `retryAfterMs` sent with `server_busy` when `maxConnections` is reached (provisional, I-20). */
+  serverBusyRetryAfterMs: 10_000,
   /** Maximum number of sessions waiting at once; more `queue.join`s get `queue_full` (provisional). */
   queueMaxLength: 100,
   /** A received `typing: true` expires on the receiver after this long without a refresh (provisional, I-11). */
