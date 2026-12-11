@@ -11,19 +11,38 @@ import {
   WAITING_COPY,
 } from "../features/matching/copy";
 import { MatchingVisual, type MatchingVisualVariant } from "../features/matching/MatchingVisual";
-import type { MatchingViewState } from "../features/matching/matchingState";
+import type { MatchingViewState, RetryIntent } from "../features/matching/matchingState";
 import { useReducedMotion } from "../hooks/useReducedMotion";
+import { cx } from "../lib/cx";
 
-/** Length of the match-found transition; keep equal to `--motion-match` in theme.css. */
-export const MATCH_TRANSITION_MS = 320;
+/** Fallback for the match-found transition when `--motion-match` cannot be read (e.g. in tests). */
+export const MATCH_TRANSITION_FALLBACK_MS = 320;
+
+/**
+ * How long the match-found transition plays before the chat takes over: the `--motion-match`
+ * token from theme.css (which is already 0ms under Reduced Motion), and no delay at all when the
+ * user prefers reduced motion.
+ */
+export function matchTransitionMs(reducedMotion: boolean): number {
+  if (reducedMotion) return 0;
+  const token = getComputedStyle(document.documentElement)
+    .getPropertyValue("--motion-match")
+    .trim();
+  const match = /^(\d+(?:\.\d+)?)(ms|s)$/.exec(token);
+  if (!match) return MATCH_TRANSITION_FALLBACK_MS;
+  return Number(match[1]) * (match[2] === "s" ? 1000 : 1);
+}
 
 export interface WaitingPageProps {
   /** Derived from server events with `matchingReducer`; the page holds no matching state itself. */
   state: MatchingViewState;
   /** The user asked to stop waiting: send `queue.cancel` and dispatch `local.cancel`. */
   onCancel: () => void;
-  /** The user asked to search again (or to recover from an error): the caller decides how. */
-  onRetry: () => void;
+  /**
+   * The user asked to search again or to recover from an error. `intent` says what that means:
+   * join again, verify again, take over from another tab, or reload (see `RetryIntent`).
+   */
+  onRetry: (intent: RetryIntent) => void;
   /** Back to the landing page. */
   onHome: () => void;
   /** Called once the match-found transition has played, to move on to the chat screen. */
@@ -36,6 +55,8 @@ interface Content {
   body: string;
   primary: { label: string; onClick: () => void; variant: "primary" | "secondary" } | null;
   home: boolean;
+  /** Focus the heading instead of the first action after entering this state. */
+  focusHeading?: boolean;
 }
 
 function contentFor(
@@ -61,20 +82,23 @@ function contentFor(
       return {
         visual: "idle",
         ...copy,
-        primary: { label: RETRY_LABEL, onClick: onRetry, variant: "primary" },
+        primary: { label: RETRY_LABEL, onClick: () => onRetry("search"), variant: "primary" },
         home: true,
+        // After the user's own cancel, a repeated Enter/Space must not start a new search at once.
+        focusHeading: state.status === "cancelled",
       };
     }
     case "matched":
       return { visual: "matched", ...MATCHED_COPY, primary: null, home: false };
     case "error": {
       const copy = ERROR_COPY[state.kind];
+      const retry = copy.retry;
       return {
         visual: "error",
         title: copy.title,
         body: copy.body,
-        primary: copy.retryLabel
-          ? { label: copy.retryLabel, onClick: onRetry, variant: "primary" }
+        primary: retry
+          ? { label: retry.label, onClick: () => onRetry(retry.intent), variant: "primary" }
           : null,
         home: copy.home,
       };
@@ -104,11 +128,13 @@ export function WaitingPage({
 
   // Move focus when the state changes (not on first render: the screen shell owns that).
   const previousStatus = useRef(state.status);
+  const focusHeading = content.focusHeading === true;
   useEffect(() => {
     if (previousStatus.current === state.status) return;
     previousStatus.current = state.status;
-    (actionsRef.current?.querySelector("button") ?? headingRef.current)?.focus();
-  }, [state.status]);
+    const action = focusHeading ? null : actionsRef.current?.querySelector("button");
+    (action ?? headingRef.current)?.focus();
+  }, [state.status, focusHeading]);
 
   const matchId = state.status === "matched" ? state.matchId : null;
   const onMatchTransitionEndRef = useRef(onMatchTransitionEnd);
@@ -117,10 +143,10 @@ export function WaitingPage({
     if (matchId === null) return;
     const timer = window.setTimeout(
       () => onMatchTransitionEndRef.current?.(matchId),
-      MATCH_TRANSITION_MS,
+      matchTransitionMs(reducedMotion),
     );
     return () => window.clearTimeout(timer);
-  }, [matchId]);
+  }, [matchId, reducedMotion]);
 
   return (
     <main
@@ -153,7 +179,11 @@ export function WaitingPage({
                 size="lg"
                 block
                 aria-disabled={cancelling || undefined}
-                className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+                className={cx(
+                  // The secondary hover fill is the page's own accent; show hover with the border.
+                  content.primary.variant === "secondary" && "hover:border-primary",
+                  "aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
+                )}
                 onClick={cancelling ? undefined : content.primary.onClick}
               >
                 {content.primary.label}

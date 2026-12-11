@@ -51,7 +51,9 @@ export function WaitingPreview() {
           send({ type: "local.cancel" });
           later({ v: PROTOCOL_VERSION, type: "queue.left", reason: "cancelled" });
         }}
-        onRetry={() => {
+        onRetry={(intent) => {
+          setLog((lines) => [`(retry: ${intent})`, ...lines].slice(0, 6));
+          if (intent === "reload") return;
           send({ type: "local.join" });
           later({ v: PROTOCOL_VERSION, type: "queue.waiting", expiresAt: Date.now() + 60_000 });
         }}
@@ -69,7 +71,7 @@ function initialStateFrom(name: string | null): MatchingViewState {
     case "expired":
       return { status: name };
     case "matched":
-      return { status: "matched", matchId: crypto.randomUUID() };
+      return { status: "matched", matchId: crypto.randomUUID(), cancelRequested: false };
     case "error":
       return { status: "error", kind: "connection" };
     default:
@@ -110,6 +112,15 @@ const MOCK_EVENTS: Array<[label: string, action: MatchingAction]> = [
   ["session_replaced", { v, type: "error", code: "session_replaced", fatal: true }],
   ["unsupported_version", { v, type: "error", code: "unsupported_version", fatal: true }],
   ["service_unavailable", { v, type: "error", code: "service_unavailable", fatal: true }],
+  ["policy_violation", { v, type: "error", code: "policy_violation", fatal: true }],
+  [
+    "join: internal_error",
+    { v, type: "error", code: "internal_error", fatal: false, rejected: "queue.join" },
+  ],
+  [
+    "cancel: invalid_state",
+    { v, type: "error", code: "invalid_state", fatal: false, rejected: "queue.cancel" },
+  ],
   ["connection lost", { type: "connection.lost" }],
 ];
 

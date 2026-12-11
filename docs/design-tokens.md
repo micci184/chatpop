@@ -38,7 +38,14 @@ The only looping animation is the gently bobbing speech bubble on the matchmakin
 (`src/client/features/matching/matching.css`: an 8px rise and fall, no opacity or color change),
 plus a one-off 320ms pop-in when a match is found. Under Reduced Motion both are removed: the
 CSS drops them in a `prefers-reduced-motion` query and the components skip the classes
-(`useReducedMotion`), so the screen is static.
+(`useReducedMotion`), so the screen is static, and the chat takes over without the 320ms delay.
+
+Why the bob is acceptable under WCAG 2.2.2 (Pause, Stop, Hide): it is the screen's progress
+indicator, not decoration beside other content. It runs only while the user waits for a match, stops
+by itself when the wait ends (match, cancel, or the server's queue timeout, `LIMITS.queueTimeoutMs`
+= 5 minutes), never flashes or changes color, and moves 8px. Users can stop it at any time with
+"Cancel" (which ends the wait) or permanently with the OS Reduced Motion setting. If review decides
+a separate pause control is still needed, it belongs on this screen, not in the tokens.
 
 ### Removed Tailwind defaults
 
