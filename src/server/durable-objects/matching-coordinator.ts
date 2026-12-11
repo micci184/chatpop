@@ -16,11 +16,13 @@ import {
   addConnection,
   cancel,
   emptyMatchingState,
+  expireWaiters,
   type JoinContext,
   join,
   leave,
   type MatchingState,
   newMatchId,
+  nextDeadline,
   noCooldown,
   noExclusion,
   partnerOf,
@@ -90,9 +92,16 @@ export type ConnectionEndCause = "closed" | "error" | "replaced" | "expired" | "
  * closed. A socket can linger in `ctx.getWebSockets()` while CLOSING, so restores, frames and late
  * close events skip ended or non-OPEN sockets: the old connection can never act again.
  *
- * Session expiry is enforced by a DO alarm set to the earliest `sessionExpiresAt` of the live sockets,
- * because heartbeats are auto-responded and never wake the object. I-12 multiplexes its queue timeouts
- * and dead-socket sweeps into the same alarm.
+ * Expiry (I-12) is driven by the object's single alarm, because heartbeats are auto-responded and never
+ * wake the object. Every deadline is multiplexed into it: the alarm is armed for the earliest
+ * `sessionExpiresAt` / `queueExpiresAt` of the live connections (`nextDeadline`, read from the
+ * attachments, so it survives hibernation) and re-armed after every change. A run ends expired sessions
+ * (`session_expired`, close `4401`, in any state), sweeps connections memory still holds whose socket is
+ * no longer live, and returns expired waiters to `IDLE` (`queue.left{expired}`). It acts only on what is
+ * due at that moment, so a late or repeated alarm is harmless. The same checks run when a frame arrives
+ * (session expiry for the sender, queue expiry for everyone), so the answer to an event never depends on
+ * whether the alarm has run yet: an expired waiter is never matched and its `queue.cancel` is too late.
+ * Nothing else is stored: no DO storage keys exist besides the alarm.
  *
  * Never store or log chat message bodies, tokens, cookies, secrets or raw IPs in this object's
  * storage, WebSocket attachments or logs.
@@ -100,6 +109,12 @@ export type ConnectionEndCause = "closed" | "error" | "replaced" | "expired" | "
 export class MatchingCoordinator extends DurableObject<Env> {
   /** Queue and pair index, keyed by socket; rebuilt from attachments by `restoreConnections`. */
   private matching: MatchingState<WebSocket> = emptyMatchingState();
+
+  /**
+   * How long a new queue entry may wait (`LIMITS.queueTimeoutMs`). An instance field only so integration
+   * tests can shorten it on their own instance and watch the real alarm fire; nothing else changes it.
+   */
+  queueTimeoutMs: number = LIMITS.queueTimeoutMs;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -179,10 +194,13 @@ export class MatchingCoordinator extends DurableObject<Env> {
   }
 
   /**
-   * Ends every connection whose session has expired (protocol §8), then re-arms for the next one.
-   * Hook for I-12: also expire queue entries whose `queueExpiresAt` has passed (`queue.left{expired}`)
-   * and include `queueExpiresAt` in `scheduleExpiryAlarm`. Until then a waiting connection stays queued
-   * until it cancels, matches, disconnects or its session expires.
+   * The multiplexed expiry alarm (protocol §8): handles everything due now, then re-arms for the next
+   * deadline. In order: (1) every live connection whose session expired is ended with `session_expired`
+   * / `4401` whatever its state (a waiter leaves the queue, a chat ends with the partner's
+   * `chat.ended{partner_disconnected}`, an `ENDED` side's last match is dropped with its record);
+   * (2) connections memory still holds although their socket is no longer live are swept like a lost
+   * connection, so no orphaned queue entry or half pair outlives a missed close event; (3) waiters past
+   * `queueExpiresAt` get `queue.left{expired}` and return to `IDLE`. Idempotent: nothing is handled twice.
    */
   override async alarm(): Promise<void> {
     const now = Date.now();
@@ -190,24 +208,33 @@ export class MatchingCoordinator extends DurableObject<Env> {
       const attachment = this.liveAttachment(ws);
       if (attachment && attachment.sessionExpiresAt <= now) this.expire(ws);
     }
+    this.sweepOrphans();
+    this.expireQueue(now);
     await this.scheduleExpiryAlarm();
   }
 
-  /** Arm the alarm for the earliest session expiry among live sockets, or clear it if there are none. */
+  /**
+   * Arm the alarm for the earliest session or queue expiry among live connections, or clear it if there
+   * are none. Writes only when the deadline changed, so it is cheap to call after every transition.
+   */
   private async scheduleExpiryAlarm(): Promise<void> {
-    let earliest = Number.POSITIVE_INFINITY;
+    const deadlines: ConnectionAttachment[] = [];
     for (const ws of this.ctx.getWebSockets()) {
       const attachment = this.liveAttachment(ws);
-      if (attachment) earliest = Math.min(earliest, attachment.sessionExpiresAt);
+      if (attachment) deadlines.push(attachment);
     }
-    if (Number.isFinite(earliest)) {
-      await this.ctx.storage.setAlarm(earliest);
-    } else {
+    const next = nextDeadline(deadlines);
+    const current = await this.ctx.storage.getAlarm();
+    if (next === current) return;
+    if (next === null) {
       await this.ctx.storage.deleteAlarm();
+    } else {
+      await this.ctx.storage.setAlarm(next);
     }
   }
 
   override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    const before = this.matching;
     try {
       this.receive(ws, message);
     } catch (err) {
@@ -215,6 +242,8 @@ export class MatchingCoordinator extends DurableObject<Env> {
       console.error(JSON.stringify({ event: "ws_message_failed", category: errorCategory(err) }));
       this.send(ws, errorEvent("internal_error"));
     }
+    // A join adds a queue deadline; a cancel, match, end or expiry removes one. Relaying changes nothing.
+    if (this.matching !== before) await this.scheduleExpiryAlarm();
   }
 
   override async webSocketClose(ws: WebSocket, _code: number, _reason: string): Promise<void> {
@@ -241,10 +270,15 @@ export class MatchingCoordinator extends DurableObject<Env> {
       return;
     }
     const { attachment } = record;
-    if (attachment.sessionExpiresAt <= Date.now()) {
+    const now = Date.now();
+    if (attachment.sessionExpiresAt <= now) {
       this.expire(ws);
       return;
     }
+    // Waiters past their deadline leave the queue before anything is decided, whether or not the alarm
+    // has run yet: they are never matched, never counted toward `queue_full`, and a `queue.cancel`
+    // crossing the timeout is answered `invalid_state` after `queue.left{expired}`.
+    this.expireQueue(now);
     // Hook for I-20: per-session message / frame limits and the malformed-frame threshold (4008).
 
     // Size (on the raw frame, before JSON.parse), JSON, version and schema checks: shared codec.
@@ -272,6 +306,34 @@ export class MatchingCoordinator extends DurableObject<Env> {
   private expire(ws: WebSocket): void {
     this.endConnection(ws, "expired");
     sendFatalAndClose(ws, "session_expired");
+  }
+
+  /** Return every waiter past `queueExpiresAt` to `IDLE` with `queue.left{expired}` (protocol §5). */
+  private expireQueue(now: number): void {
+    const result = expireWaiters(this.matching, now);
+    if (result) this.apply(result);
+  }
+
+  /**
+   * End every connection the matching state still holds although its socket is no longer live (not
+   * OPEN, marked ended, or unreadable), exactly like a lost connection: it leaves the queue, or its chat
+   * ends and the partner gets `chat.ended{partner_disconnected}`. Normally the close event has done this
+   * already; the sweep keeps a missed or failed one from leaving an orphaned queue entry or half pair.
+   */
+  private sweepOrphans(): void {
+    for (const ws of [...this.matching.records.keys()]) {
+      if (this.liveAttachment(ws) !== null) continue;
+      if (ws.readyState === WebSocket.OPEN) {
+        // Memory and attachment disagree on an open socket: it cannot be trusted any more.
+        console.error(
+          JSON.stringify({ event: "matching_invariant_violated", category: "orphan_swept" }),
+        );
+        this.dropConnection(ws);
+        safeClose(ws, CloseCode.internalError, "internal_error");
+      } else {
+        this.dropConnection(ws);
+      }
+    }
   }
 
   /**
@@ -350,7 +412,7 @@ export class MatchingCoordinator extends DurableObject<Env> {
   private joinContext(): JoinContext<WebSocket> {
     return {
       now: Date.now(),
-      queueTimeoutMs: LIMITS.queueTimeoutMs,
+      queueTimeoutMs: this.queueTimeoutMs,
       queueMaxLength: LIMITS.queueMaxLength,
       queueFullRetryAfterMs: LIMITS.queueFullRetryAfterMs,
       randomIndex: secureRandomIndex,

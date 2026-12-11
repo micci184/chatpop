@@ -192,7 +192,8 @@ The DO registers `ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(
 so the runtime answers `{"v":1,"type":"pong"}` **without waking a hibernated object** and without counting
 toward event limits. Auto-response matches byte-for-byte; a differently formatted `ping` still validates and wakes
 the DO, which answers `PONG_FRAME` itself. If no pong arrives within `LIMITS.pongTimeoutMs` the client treats the
-connection as lost. The server may use `ctx.getWebSocketAutoResponseTimestamp(ws)` to find dead sockets (I-12).
+connection as lost. The server does not sweep sockets by heartbeat in the MVP (it would need periodic wake-ups);
+`ctx.getWebSocketAutoResponseTimestamp(ws)` is available if that becomes necessary (architecture.md, I-12).
 
 ## 4. State machine
 
@@ -353,7 +354,7 @@ tabs); they show "chatpop is open in another tab".
 
 | Limit | Value (`LIMITS`) | On expiry |
 |---|---|---|
-| Waiting in queue | `queueTimeoutMs` (5 min) | `queue.left{expired}` → `IDLE` (driven by a DO alarm, I-12) |
+| Waiting in queue | `queueTimeoutMs` (5 min) | `queue.left{expired}` → `IDLE` (driven by the DO alarm, I-12). A `queue.cancel` crossing the timeout gets `queue.left{expired}`, then `error{invalid_state}`. |
 | Session | `sessionTtlMs` (24 h) | `error{session_expired, fatal}` + close `4401`; partner gets `partner_disconnected`. HTTP calls return `401 session_invalid`. |
 | Typing indicator | `typingTtlMs` | Receiver clears it locally |
 | Requeue cooldown | `requeueCooldownMs` (3 s) | `queue.join` before it → `rate_limited` + `retryAfterMs`. Counted per session, so it survives a new tab or reconnect. |

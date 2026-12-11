@@ -35,7 +35,7 @@ Vulnerabilities are reported privately (SECURITY.md / GitHub Private Vulnerabili
 | Content sniffing, cross-origin embedding or window handles | `X-Content-Type-Options: nosniff`, `Cross-Origin-Resource-Policy` and `-Opener-Policy: same-origin` | docs/security-headers.md |
 | Downgrade to HTTP / caching of API responses | HSTS on the HTTPS origin; `Cache-Control: no-store` on every `/api` response | docs/security-headers.md |
 | Text spoofing and invisible messages (bidi overrides such as RLO, control characters, separators, deprecated format characters, noncharacters, hidden ASCII in tag characters, messages made only of invisible characters, line-break flooding) | Rejected by `MessageTextSchema` / `findTextProblem` (visible-character requirement, line-break cap); bubbles use `dir="auto"` + `unicode-bidi: plaintext` | protocol §3 |
-| Inconsistent state after hibernation | Attachments restored and validated; inconsistent connections are ended (`partner_disconnected`) | ADR-003, I-07/I-12 |
+| Inconsistent state after hibernation | Attachments restored and validated; inconsistent connections are ended (`partner_disconnected`); the expiry alarm sweeps records whose socket is no longer live | ADR-003, I-07/I-12 |
 | Multi-tab confusion / session sharing | One active connection per session, newest wins, old one closed with `session_replaced` | protocol §7 |
 | Abuse of reporting | Reports allowed only for the current or last match of the reporting session; rate-limited; restricted storage, TTL and access; operator review | I-21/I-33 |
 | Retaliation against blockers | The blocked side sees `partner_left`, indistinguishable from a normal leave | protocol §5 |
