@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
-import { createTestHarness, experimental_readRawConfig } from "wrangler";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createTestHarness, experimental_readRawConfig } from "wrangler";
 import { WORKER_ROUTES } from "../../../src/server/routing";
 
 // Runs wrangler.jsonc as-is in a local workerd, with the built SPA replaced by a small fixture
