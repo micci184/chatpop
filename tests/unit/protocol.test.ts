@@ -1,0 +1,286 @@
+import { describe, expect, it } from "vitest";
+import { LIMITS } from "../../src/config/limits";
+import {
+  CloseCode,
+  FATAL_ERROR_CLOSE_CODES,
+  PING_FRAME,
+  PONG_FRAME,
+  PROTOCOL_VERSION,
+  decodeClientEvent,
+  decodeServerEvent,
+  encodeEvent,
+  isFatalErrorCode,
+  utf8ByteLength,
+} from "../../src/shared/protocol";
+import {
+  CLIENT_EVENT_TYPES,
+  ClientEventSchema,
+  CreateSessionRequestSchema,
+  HttpErrorBodySchema,
+  MatchIdSchema,
+  MessageTextSchema,
+  ProtocolErrorCodeSchema,
+  SERVER_EVENT_TYPES,
+  ServerEventSchema,
+  SessionInfoResponseSchema,
+  codePointLength,
+} from "../../src/shared/schemas";
+import type { ClientEvent, ServerEvent } from "../../src/shared/types";
+
+const MATCH_ID = "0b6f1a7e-2c3d-4e5f-8a9b-0c1d2e3f4a5b";
+const v = PROTOCOL_VERSION;
+
+const frame = (value: unknown) => JSON.stringify(value);
+
+const validClientEvents: ClientEvent[] = [
+  { v, type: "ping" },
+  { v, type: "queue.join" },
+  { v, type: "queue.cancel" },
+  { v, type: "chat.send", matchId: MATCH_ID, clientMsgId: "m-1", text: "hello 👋 こんにちは" },
+  { v, type: "chat.typing", matchId: MATCH_ID, typing: true },
+  { v, type: "chat.leave", matchId: MATCH_ID },
+  { v, type: "chat.block", matchId: MATCH_ID },
+  { v, type: "chat.report", matchId: MATCH_ID, reason: "harassment" },
+];
+
+const validServerEvents: ServerEvent[] = [
+  { v, type: "pong" },
+  { v, type: "session.ready", sessionExpiresAt: 1_800_000_000_000 },
+  { v, type: "queue.waiting", expiresAt: 1_800_000_000_000 },
+  { v, type: "queue.left", reason: "expired" },
+  { v, type: "queue.left", reason: "cancelled" },
+  { v, type: "match.found", matchId: MATCH_ID },
+  { v, type: "chat.message", matchId: MATCH_ID, text: "hi", sentAt: 1 },
+  { v, type: "chat.ack", matchId: MATCH_ID, clientMsgId: "m-1", sentAt: 1 },
+  { v, type: "chat.typing", matchId: MATCH_ID, typing: false },
+  { v, type: "chat.ended", matchId: MATCH_ID, reason: "partner_disconnected" },
+  { v, type: "chat.blocked", matchId: MATCH_ID },
+  { v, type: "chat.reported", matchId: MATCH_ID },
+  { v, type: "error", code: "rate_limited", fatal: false, rejected: "chat.send", clientMsgId: "m-1", retryAfterMs: 2500 },
+  { v, type: "error", code: "service_unavailable", fatal: true },
+];
+
+describe("client events: valid", () => {
+  it.each(validClientEvents)("accepts $type", (event) => {
+    expect(decodeClientEvent(encodeEvent(event))).toEqual({ ok: true, event });
+  });
+
+  it("covers every client event type", () => {
+    expect(new Set(validClientEvents.map((e) => e.type))).toEqual(new Set(CLIENT_EVENT_TYPES));
+  });
+
+  it("accepts a message of exactly the maximum length in code points", () => {
+    const text = "😀".repeat(LIMITS.messageMaxCodePoints); // 2 UTF-16 units each
+    expect(codePointLength(text)).toBe(LIMITS.messageMaxCodePoints);
+    const result = decodeClientEvent(frame({ v, type: "chat.send", matchId: MATCH_ID, clientMsgId: "a", text }));
+    expect(result.ok).toBe(true);
+  });
+
+  it("accepts newlines, tabs, RTL marks, ZWJ emoji sequences", () => {
+    for (const text of ["line1\nline2", "a\tb", "שלום\u200F!", "👩\u200D💻", "مرحبا\u061C"]) {
+      expect(MessageTextSchema.safeParse(text).success, JSON.stringify(text)).toBe(true);
+    }
+  });
+
+  it("accepts the heartbeat frame byte-for-byte", () => {
+    expect(PING_FRAME).toBe('{"v":1,"type":"ping"}');
+    expect(PONG_FRAME).toBe('{"v":1,"type":"pong"}');
+    expect(decodeClientEvent(PING_FRAME)).toEqual({ ok: true, event: { v, type: "ping" } });
+    expect(decodeServerEvent(PONG_FRAME)).toEqual({ ok: true, event: { v, type: "pong" } });
+  });
+});
+
+describe("client events: invalid", () => {
+  it("rejects binary frames", () => {
+    expect(decodeClientEvent(new ArrayBuffer(4))).toEqual({ ok: false, code: "invalid_frame" });
+  });
+
+  it.each(["", "not json", "null", "[]", "42", '"queue.join"', "{"])("rejects non-object frame %j", (raw) => {
+    expect(decodeClientEvent(raw)).toEqual({ ok: false, code: "invalid_frame" });
+  });
+
+  it("rejects frames over the byte limit, counting UTF-8 bytes", () => {
+    const pad = "あ".repeat(Math.ceil(LIMITS.frameMaxBytes / 3)); // under the limit in UTF-16 units, over in bytes
+    const raw = frame({ v, type: "queue.join", pad });
+    expect(raw.length).toBeLessThan(LIMITS.frameMaxBytes);
+    expect(utf8ByteLength(raw)).toBeGreaterThan(LIMITS.frameMaxBytes);
+    expect(decodeClientEvent(raw)).toEqual({ ok: false, code: "frame_too_large" });
+    expect(decodeClientEvent(" ".repeat(LIMITS.frameMaxBytes + 1))).toEqual({ ok: false, code: "frame_too_large" });
+  });
+
+  it.each([0, 2, "1", null, undefined])("rejects protocol version %j", (version) => {
+    expect(decodeClientEvent(frame({ v: version, type: "queue.join" }))).toEqual({
+      ok: false,
+      code: "unsupported_version",
+    });
+  });
+
+  it.each(["queue.waiting", "match.found", "chat.message", "error", "admin.stop", "", 7])(
+    "rejects unknown or server-only event type %j",
+    (type) => {
+      expect(decodeClientEvent(frame({ v, type }))).toEqual({ ok: false, code: "unknown_event" });
+    },
+  );
+
+  it.each([
+    { v, type: "queue.join", to: "someone-else" },
+    { v, type: "chat.leave", matchId: MATCH_ID, partnerId: "x" },
+    { v, type: "chat.send", matchId: MATCH_ID, clientMsgId: "a", text: "hi", html: "<b>hi</b>" },
+  ])("rejects extra fields: $type", (event) => {
+    expect(decodeClientEvent(frame(event))).toMatchObject({ ok: false, code: "invalid_event", rejected: event.type });
+  });
+
+  it.each([
+    { v, type: "chat.send", clientMsgId: "a", text: "hi" },
+    { v, type: "chat.typing", matchId: MATCH_ID, typing: "yes" },
+    { v, type: "chat.report", matchId: MATCH_ID },
+    { v, type: "chat.report", matchId: MATCH_ID, reason: "dislike" },
+  ])("rejects missing or mistyped fields: $type", (event) => {
+    expect(decodeClientEvent(frame(event))).toMatchObject({ ok: false, code: "invalid_event" });
+  });
+
+  it.each([
+    "",
+    "0B6F1A7E-2C3D-4E5F-8A9B-0C1D2E3F4A5B", // uppercase
+    "0b6f1a7e-2c3d-1e5f-8a9b-0c1d2e3f4a5b", // not v4
+    "0b6f1a7e2c3d4e5f8a9b0c1d2e3f4a5b",
+    "../0b6f1a7e-2c3d-4e5f-8a9b-0c1d2e3f4a5b",
+  ])("rejects bad match id %j", (matchId) => {
+    expect(MatchIdSchema.safeParse(matchId).success).toBe(false);
+    expect(decodeClientEvent(frame({ v, type: "chat.leave", matchId }))).toMatchObject({
+      ok: false,
+      code: "invalid_event",
+      rejected: "chat.leave",
+    });
+  });
+
+  it.each(["", "a".repeat(37), "has space", "x/y", "ä"])("rejects bad clientMsgId %j", (clientMsgId) => {
+    const result = decodeClientEvent(frame({ v, type: "chat.send", matchId: MATCH_ID, clientMsgId, text: "hi" }));
+    expect(result).toMatchObject({ ok: false, code: "invalid_event", rejected: "chat.send" });
+    expect(result).not.toHaveProperty("clientMsgId");
+  });
+});
+
+describe("message text", () => {
+  const send = (text: string) => frame({ v, type: "chat.send", matchId: MATCH_ID, clientMsgId: "m-9", text });
+
+  it("rejects text over the code point limit and echoes clientMsgId", () => {
+    expect(decodeClientEvent(send("a".repeat(LIMITS.messageMaxCodePoints + 1)))).toEqual({
+      ok: false,
+      code: "message_invalid",
+      rejected: "chat.send",
+      clientMsgId: "m-9",
+    });
+    expect(decodeClientEvent(send("😀".repeat(LIMITS.messageMaxCodePoints + 1)))).toMatchObject({
+      code: "message_invalid",
+    });
+  });
+
+  it.each(["", " ", "\n\n", "\u3000"])("rejects empty or whitespace-only text %j", (text) => {
+    expect(decodeClientEvent(send(text))).toMatchObject({ ok: false, code: "message_invalid" });
+  });
+
+  it.each([
+    ["NUL", "a\u0000b"],
+    ["CR", "a\r\nb"],
+    ["ESC", "\u001b[31mred"],
+    ["DEL", "a\u007f"],
+    ["C1 NEL", "a\u0085b"],
+    ["LINE SEPARATOR", "a\u2028b"],
+    ["PARAGRAPH SEPARATOR", "a\u2029b"],
+    ["LRE", "a\u202Ab"],
+    ["RLE", "a\u202Bb"],
+    ["PDF", "a\u202Cb"],
+    ["LRO", "a\u202Db"],
+    ["RLO", "evil\u202Etxt.exe"],
+    ["LRI", "a\u2066b"],
+    ["RLI", "a\u2067b"],
+    ["FSI", "a\u2068b"],
+    ["PDI", "a\u2069b"],
+    ["BOM", "\uFEFFhi"],
+    ["interlinear annotation", "a\uFFF9b"],
+    ["noncharacter", "a\uFFFFb"],
+    ["lone high surrogate", "a\uD800b"],
+    ["lone low surrogate", "a\uDC00b"],
+  ])("rejects %s", (_name, text) => {
+    expect(MessageTextSchema.safeParse(text).success).toBe(false);
+    expect(decodeClientEvent(send(text))).toMatchObject({ ok: false, code: "message_invalid" });
+  });
+
+  it("applies the same text rules to server chat.message", () => {
+    const event = { v, type: "chat.message", matchId: MATCH_ID, text: "a\u202Eb", sentAt: 1 };
+    expect(ServerEventSchema.safeParse(event).success).toBe(false);
+  });
+});
+
+describe("server events", () => {
+  it.each(validServerEvents)("accepts $type", (event) => {
+    expect(decodeServerEvent(encodeEvent(event))).toEqual({ ok: true, event });
+  });
+
+  it("covers every server event type", () => {
+    expect(new Set(validServerEvents.map((e) => e.type))).toEqual(new Set(SERVER_EVENT_TYPES));
+  });
+
+  it("rejects unknown, extra-field, wrong-version and bad-payload events", () => {
+    expect(decodeServerEvent(frame({ v, type: "chat.send" }))).toEqual({ ok: false, code: "unknown_event" });
+    expect(decodeServerEvent(frame({ v: 2, type: "pong" }))).toEqual({ ok: false, code: "unsupported_version" });
+    expect(decodeServerEvent(frame({ v, type: "match.found", matchId: MATCH_ID, partner: "x" }))).toEqual({
+      ok: false,
+      code: "invalid_event",
+    });
+    expect(decodeServerEvent(frame({ v, type: "queue.waiting", expiresAt: -1 }))).toEqual({
+      ok: false,
+      code: "invalid_event",
+    });
+    expect(decodeServerEvent(frame({ v, type: "queue.waiting", expiresAt: 1.5 }))).toEqual({
+      ok: false,
+      code: "invalid_event",
+    });
+    expect(decodeServerEvent(frame({ v, type: "error", code: "teapot", fatal: false }))).toEqual({
+      ok: false,
+      code: "invalid_event",
+    });
+    expect(decodeServerEvent(frame({ v, type: "chat.ended", matchId: MATCH_ID, reason: "partner_blocked" }))).toEqual({
+      ok: false,
+      code: "invalid_event",
+    });
+    expect(decodeServerEvent(new ArrayBuffer(1))).toEqual({ ok: false, code: "invalid_frame" });
+  });
+
+  it("client and server unions do not accept each other's directional events", () => {
+    expect(ClientEventSchema.safeParse({ v, type: "pong" }).success).toBe(false);
+    expect(ServerEventSchema.safeParse({ v, type: "ping" }).success).toBe(false);
+  });
+});
+
+describe("error codes and close codes", () => {
+  it("maps exactly the fatal codes to application close codes", () => {
+    const fatal = ProtocolErrorCodeSchema.options.filter(isFatalErrorCode);
+    expect(fatal.sort()).toEqual(Object.keys(FATAL_ERROR_CLOSE_CODES).sort());
+    for (const code of Object.values(FATAL_ERROR_CLOSE_CODES)) {
+      expect(code).toBeGreaterThanOrEqual(4000);
+      expect(code).toBeLessThan(5000);
+    }
+    expect(isFatalErrorCode("rate_limited")).toBe(false);
+    expect(FATAL_ERROR_CLOSE_CODES.session_replaced).toBe(CloseCode.sessionReplaced);
+  });
+});
+
+describe("HTTP schemas", () => {
+  it("validates the session creation request", () => {
+    expect(CreateSessionRequestSchema.safeParse({ turnstileToken: "XXXX.DUMMY.TOKEN" }).success).toBe(true);
+    expect(CreateSessionRequestSchema.safeParse({ turnstileToken: "" }).success).toBe(false);
+    expect(
+      CreateSessionRequestSchema.safeParse({ turnstileToken: "x".repeat(LIMITS.turnstileTokenMaxLength + 1) }).success,
+    ).toBe(false);
+    expect(CreateSessionRequestSchema.safeParse({ turnstileToken: "t", sessionId: "x" }).success).toBe(false);
+  });
+
+  it("validates session info and error bodies", () => {
+    expect(SessionInfoResponseSchema.safeParse({ v, sessionExpiresAt: 1 }).success).toBe(true);
+    expect(SessionInfoResponseSchema.safeParse({ v, sessionExpiresAt: 1, token: "x" }).success).toBe(false);
+    expect(HttpErrorBodySchema.safeParse({ error: "not_found" }).success).toBe(true);
+    expect(HttpErrorBodySchema.safeParse({ error: "not_found", stack: "..." }).success).toBe(false);
+  });
+});

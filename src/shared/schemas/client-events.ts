@@ -1,0 +1,95 @@
+import { z } from "zod";
+import {
+  ClientMessageIdSchema,
+  MatchIdSchema,
+  MessageTextSchema,
+  ProtocolVersionSchema,
+  ReportReasonSchema,
+} from "./common";
+
+/**
+ * Client → server events. Every object is strict: unknown fields are rejected.
+ * `matchId` is never a destination: the server routes by its own pair state and only
+ * checks that the echoed id equals the current (or, for block/report, the last) match.
+ */
+
+/** Heartbeat. Normally answered by the runtime auto-response (see PING_FRAME). */
+export const PingEventSchema = z.strictObject({
+  v: ProtocolVersionSchema,
+  type: z.literal("ping"),
+});
+
+/** Start waiting for a partner. Allowed in IDLE, or in ENDED after the requeue cooldown. */
+export const QueueJoinEventSchema = z.strictObject({
+  v: ProtocolVersionSchema,
+  type: z.literal("queue.join"),
+});
+
+/** Stop waiting. Allowed in WAITING. */
+export const QueueCancelEventSchema = z.strictObject({
+  v: ProtocolVersionSchema,
+  type: z.literal("queue.cancel"),
+});
+
+/** Send a message to the current partner. Allowed in MATCHED for the current match. */
+export const ChatSendEventSchema = z.strictObject({
+  v: ProtocolVersionSchema,
+  type: z.literal("chat.send"),
+  matchId: MatchIdSchema,
+  clientMsgId: ClientMessageIdSchema,
+  text: MessageTextSchema,
+});
+
+/** Typing indicator. Allowed in MATCHED for the current match. */
+export const ChatTypingClientEventSchema = z.strictObject({
+  v: ProtocolVersionSchema,
+  type: z.literal("chat.typing"),
+  matchId: MatchIdSchema,
+  typing: z.boolean(),
+});
+
+/** End the current chat. Allowed in MATCHED for the current match. */
+export const ChatLeaveEventSchema = z.strictObject({
+  v: ProtocolVersionSchema,
+  type: z.literal("chat.leave"),
+  matchId: MatchIdSchema,
+});
+
+/** Block the partner of the current match, or of the last match while ENDED. Ends an active chat. */
+export const ChatBlockEventSchema = z.strictObject({
+  v: ProtocolVersionSchema,
+  type: z.literal("chat.block"),
+  matchId: MatchIdSchema,
+});
+
+/** Report the partner of the current match, or of the last match while ENDED. Does not end the chat. */
+export const ChatReportEventSchema = z.strictObject({
+  v: ProtocolVersionSchema,
+  type: z.literal("chat.report"),
+  matchId: MatchIdSchema,
+  reason: ReportReasonSchema,
+});
+
+export const ClientEventSchema = z.discriminatedUnion("type", [
+  PingEventSchema,
+  QueueJoinEventSchema,
+  QueueCancelEventSchema,
+  ChatSendEventSchema,
+  ChatTypingClientEventSchema,
+  ChatLeaveEventSchema,
+  ChatBlockEventSchema,
+  ChatReportEventSchema,
+]);
+
+export const CLIENT_EVENT_TYPES = [
+  "ping",
+  "queue.join",
+  "queue.cancel",
+  "chat.send",
+  "chat.typing",
+  "chat.leave",
+  "chat.block",
+  "chat.report",
+] as const;
+
+export const ClientEventTypeSchema = z.enum(CLIENT_EVENT_TYPES);

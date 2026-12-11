@@ -1,0 +1,141 @@
+# chatpop architecture
+
+Status: initial version (I-03). Wire format: [protocol.md](protocol.md). Threats: [threat-model.md](threat-model.md).
+Plan references: §4, §6, §7 of [implementation-plan.md](implementation-plan.md).
+
+## Overview
+
+```mermaid
+flowchart TD
+    A[Browser A] -->|HTTPS / WSS| W
+    B[Browser B] -->|HTTPS / WSS| W
+    subgraph CF[Cloudflare]
+        W[Worker + Hono] --> S[Workers Static Assets]
+        W --> T[Turnstile Siteverify]
+        W --> D[Matching Coordinator Durable Object]
+        D --> Q[Waiting Queue]
+        D --> P[Active Pairs]
+        D --> C[WebSocket Connections]
+        D --> R[Minimal operational metadata]
+    end
+```
+
+- One Worker serves the SPA (Workers Static Assets) and the API under `/api` on a single origin.
+- The Worker (Hono) owns HTTP concerns: Origin allow list, Turnstile Siteverify, session cookie, WebSocket upgrade
+  checks. It forwards accepted upgrades to the Coordinator DO with an internal `sessionId`.
+- The **Coordinator DO** (a single named instance) owns the waiting queue, active pairs and all WebSockets,
+  using the WebSocket Hibernation API.
+
+### Code layout
+
+| Path | Responsibility |
+|---|---|
+| `src/shared/protocol` | Version, heartbeat frames, close codes, decode/encode helpers |
+| `src/shared/schemas` | Zod schemas for events, identifiers, text and HTTP bodies |
+| `src/shared/types` | Types inferred from the schemas |
+| `src/config/limits.ts` | All numeric limits (owned by I-20, values verified in I-24) |
+| `src/server/routes` | Hono routes (`/api/session`, `/api/ws`) |
+| `src/server/session` | Session issuance and validation (I-06) |
+| `src/server/durable-objects` | Coordinator DO: transport, attachments, restore (I-07) |
+| `src/server/matching` | Queue and pairing logic, pure and unit-testable (I-08) |
+| `src/server/security` | Origin, Turnstile, rate limits, emergency stop (I-19, I-20, I-22) |
+| `src/client/features/*` | Session, matching and chat UI; client state machine (I-14–I-18) |
+
+`src/shared` and `src/config` are compiled into both the SPA and the Worker, so they must not use DOM-only or
+Workers-only APIs.
+
+**Why limits live in `src/config/limits.ts`:** the plan's layout puts limits in `src/config` (next to branding and
+theme), which is already shared by both builds; deployers customizing their instance look there. `src/shared`
+imports from it, never the other way round.
+
+## Server-side state
+
+| Data | Where | Lifetime |
+|---|---|---|
+| Per-connection state (below) | WebSocket attachment | Connection |
+| Queue order, pair index | In-memory, rebuilt from attachments | Until hibernation / eviction |
+| Session records (if not stateless, I-06) | DO SQLite or signed cookie | `LIMITS.sessionTtlMs` |
+| Block records: pair of `sessionId`s | DO SQLite (I-21) | Lifetime of the blocking session |
+| Explicit reports | Defined by I-21 (content, TTL, access) | I-21 |
+| Rate-limit counters | Attachment | Connection (session-level counters: I-20) |
+| Message bodies | **Nowhere** | Relayed in memory only |
+
+### Connection attachment
+
+Stored with `ws.serializeAttachment()` (2 KiB limit) and read back with `ws.deserializeAttachment()`.
+Contents are restricted to what restoring requires; never message text, cookies, tokens, Turnstile tokens or IPs.
+I-07 implements it with a Zod schema and an attachment format version.
+
+| Field | Type | Purpose |
+|---|---|---|
+| `av` | number | Attachment format version |
+| `sessionId` | string | Internal session id (also the socket tag) |
+| `sessionExpiresAt` | epoch ms | Session expiry enforcement |
+| `state` | `IDLE \| WAITING \| MATCHED \| ENDED` | Server-side state |
+| `waitingSince` | epoch ms \| null | Queue order (FIFO) after restore |
+| `queueExpiresAt` | epoch ms \| null | Queue timeout |
+| `matchId` | UUID \| null | Current match (`MATCHED`) |
+| `lastMatchId` | UUID \| null | Previous match, for block/report while `ENDED` |
+| `lastQueueExitAt` | epoch ms \| null | Requeue cooldown |
+| `rate` | small counters | Message / typing / report limits (I-20) |
+
+The partner of a match is found through the pair index: sockets in `MATCHED` with the same `matchId`.
+The pair index stores no partner identity in any attachment beyond the shared `matchId`.
+
+## Architecture decision records
+
+### ADR-001: A single Coordinator Durable Object for the MVP
+
+- **Context.** Matching needs one consistent view of the waiting queue; plan §4.1 and §7 target ≤ 100 concurrent
+  connections on the Free plan.
+- **Decision.** One named DO instance holds the queue, the pairs and every WebSocket. Matching, transport, lifecycle
+  and security stay separate modules so the DO class is only glue.
+- **Consequences.** No cross-object coordination, so no double matches from distributed races. All traffic goes through
+  one object, which caps throughput and is a single point of failure; I-24 measures the limit. Splitting into a
+  Coordinator plus per-chat Room DOs is the planned scale-out and is **not** built in the MVP. The protocol does not
+  depend on the split: `matchId` is already the only chat handle clients see.
+
+### ADR-002: Message bodies are never persisted
+
+- **Context.** chatpop promises that normal conversations are not stored (plan §4.1, §7.2).
+- **Decision.** Message text exists only in memory while one `chat.send` is validated and relayed. It is never written
+  to DO storage, attachments, logs, analytics or error reports, and no history is replayed. The only exception is an
+  explicit user report, whose content and TTL I-21 defines.
+- **Consequences.** A reconnecting client cannot recover a conversation; the UI discards it on end. Debugging relies
+  on event types, codes and counts, never on bodies. Code review and I-24 check logs for leaks.
+
+### ADR-003: Hibernation-safe state through attachments
+
+- **Context.** Hibernation evicts in-memory state while sockets stay open (plan §4.1).
+- **Decision.** Every state change writes the connection's attachment synchronously in the same turn
+  (`serializeAttachment`). On wake, in-memory indices (queue order by `waitingSince`, pairs by `matchId`) are rebuilt
+  from `ctx.getWebSockets()`. Heartbeats use `setWebSocketAutoResponse`, so idle pairs do not wake the object.
+  Queue timeouts and cleanup use DO alarms (I-12). Restore validates each attachment; an unreadable or inconsistent
+  one (for example a `MATCHED` socket without a partner) is ended — the partner side gets `partner_disconnected`
+  and an orphaned socket is set back to `IDLE` or closed.
+- **Consequences.** Pairing and ending are done without `await` between reading and writing state, so input/output
+  gates cannot interleave another event in the middle. Attachments must stay small and free of personal data.
+
+### ADR-004: Losing a connection ends the chat
+
+- **Context.** Plan §4.1 separates hibernation (connection kept) from disconnects, deploys and failures
+  (connection lost).
+- **Decision.** Hibernation is invisible to the protocol. Any connection loss — close, error, network failure,
+  deploy, DO restart, `session_replaced`, `session_expired` — removes the session from the queue or ends its chat;
+  the partner gets `chat.ended{partner_disconnected}`. A new connection starts in `IDLE`. No grace period, no resume.
+- **Consequences.** Simple and privacy-preserving (nothing to keep for resumption). A short network blip ends a chat;
+  the client says so and offers to search again rather than pretending the chat continues (I-18).
+
+### ADR-005: One active connection per session (newest wins)
+
+- **Decision.** See [protocol.md §7](protocol.md#7-multi-tab-policy-one-active-connection-per-session).
+  Sockets are tagged with `sessionId`, so finding older connections is `ctx.getWebSockets(sessionId)`.
+- **Consequences.** A reload reconnects immediately; a second tab takes over and the first is told why.
+
+### ADR-006: Strict, versioned, shared schemas
+
+- **Decision.** All frames and HTTP bodies are validated with the same Zod schemas on both sides; objects are strict
+  and carry `v`. The server never trusts client-supplied destinations or state: it routes by its pair index and uses the
+  echoed `matchId` only to reject stale events.
+- **Consequences.** Any wire change bumps `PROTOCOL_VERSION`. The SPA and Worker ship together, so a stale tab is told
+  to reload.
