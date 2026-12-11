@@ -18,11 +18,14 @@ export function serializeSessionCookie(token: string): string {
 /**
  * The session cookie value from a `Cookie` header, or `null` if it is absent, empty or sent more than once
  * (ambiguous). The value is not validated here; see `verifySessionToken`.
+ *
+ * Splits on `,` as well as `;`: the runtime joins repeated `Cookie` headers with `", "`, and a comma is
+ * not a valid cookie-value character (RFC 6265), so it never occurs inside a session token.
  */
 export function readSessionCookie(cookieHeader: string | null): string | null {
   if (!cookieHeader) return null;
   let value: string | null = null;
-  for (const pair of cookieHeader.split(";")) {
+  for (const pair of cookieHeader.split(/[;,]/)) {
     const eq = pair.indexOf("=");
     if (eq === -1 || pair.slice(0, eq).trim() !== SESSION_COOKIE_NAME) continue;
     if (value !== null) return null;

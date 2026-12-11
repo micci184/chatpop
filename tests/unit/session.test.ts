@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { LIMITS } from "../../src/config/limits";
+import { errorCategory } from "../../src/server/app";
 import {
-  developmentStub,
   isDevelopmentStubEnabled,
   rejectUntilTurnstileIsImplemented,
   resolveVerifyHuman,
@@ -118,6 +118,10 @@ describe("session cookie", () => {
     expect(readSessionCookie(`a=1; ${SESSION_COOKIE_NAME}=v1.x ; b=2`)).toBe("v1.x");
   });
 
+  it("finds the cookie in a second Cookie header (joined with a comma)", () => {
+    expect(readSessionCookie(`a=1, ${SESSION_COOKIE_NAME}=v1.x`)).toBe("v1.x");
+  });
+
   it.each([
     null,
     "",
@@ -125,6 +129,7 @@ describe("session cookie", () => {
     `${SESSION_COOKIE_NAME}=`,
     `chatpop_session=v1.x`,
     `${SESSION_COOKIE_NAME}=v1.a; ${SESSION_COOKIE_NAME}=v1.b`,
+    `${SESSION_COOKIE_NAME}=v1.a, ${SESSION_COOKIE_NAME}=v1.b`,
   ])("returns null for %j", (header) => {
     expect(readSessionCookie(header)).toBeNull();
   });
@@ -157,31 +162,18 @@ describe("Origin allow list", () => {
 });
 
 describe("human verification", () => {
-  it("uses the development stub only with the explicit flag on a loopback host", () => {
-    for (const url of [
-      "http://localhost:5173/api/session",
-      "http://app.localhost/api/session",
-      "http://127.0.0.1:8787/api/session",
-      "http://[::1]:8787/api/session",
-    ]) {
-      expect(isDevelopmentStubEnabled({ DEV_TURNSTILE_STUB: "true" }, url)).toBe(true);
-      expect(resolveVerifyHuman({ DEV_TURNSTILE_STUB: "true" }, url)).toBe(developmentStub);
-    }
-  });
+  const LOOPBACK = [
+    "http://localhost:5173/api/session",
+    "http://app.localhost/api/session",
+    "http://127.0.0.1:8787/api/session",
+    "http://[::1]:8787/api/session",
+  ];
 
-  it("never uses the stub without the flag (production configuration)", () => {
-    for (const env of [{}, { DEV_TURNSTILE_STUB: "" }, { DEV_TURNSTILE_STUB: "false" }]) {
-      for (const url of ["https://chatpop.example/api/session", "http://localhost/api/session"]) {
-        expect(isDevelopmentStubEnabled(env, url)).toBe(false);
-        expect(resolveVerifyHuman(env, url)).toBe(rejectUntilTurnstileIsImplemented);
-      }
+  it("allows the development stub only in a development build on a loopback host", () => {
+    for (const url of LOOPBACK) {
+      expect(isDevelopmentStubEnabled(true, url)).toBe(true);
+      expect(isDevelopmentStubEnabled(false, url)).toBe(false);
     }
-  });
-
-  it.each(["1", "TRUE", "yes", " true"])("does not treat %j as the flag", (value) => {
-    expect(isDevelopmentStubEnabled({ DEV_TURNSTILE_STUB: value }, "http://localhost/")).toBe(
-      false,
-    );
   });
 
   it.each([
@@ -190,11 +182,35 @@ describe("human verification", () => {
     "https://chatpop.workers.dev/api/session",
     "http://127.0.0.2/api/session",
     "http://10.0.0.1/api/session",
-  ])("ignores the flag on non-loopback host %s", (url) => {
-    expect(isDevelopmentStubEnabled({ DEV_TURNSTILE_STUB: "true" }, url)).toBe(false);
+  ])("never uses the stub on non-loopback host %s", (url) => {
+    expect(isDevelopmentStubEnabled(true, url)).toBe(false);
+    expect(resolveVerifyHuman(url)).toBe(rejectUntilTurnstileIsImplemented);
+  });
+
+  it("uses the stub on loopback hosts in this (development) build", async () => {
+    // Vitest compiles with import.meta.env.DEV = true, like `vite dev`; the production build is
+    // covered by tests/integration/routing/dev-stub.test.ts.
+    expect(import.meta.env.DEV).toBe(true);
+    for (const url of LOOPBACK) {
+      const verify = resolveVerifyHuman(url);
+      expect(verify).not.toBe(rejectUntilTurnstileIsImplemented);
+      await expect(verify("any-token")).resolves.toBe(true);
+      await expect(verify("")).resolves.toBe(false);
+    }
   });
 
   it("rejects every token until Turnstile is implemented (I-19)", async () => {
     await expect(rejectUntilTurnstileIsImplemented("any-token")).resolves.toBe(false);
+  });
+});
+
+describe("error logging", () => {
+  it("logs only a safe category, never the message", () => {
+    expect(errorCategory(new SessionSecretError())).toBe("session_secret_misconfigured");
+    expect(errorCategory(new TypeError("cookie=v1.secret"))).toBe("TypeError");
+    const odd = new Error("x");
+    odd.name = "name with cookie=v1.secret";
+    expect(errorCategory(odd)).toBe("unknown");
+    expect(errorCategory("cookie=v1.secret")).toBe("unknown");
   });
 });

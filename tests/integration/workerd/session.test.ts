@@ -10,16 +10,13 @@ import { HttpErrorBodySchema, SessionInfoResponseSchema } from "../../../src/sha
 const TEST_SECRET = "integration-test-session-secret-0123456789";
 
 /**
- * The bindings of wrangler.jsonc as deployed: the required secret, and no development variables. Built
- * explicitly so a developer's local `.dev.vars` cannot change what these tests observe.
+ * The bindings of wrangler.jsonc plus a test-only secret. Vitest compiles the Worker like `vite dev`
+ * (`import.meta.env.DEV`), so the development stub answers loopback hosts here; requests to `PROD`
+ * see the same verifier as a deployed build. The build itself is checked in
+ * tests/integration/routing/dev-stub.test.ts.
  */
-function productionEnv(): AppBindings {
-  const { DEV_TURNSTILE_STUB: _ignored, ...rest } = env as AppBindings;
-  return { ...rest, SESSION_SECRET: TEST_SECRET };
-}
-
-function devEnv(): AppBindings {
-  return { ...productionEnv(), DEV_TURNSTILE_STUB: "true" };
+function testEnv(): AppBindings {
+  return { ...env, SESSION_SECRET: TEST_SECRET };
 }
 
 const LOCAL = "http://localhost:5173";
@@ -71,7 +68,7 @@ function cookiePair(res: Response): string {
 describe("POST /api/session", () => {
   it("issues a session with a hardened cookie (development stub)", async () => {
     const before = Date.now();
-    const res = await call(postSession(LOCAL), devEnv());
+    const res = await call(postSession(LOCAL), testEnv());
     expect(res.status).toBe(201);
     expect(res.headers.get("Cache-Control")).toBe("no-store");
 
@@ -89,22 +86,22 @@ describe("POST /api/session", () => {
   });
 
   it("issues a new session each time", async () => {
-    const a = cookiePair(await call(postSession(LOCAL), devEnv()));
-    const b = cookiePair(await call(postSession(LOCAL), devEnv()));
+    const a = cookiePair(await call(postSession(LOCAL), testEnv()));
+    const b = cookiePair(await call(postSession(LOCAL), testEnv()));
     expect(a).not.toBe(b);
   });
 
   it("accepts a JSON content type with parameters", async () => {
     const res = await call(
       postSession(LOCAL, { contentType: "application/json; charset=utf-8" }),
-      devEnv(),
+      testEnv(),
     );
     expect(res.status).toBe(201);
   });
 
   it("rejects a missing Origin", async () => {
     await expectError(
-      await call(postSession(LOCAL, { origin: null }), devEnv()),
+      await call(postSession(LOCAL, { origin: null }), testEnv()),
       403,
       "forbidden_origin",
     );
@@ -114,7 +111,7 @@ describe("POST /api/session", () => {
     "rejects the cross-site Origin %s",
     async (origin) => {
       await expectError(
-        await call(postSession(LOCAL, { origin }), devEnv()),
+        await call(postSession(LOCAL, { origin }), testEnv()),
         403,
         "forbidden_origin",
       );
@@ -125,7 +122,7 @@ describe("POST /api/session", () => {
     "rejects content type %s",
     async (contentType) => {
       await expectError(
-        await call(postSession(LOCAL, { contentType }), devEnv()),
+        await call(postSession(LOCAL, { contentType }), testEnv()),
         415,
         "unsupported_media_type",
       );
@@ -146,22 +143,16 @@ describe("POST /api/session", () => {
     ],
     ["an oversized body", JSON.stringify({ turnstileToken: "t", pad: "x".repeat(8 * 1024) })],
   ])("rejects %s", async (_name, body) => {
-    await expectError(await call(postSession(LOCAL, { body }), devEnv()), 400, "invalid_request");
+    await expectError(await call(postSession(LOCAL, { body }), testEnv()), 400, "invalid_request");
   });
 
-  it("never enables the development stub in the production configuration", async () => {
-    // Same request that succeeds in development, but without the flag: Turnstile (I-19) is required.
-    await expectError(await call(postSession(LOCAL), productionEnv()), 403, "turnstile_failed");
-    await expectError(await call(postSession(PROD), productionEnv()), 403, "turnstile_failed");
-  });
-
-  it("ignores the development flag on a non-loopback host", async () => {
-    await expectError(await call(postSession(PROD), devEnv()), 403, "turnstile_failed");
+  it("requires Turnstile on non-loopback hosts", async () => {
+    await expectError(await call(postSession(PROD), testEnv()), 403, "turnstile_failed");
   });
 
   it("fails closed without a usable SESSION_SECRET", async () => {
     for (const secret of ["", "short"]) {
-      const res = await call(postSession(LOCAL), { ...devEnv(), SESSION_SECRET: secret });
+      const res = await call(postSession(LOCAL), { ...testEnv(), SESSION_SECRET: secret });
       await expectError(res, 500, "internal_error");
     }
   });
@@ -169,10 +160,10 @@ describe("POST /api/session", () => {
 
 describe("GET /api/session", () => {
   it("returns the session issued by POST", async () => {
-    const created = await call(postSession(LOCAL), devEnv());
+    const created = await call(postSession(LOCAL), testEnv());
     const { sessionExpiresAt } = SessionInfoResponseSchema.parse(await created.json());
 
-    const res = await call(getSession(LOCAL, `other=1; ${cookiePair(created)}`), devEnv());
+    const res = await call(getSession(LOCAL, `other=1; ${cookiePair(created)}`), testEnv());
     expect(res.status).toBe(200);
     expect(res.headers.get("Cache-Control")).toBe("no-store");
     expect(res.headers.get("Set-Cookie")).toBeNull();
@@ -180,7 +171,7 @@ describe("GET /api/session", () => {
   });
 
   it("rejects a request without a cookie", async () => {
-    const res = await call(getSession(PROD), productionEnv());
+    const res = await call(getSession(PROD), testEnv());
     await expectError(res, 401, "session_invalid");
     expect(res.headers.get("Cache-Control")).toBe("no-store");
   });
@@ -188,14 +179,14 @@ describe("GET /api/session", () => {
   it("rejects an expired session", async () => {
     const issuedAt = Date.now() - LIMITS.sessionTtlMs - 1;
     const { token } = await createSessionToken(TEST_SECRET, issuedAt, LIMITS.sessionTtlMs);
-    const res = await call(getSession(PROD, `${SESSION_COOKIE_NAME}=${token}`), productionEnv());
+    const res = await call(getSession(PROD, `${SESSION_COOKIE_NAME}=${token}`), testEnv());
     await expectError(res, 401, "session_invalid");
   });
 
   it("rejects a tampered signature", async () => {
     const { token } = await createSessionToken(TEST_SECRET, Date.now(), LIMITS.sessionTtlMs);
     const tampered = token.slice(0, -2) + (token.at(-2) === "A" ? "B" : "A") + token.at(-1);
-    const res = await call(getSession(PROD, `${SESSION_COOKIE_NAME}=${tampered}`), productionEnv());
+    const res = await call(getSession(PROD, `${SESSION_COOKIE_NAME}=${tampered}`), testEnv());
     await expectError(res, 401, "session_invalid");
   });
 
@@ -205,20 +196,36 @@ describe("GET /api/session", () => {
       Date.now(),
       LIMITS.sessionTtlMs,
     );
-    const res = await call(getSession(PROD, `${SESSION_COOKIE_NAME}=${token}`), productionEnv());
+    const res = await call(getSession(PROD, `${SESSION_COOKIE_NAME}=${token}`), testEnv());
     await expectError(res, 401, "session_invalid");
   });
 
   it.each(["garbage", "v1.a.b.c", "%00", `v1.${"A".repeat(43)}.1.${"A".repeat(43)}`])(
     "rejects the malformed cookie %j",
     async (value) => {
-      const res = await call(getSession(PROD, `${SESSION_COOKIE_NAME}=${value}`), productionEnv());
+      const res = await call(getSession(PROD, `${SESSION_COOKIE_NAME}=${value}`), testEnv());
       await expectError(res, 401, "session_invalid");
     },
   );
 
+  it("fails closed without a usable SESSION_SECRET, even without a cookie", async () => {
+    for (const secret of ["", "short"]) {
+      const res = await call(getSession(PROD), { ...testEnv(), SESSION_SECRET: secret });
+      await expectError(res, 500, "internal_error");
+    }
+  });
+
+  it("finds the session cookie in a second Cookie header", async () => {
+    const created = await call(postSession(LOCAL), testEnv());
+    const headers = new Headers();
+    headers.append("Cookie", "other=1");
+    headers.append("Cookie", cookiePair(created));
+    const res = await call(new Request(`${LOCAL}/api/session`, { headers }), testEnv());
+    expect(res.status).toBe(200);
+  });
+
   it("does not create a session", async () => {
-    const res = await call(getSession(LOCAL), devEnv());
+    const res = await call(getSession(LOCAL), testEnv());
     await expectError(res, 401, "session_invalid");
   });
 });

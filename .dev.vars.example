@@ -2,14 +2,14 @@
 # Copy to `.dev.vars` (git-ignored) and fill in values. Never commit real secrets.
 # Deployed environments use `wrangler secret put <NAME>` instead.
 
-# HMAC key for session cookies (I-06). At least 32 characters; generate one with:
+# HMAC key for session cookies (I-06), used for nothing else. At least 32 characters; generate one with:
 #   openssl rand -base64 32
 # Left empty on purpose: session endpoints answer 500 until a real value is set.
 SESSION_SECRET=
 
-# Development-only Turnstile stub (I-06, until I-19 implements Siteverify).
-# "true" accepts any token on loopback hosts (localhost / 127.0.0.1 / [::1]) only.
-# Never set this in wrangler.jsonc or as a deployed secret.
-# DEV_TURNSTILE_STUB=true
+# Only keys listed in `secrets.required` (wrangler.jsonc) are loaded from this file.
+#
+# Turnstile: until I-19, `pnpm dev` accepts any token on localhost (development stub compiled into dev
+# builds only); `pnpm preview` and deployed builds reject every token.
 
 # Turnstile test secret key (I-19).

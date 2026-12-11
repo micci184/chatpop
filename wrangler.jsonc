@@ -11,9 +11,10 @@
 
   // Secrets (never values here). Locally: `.dev.vars` (see .dev.vars.example). Deployed: `wrangler secret put`.
   //   SESSION_SECRET  HMAC key for session cookies (I-06), at least 32 random characters,
-  //                   e.g. `openssl rand -base64 32`. Rotating it invalidates every session.
-  // Development-only variables (e.g. DEV_TURNSTILE_STUB) belong in `.dev.vars` only and must never be
-  // added to this file or to any environment in it (enforced by tests).
+  //                   e.g. `openssl rand -base64 32`. Dedicated to sessions: never reuse it for another
+  //                   purpose or service. Rotating it invalidates every session.
+  // With `secrets.required` set, Wrangler loads only these keys from `.dev.vars`. There is deliberately no
+  // runtime switch for the development Turnstile stub (see src/server/security/human-verification.ts).
   "secrets": {
     "required": ["SESSION_SECRET"]
   },

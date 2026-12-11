@@ -90,7 +90,7 @@ sessionRoutes.post("/", async (c) => {
   if (!body.success) return c.json(errorBody("invalid_request"), 400);
 
   await assertSessionSecret(c.env.SESSION_SECRET);
-  const verifyHuman = resolveVerifyHuman(c.env, c.req.url);
+  const verifyHuman = resolveVerifyHuman(c.req.url);
   if (!(await verifyHuman(body.data.turnstileToken))) {
     return c.json(errorBody("turnstile_failed"), 403);
   }

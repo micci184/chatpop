@@ -162,11 +162,24 @@ tab creates a new connection (ADR-005) that must not reset counters or the reque
   `SameSite=Strict` keeps the cookie off every cross-site request, including cross-site WebSocket handshakes, in
   addition to the Origin checks. A cookie sent more than once is treated as missing.
 - **Origin.** The allow list is the request's own origin (ADR-001: SPA and API share one origin), compared exactly;
-  a missing or `null` Origin is rejected (`src/server/security/origin.ts`).
+  a missing or `null` Origin is rejected (`src/server/security/origin.ts`). Every hostname routed to the Worker
+  (including `workers.dev` / preview URLs) is "self"; I-19 (Siteverify hostname) and I-32 (disable `workers.dev`)
+  narrow that.
+- **Secret.** `SESSION_SECRET` is dedicated to session signing and used for nothing else; only its length is checked
+  (≥ 32 characters), so it must come from a CSPRNG (`openssl rand -base64 32`).
 - **Human verification.** `POST /api/session` calls a `VerifyHuman` function. Until I-19 implements Siteverify the
-  deployed verifier rejects every token (fail closed). A development stub accepts any token only when
-  `DEV_TURNSTILE_STUB` is exactly `"true"` (a `.dev.vars`-only variable; tests assert wrangler.jsonc never sets it)
-  **and** the request targets a loopback host.
+  deployed verifier rejects every token (fail closed). A development stub accepts any token only when the Worker was
+  compiled by `vite dev` / Vitest (`import.meta.env.DEV`, a build-time constant: `vite build` folds it to `false`
+  and drops the stub) **and** the request targets a loopback host. There is no runtime switch: with
+  `secrets.required` Wrangler loads only declared keys from `.dev.vars`, and a deployable flag would be one
+  misconfiguration away from production. `tests/integration/routing/dev-stub.test.ts` runs both the real dev server
+  (201 on localhost) and a real production build (stub absent, 403 on localhost). `pnpm preview` serves the
+  production build, so it cannot create sessions until I-19.
 - **Consequences.** A session cannot be revoked before it expires; logout is "drop the cookie", and the emergency
   stop (I-20) still blocks everything. Rotating `SESSION_SECRET` invalidates every session (clients re-verify).
-  A missing or short secret makes the session endpoints fail closed with `500 internal_error`.
+  A missing or short secret makes every session check fail closed (`readSession` throws `SessionSecretError`, with
+  or without a cookie): HTTP answers `500 internal_error` and logs only the category
+  `session_secret_misconfigured`; the WebSocket upgrade (I-07) closes with `4500`.
+- **Local development caveat (unverified).** Chromium and Firefox accept `Secure` and `__Host-` cookies on
+  `http://localhost`; Safari/WebKit may not. If the session cookie is not stored in Safari during `pnpm dev`,
+  develop in Chromium or Firefox (or serve the dev server over HTTPS); do not weaken the cookie attributes.
