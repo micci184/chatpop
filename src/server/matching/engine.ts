@@ -1,5 +1,5 @@
 import { PROTOCOL_VERSION } from "../../shared/protocol";
-import type { ServerEvent, SessionState } from "../../shared/types";
+import type { ChatEndedReason, ServerEvent, SessionState } from "../../shared/types";
 
 /**
  * Random 1:1 matchmaking (I-08): the waiting queue, candidate selection and pairs, as pure functions
@@ -224,35 +224,99 @@ export function cancel<K>(state: MatchingState<K>, key: K): Transition<K> {
 }
 
 /**
- * The connection is gone (ADR-004): forget it. A queue entry is dropped; an active chat ends and the
- * partner becomes `ENDED` with `chat.ended{partner_disconnected}`, keeping this match as its last one
- * for block / report. Unknown keys are a no-op, so calling it twice is safe.
+ * How each side of an ending chat is told (protocol §5). `self` is the side that caused the end; `null`
+ * means it gets no event (its connection is gone). The partner always gets `chat.ended{partner}`.
  */
-export function removeConnection<K>(state: MatchingState<K>, key: K): Applied<K> {
-  const record = state.records.get(key);
-  if (!record) return applied(state, [], []);
-  const records = new Map(state.records);
-  records.delete(key);
-  const next: MatchingState<K> = {
-    ...state,
-    records,
-    queue: state.queue.filter((other) => other !== key),
-  };
-  if (record.state !== "MATCHED" || record.matchId === null) return applied(next, [], []);
+export interface ChatEndReasons {
+  readonly self: ChatEndedReason | null;
+  readonly partner: ChatEndedReason;
+}
 
+/**
+ * The one transition that ends a chat (I-10): `key`'s pair is removed from the index and both sides
+ * become `ENDED` in the same step, each keeping the match as `lastMatchId` / `lastPartnerSessionId` for
+ * block / report (protocol §5, §8). Every end goes through here — `chat.leave` (`leave`), a lost
+ * connection (`removeConnection`) and, in I-21, `chat.block` with `{ self: "blocked", partner:
+ * "partner_left" }` — so `chat.ended` is sent at most once per side and match: afterwards neither side
+ * is `MATCHED` any more, so a second end, a late close or a crossing `chat.send` finds nothing to end
+ * or relay. Events are ordered self first, then partner.
+ *
+ * Returns `null` if `key` is not `MATCHED` (nothing to end). A partner that is missing from the state
+ * or no longer in this match is left alone; only `key` ends then.
+ */
+export function endChat<K>(
+  state: MatchingState<K>,
+  key: K,
+  reasons: ChatEndReasons,
+): Applied<K> | null {
+  const record = state.records.get(key);
+  if (record?.state !== "MATCHED" || record.matchId === null) return null;
+  const { matchId } = record;
+  const records = new Map(state.records);
   const pairs = new Map(state.pairs);
-  const pair = pairs.get(record.matchId);
-  pairs.delete(record.matchId);
+  const pair = pairs.get(matchId);
+  pairs.delete(matchId);
+
+  const changed: K[] = [key];
+  const send: Outbound<K>[] = [];
+  records.set(key, endedRecord(record));
+  if (reasons.self !== null) send.push({ to: key, event: chatEnded(matchId, reasons.self) });
+
   const partner = pair?.find((member) => member !== key);
   const partnerRecord = partner === undefined ? undefined : records.get(partner);
-  if (partner === undefined || partnerRecord === undefined) {
-    return applied({ ...next, pairs }, [], []);
+  if (
+    partner !== undefined &&
+    partnerRecord?.state === "MATCHED" &&
+    partnerRecord.matchId === matchId
+  ) {
+    records.set(partner, endedRecord(partnerRecord));
+    changed.push(partner);
+    send.push({ to: partner, event: chatEnded(matchId, reasons.partner) });
   }
-  records.set(partner, endedRecord(partnerRecord));
+  return applied({ ...state, records, pairs }, changed, send);
+}
+
+/** The answer to a `chat.leave` that does not target the sender's current match (protocol §5 rule 1). */
+export interface StaleMatch {
+  readonly ok: false;
+  readonly code: "stale_match";
+}
+
+/**
+ * `chat.leave` (protocol §5): allowed only while `MATCHED`, for the current match. Both sides become
+ * `ENDED`: the sender gets `chat.ended{left}`, the partner `chat.ended{partner_left}`. Anything else —
+ * another `matchId`, or a leave crossing an end that already happened (a second leave, the partner's
+ * leave or disconnect, session expiry) — is `stale_match` and changes nothing.
+ */
+export function leave<K>(
+  state: MatchingState<K>,
+  key: K,
+  matchId: string,
+): Applied<K> | StaleMatch {
+  const record = state.records.get(key);
+  const ended =
+    record?.state === "MATCHED" && record.matchId === matchId
+      ? endChat(state, key, { self: "left", partner: "partner_left" })
+      : null;
+  return ended ?? { ok: false, code: "stale_match" };
+}
+
+/**
+ * The connection is gone (ADR-004): forget it. A queue entry is dropped; an active chat ends through
+ * `endChat` and the partner becomes `ENDED` with `chat.ended{partner_disconnected}`, keeping this match
+ * as its last one for block / report. Unknown keys are a no-op, so calling it twice is safe; so is
+ * removing a connection whose chat already ended (its partner is not told twice).
+ */
+export function removeConnection<K>(state: MatchingState<K>, key: K): Applied<K> {
+  if (!state.records.has(key)) return applied(state, [], []);
+  const ended = endChat(state, key, { self: null, partner: "partner_disconnected" });
+  const base = ended?.state ?? state;
+  const records = new Map(base.records);
+  records.delete(key);
   return applied(
-    { ...next, records, pairs },
-    [partner],
-    [{ to: partner, event: chatEnded(record.matchId) }],
+    { ...base, records, queue: base.queue.filter((other) => other !== key) },
+    ended?.changed.filter((other) => other !== key) ?? [],
+    ended?.send ?? [],
   );
 }
 
@@ -312,7 +376,7 @@ export function restore<K>(entries: Iterable<readonly [K, MatchRecord]>): Restor
     for (const member of members) {
       records.set(member, endedRecord(records.get(member) as MatchRecord));
       changed.push(member);
-      send.push({ to: member, event: chatEnded(matchId) });
+      send.push({ to: member, event: chatEnded(matchId, "partner_disconnected") });
     }
   }
 
@@ -384,8 +448,8 @@ function endedRecord(record: MatchRecord): MatchRecord {
   };
 }
 
-function chatEnded(matchId: string): ServerEvent {
-  return { v: PROTOCOL_VERSION, type: "chat.ended", matchId, reason: "partner_disconnected" };
+function chatEnded(matchId: string, reason: ChatEndedReason): ServerEvent {
+  return { v: PROTOCOL_VERSION, type: "chat.ended", matchId, reason };
 }
 
 function applied<K>(

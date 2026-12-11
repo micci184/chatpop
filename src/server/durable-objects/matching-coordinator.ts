@@ -18,6 +18,7 @@ import {
   emptyMatchingState,
   type JoinContext,
   join,
+  leave,
   type MatchingState,
   newMatchId,
   noCooldown,
@@ -60,6 +61,15 @@ export type ConnectionEndCause = "closed" | "error" | "replaced" | "expired" | "
  * and connection cleanup. I-08 adds matchmaking: the pure engine in `src/server/matching` owns the
  * queue and pair logic; this class only feeds it events and applies its results (`apply`). I-09 relays
  * `chat.send` to the partner resolved from the pair index (`relay`); relaying changes no state.
+ *
+ * Chat lifecycle (I-10): every end of a chat is the engine's single `endChat` transition, applied here
+ * in one synchronous step — `chat.leave` (sender `chat.ended{left}`, partner `chat.ended{partner_left}`)
+ * and every lost connection (`endConnection`: close, error, replacement, session expiry, invalid state;
+ * partner `chat.ended{partner_disconnected}`). Both sides leave `MATCHED` together, so `chat.ended` reaches
+ * each side at most once per match, and any later `chat.send` / `chat.leave` for that match is
+ * `stale_match`: no `chat.message` can follow a `chat.ended`. An ended side stays `ENDED` with its last
+ * match for block / report (never sent to anyone) until it joins the queue again; the server never starts
+ * a new chat on its own.
  *
  * Atomicity invariant (ADR-003): every matching transition — join, cancel, pairing, ending a pair on
  * disconnect, restore — reads `this.matching`, computes the next state, writes the attachments of every
@@ -308,7 +318,18 @@ export class MatchingCoordinator extends DurableObject<Env> {
           }
           return;
         }
-        // TODO(I-10 leave, I-11 typing, I-21 block / report): handle the event for the target match.
+        if (event.type === "chat.leave") {
+          // Hook for I-20: record the requeue cooldown start (`lastQueueExitAt`) for both sessions.
+          const result = leave(this.matching, ws, event.matchId);
+          if (result.ok) {
+            this.apply(result);
+          } else {
+            this.send(ws, errorEvent(result.code, details));
+          }
+          return;
+        }
+        // TODO(I-11 typing, I-21 block / report): handle the event for the target match. I-21 ends an
+        // active chat on block with `endChat(state, ws, { self: "blocked", partner: "partner_left" })`.
         // Until then it is refused without changing state.
         this.send(ws, errorEvent("internal_error", details));
         return;
