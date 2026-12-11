@@ -56,12 +56,17 @@ describe("ReportDialog", () => {
     expect(radios.every((r) => !r.checked)).toBe(true);
   });
 
-  it("states what is sent, without inventing a retention period", async () => {
+  it("says what is sent without understating what may be kept or inventing a period", async () => {
     const { dialog } = await openReport();
     const disclosure = within(dialog).getByRole("region", { name: REPORT_COPY.disclosureTitle });
-    expect(disclosure.textContent).toContain("選んだ理由");
-    expect(disclosure.textContent).toContain("相手に伝わることはありません");
-    expect(disclosure.textContent).not.toMatch(/\d+\s*(日|時間|か月|ヶ月|年)/);
+    const text = disclosure.textContent ?? "";
+    expect(text).toContain("選んだ理由");
+    expect(text).toContain("検討中");
+    expect(text).toContain("プライバシーポリシー");
+    expect(text).toContain("相手に伝わることはありません");
+    // No claim that only this is kept, and no invented retention period.
+    expect(text).not.toMatch(/だけ|のみ|保存しません|保存されません/);
+    expect(text).not.toMatch(/\d+\s*(日|時間|か月|ヶ月|年)/);
   });
 
   it("requires a reason: shows an alert, focuses the first choice and sends nothing", async () => {
@@ -125,17 +130,24 @@ describe("BlockDialog", () => {
     return { onConfirm, onClose, dialog, user: userEvent.setup() };
   }
 
-  it("explains that a block only lasts for the anonymous session and is not revealed", () => {
+  it("explains that a block is session-limited, can be evaded and is not revealed", () => {
     const { dialog } = renderBlock(false);
     const text = dialog.textContent ?? "";
     expect(text).toContain("匿名セッションのあいだだけ");
-    expect(text).toContain("相手に伝わりません");
+    expect(text).toContain("マッチしにくくなります");
+    expect(text).toContain("すり抜けられます");
+    expect(text).toContain("完全に防げるわけではありません");
+    expect(text).not.toContain("マッチしなくなります");
+    // From the end screen the partner receives nothing, so no "partner sees …" claim.
+    expect(text).toContain(BLOCK_COPY.notRevealedEnded);
+    expect(text).not.toContain(BLOCK_COPY.notRevealedActive);
     expect(text).not.toContain(BLOCK_COPY.endsChat);
   });
 
-  it("says that blocking also ends a running chat", () => {
+  it("during a chat, says that blocking ends it and the partner only sees an ordinary end", () => {
     const { dialog } = renderBlock(true);
     expect(dialog.textContent).toContain(BLOCK_COPY.endsChat);
+    expect(dialog.textContent).toContain(BLOCK_COPY.notRevealedActive);
   });
 
   it("confirms or cancels through callbacks only", async () => {

@@ -1,5 +1,6 @@
 import { LIMITS } from "../../../config/limits";
 import type { ChatEndedReason } from "../../../shared/types";
+import type { SafetyActionStatus } from "../safety/status";
 
 /**
  * View model of the end screen (plan §8.3, protocol §4–§5). The connection owner (I-18) builds it
@@ -26,16 +27,7 @@ export type EndReason = ChatEndedReason | "connection_lost";
  */
 export type RequeueStatus = "ready" | "cooldown" | "joining";
 
-/**
- * Progress of one block or report for the last partner (wired to `chat.block` / `chat.report` and
- * their acks by I-21):
- * - `available`: can be started
- * - `sending`: the intent was sent and the ack (`chat.blocked` / `chat.reported`) has not arrived
- * - `done`: acknowledged. For a report this implies nothing about its outcome (protocol §5).
- * - `failed`: rejected (e.g. `rate_limited`, `stale_match`); may be tried again
- * - `unavailable`: no last match to act on (e.g. after `connection_lost`)
- */
-export type SafetyActionStatus = "available" | "sending" | "done" | "failed" | "unavailable";
+export type { SafetyActionStatus } from "../safety/status";
 
 /** Local time from which `queue.join` will be accepted after a chat that ended at `endedAt`. */
 export function requeueReadyAt(endedAt: number): number {
@@ -99,11 +91,5 @@ export const SAFETY_SECTION_COPY = {
   body: "いまの相手を通報したり、ブロックしたりできます。",
   unavailable: "接続が切れたため、この相手の通報やブロックはできません。",
   report: "通報する",
-  reportSending: "通報を送信しています…",
-  reportDone: "通報を受け付けました。ご協力ありがとうございます。",
-  reportFailed: "通報を送信できませんでした。もう一度お試しください。",
   block: "ブロックする",
-  blockSending: "ブロックしています…",
-  blockDone: "この相手をブロックしました。",
-  blockFailed: "ブロックできませんでした。もう一度お試しください。",
 } as const;

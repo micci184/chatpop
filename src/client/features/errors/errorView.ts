@@ -12,7 +12,8 @@ import type { RetryIntent } from "../matching/matchingState";
  * - `outdated`: `unsupported_version`; reload the app.
  * - `unavailable`: `service_unavailable` (emergency stop, protocol §9); no retry is offered and
  *   nothing retries automatically.
- * - `busy`: `server_busy` or HTTP 429; try again later.
+ * - `busy`: `server_busy` at upgrade time; reconnect after `retryAfterMs` (see `retryReadyAt`).
+ * - `too_many_starts`: HTTP 429 `rate_limited` from `POST /api/session`; verify again later.
  * - `verification`: Turnstile rejected (`turnstile_failed`); start over.
  * - `connection`: the connection dropped or could not be opened (close 1006 / 4500, network error).
  * - `unknown`: anything else (`policy_violation`, HTTP 4xx/5xx without a better match).
@@ -23,6 +24,7 @@ export type AppErrorKind =
   | "outdated"
   | "unavailable"
   | "busy"
+  | "too_many_starts"
   | "verification"
   | "connection"
   | "unknown";
@@ -46,7 +48,7 @@ const PROTOCOL_KIND: Record<FatalErrorCode, AppErrorKind> = {
 const HTTP_KIND: Record<HttpErrorCode, AppErrorKind> = {
   session_invalid: "session",
   service_unavailable: "unavailable",
-  rate_limited: "busy",
+  rate_limited: "too_many_starts",
   turnstile_failed: "verification",
   invalid_request: "unknown",
   unsupported_media_type: "unknown",
@@ -80,7 +82,7 @@ export interface AppErrorCopy {
 export const APP_ERROR_COPY: Record<AppErrorKind, AppErrorCopy> = {
   session: {
     title: "もう一度はじめてください",
-    body: "接続の有効期限が切れました。お手数ですが、もう一度確認をしてからはじめてください。",
+    body: "接続を確認できませんでした。お手数ですが、もう一度確認をしてからはじめてください。",
     retry: { label: "もう一度はじめる", intent: "verify" },
     home: true,
   },
@@ -108,6 +110,12 @@ export const APP_ERROR_COPY: Record<AppErrorKind, AppErrorCopy> = {
     retry: { label: "もう一度ためす", intent: "search" },
     home: true,
   },
+  too_many_starts: {
+    title: "少しだけお待ちください",
+    body: "短い間に何度もはじめることはできません。少し時間をおいてから、もう一度お試しください。",
+    retry: { label: "もう一度ためす", intent: "verify" },
+    home: true,
+  },
   verification: {
     title: "確認できませんでした",
     body: "ボットではないことの確認がうまくいきませんでした。もう一度お試しください。",
@@ -129,3 +137,18 @@ export const APP_ERROR_COPY: Record<AppErrorKind, AppErrorCopy> = {
 };
 
 export const ERROR_HOME_LABEL = "ホームへ";
+
+export const ERROR_RETRY_COPY = {
+  /** Shown while the server asked to wait (`retryAfterMs`); no countdown. */
+  wait: "少し時間をおいてから、もう一度ためせます。",
+  /** Announced when the retry becomes usable. */
+  ready: "もう一度ためせるようになりました。",
+} as const;
+
+/**
+ * Local time from which a retry makes sense after an error that carried `retryAfterMs`
+ * (`server_busy`, HTTP 429 with `Retry-After`). I-18 keeps `retryAvailable` false until then.
+ */
+export function retryReadyAt(receivedAt: number, retryAfterMs: number | undefined): number {
+  return receivedAt + (retryAfterMs ?? 0);
+}

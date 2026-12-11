@@ -25,11 +25,13 @@ export const REPORT_COPY = {
   description: "あてはまる理由をひとつ選んでください。",
   legend: "通報の理由",
   required: "通報の理由をひとつ選んでください。",
-  disclosureTitle: "送信される内容",
+  disclosureTitle: "通報について",
+  // Do not understate: what the server keeps for a report (possibly including conversation text,
+  // the one exception to "no bodies stored") is decided by I-21 / I-31.
   disclosure: [
-    "このブラウザから送信されるのは、選んだ理由と、どの会話についての通報かを示す情報です。",
+    "選んだ理由と、どの会話についての通報かが運営に送られます。",
+    "通報を受けて運営側で何を保存し、どれくらいの期間保管するかは現在検討中です。決まりしだい、プライバシーポリシーでお知らせします。",
     "通報したことが相手に伝わることはありません。",
-    "通報の取り扱いと保存については、プライバシーポリシーで定めます（準備中）。",
   ],
   cancel: "キャンセル",
   submit: "通報する",
@@ -37,13 +39,28 @@ export const REPORT_COPY = {
 
 export const BLOCK_COPY = {
   title: "この相手をブロックしますか？",
+  /** Plan §7.2: a block is limited to the anonymous session and can be evaded. */
   points: [
-    "このあと、この相手とはマッチしなくなります。",
-    "ブロックは、いまの匿名セッションのあいだだけ有効です。セッションが切れたり、ブラウザのデータを消したりすると解除されます。",
-    "ブロックしたことは相手に伝わりません。相手には「会話が終了した」とだけ表示されます。",
+    "いまの匿名セッションのあいだ、この相手とはマッチしにくくなります。",
+    "ブロックが有効なのは、いまの匿名セッションのあいだだけです。あなたのセッションが切れたり、ブラウザのデータを消したりすると解除されます。",
+    "相手が新しいセッションではじめ直したり、ブラウザのデータを消したりすると、ブロックをすり抜けられます。完全に防げるわけではありません。",
   ],
-  /** Extra point while the chat is still running: blocking also ends it (protocol §5). */
-  endsChat: "いまの会話も終了します。",
+  /** While the chat is running: blocking ends it, and the partner sees an ordinary end (protocol §5). */
+  endsChat: "いまの会話は終了します。",
+  notRevealedActive:
+    "ブロックしたことは相手に伝わりません。相手には「相手が会話を終了しました」とだけ表示されます。",
+  /** After the chat ended the partner receives nothing at all. */
+  notRevealedEnded: "ブロックしたことは相手に伝わりません。",
   cancel: "キャンセル",
   confirm: "ブロックする",
+} as const;
+
+/** Progress / result lines for report and block, shared by the chat and end screens. */
+export const SAFETY_STATUS_COPY = {
+  reportSending: "通報を送信しています…",
+  reportDone: "通報を受け付けました。ご協力ありがとうございます。",
+  reportFailed: "通報を送信できませんでした。もう一度お試しください。",
+  blockSending: "ブロックしています…",
+  blockDone: "この相手をブロックしました。",
+  blockFailed: "ブロックできませんでした。もう一度お試しください。",
 } as const;

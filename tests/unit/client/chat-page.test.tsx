@@ -10,7 +10,9 @@ import {
   BLOCK_COPY,
   REPORT_COPY,
   REPORT_REASON_LABELS,
+  SAFETY_STATUS_COPY,
 } from "../../../src/client/features/safety/copy";
+import type { SafetyActionStatus } from "../../../src/client/features/safety/status";
 import { ChatPage } from "../../../src/client/pages/ChatPage";
 import { LIMITS } from "../../../src/config/limits";
 import type { ClientEvent } from "../../../src/shared/types";
@@ -479,5 +481,77 @@ describe("ChatPage: end menu", () => {
     expect(onReport).toHaveBeenCalledExactlyOnceWith("spam");
     expect(dialog.open).toBe(false);
     expect(sendSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe("ChatPage: report / block progress", () => {
+  function renderStatic(status: { report?: SafetyActionStatus; block?: SafetyActionStatus }) {
+    const props = {
+      messages: [],
+      partnerTyping: false,
+      onSend: vi.fn(),
+      onRetry: vi.fn(),
+      onTyping: vi.fn(),
+      onLeave: vi.fn(),
+      onBlock,
+      onReport,
+    };
+    const view = render(
+      <ChatPage {...props} reportStatus={status.report} blockStatus={status.block} />,
+    );
+    return (next: { report?: SafetyActionStatus; block?: SafetyActionStatus }) =>
+      view.rerender(<ChatPage {...props} reportStatus={next.report} blockStatus={next.block} />);
+  }
+
+  it("shows and announces progress, and allows one report per match", async () => {
+    const user = userEvent.setup();
+    const rerender = renderStatic({});
+    const menu = screen.getByRole("button", { name: "メニュー" });
+
+    rerender({ report: "sending" });
+    expect(
+      screen
+        .getAllByRole("status")
+        .some((el) => el.textContent === SAFETY_STATUS_COPY.reportSending),
+    ).toBe(true);
+    await user.click(menu);
+    const sendingItem = screen.getByRole("button", { name: "通報を送信中…" });
+    expect(sendingItem.getAttribute("aria-disabled")).toBe("true");
+    await user.click(sendingItem);
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    rerender({ report: "done" });
+    expect(
+      screen.getAllByRole("status").some((el) => el.textContent === SAFETY_STATUS_COPY.reportDone),
+    ).toBe(true);
+    const doneItem = screen.getByRole("button", { name: "通報済み" });
+    expect(doneItem.getAttribute("aria-disabled")).toBe("true");
+    await user.click(doneItem);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(onReport).not.toHaveBeenCalled();
+  });
+
+  it("lets a failed report be tried again", async () => {
+    const user = userEvent.setup();
+    renderStatic({ report: "failed" });
+    expect(
+      screen
+        .getAllByRole("status")
+        .some((el) => el.textContent === SAFETY_STATUS_COPY.reportFailed),
+    ).toBe(true);
+    await user.click(screen.getByRole("button", { name: "メニュー" }));
+    await user.click(screen.getByRole("button", { name: "通報する" }));
+    expect(screen.getByRole("dialog", { name: REPORT_COPY.title })).toBeTruthy();
+  });
+
+  it("disables the block entry while a block is being sent", async () => {
+    const user = userEvent.setup();
+    renderStatic({ block: "sending" });
+    await user.click(screen.getByRole("button", { name: "メニュー" }));
+    const item = screen.getByRole("button", { name: "ブロック中…" });
+    expect(item.getAttribute("aria-disabled")).toBe("true");
+    await user.click(item);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(onBlock).not.toHaveBeenCalled();
   });
 });

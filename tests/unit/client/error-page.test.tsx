@@ -5,7 +5,9 @@ import {
   APP_ERROR_COPY,
   type AppErrorKind,
   ERROR_HOME_LABEL,
+  ERROR_RETRY_COPY,
   errorKindFor,
+  retryReadyAt,
 } from "../../../src/client/features/errors/errorView";
 import { ErrorPage } from "../../../src/client/pages/ErrorPage";
 import { FATAL_ERROR_CLOSE_CODES, type FatalErrorCode } from "../../../src/shared/protocol";
@@ -18,11 +20,17 @@ afterEach(() => {
 
 const KINDS = Object.keys(APP_ERROR_COPY) as AppErrorKind[];
 
-function setup(kind: AppErrorKind) {
+function setup(kind: AppErrorKind, retryAvailable?: boolean) {
   const onRetry = vi.fn();
   const onHome = vi.fn();
-  render(<ErrorPage kind={kind} onRetry={onRetry} onHome={onHome} />);
-  return { onRetry, onHome, user: userEvent.setup() };
+  const view = render(
+    <ErrorPage kind={kind} onRetry={onRetry} onHome={onHome} retryAvailable={retryAvailable} />,
+  );
+  const rerender = (next: boolean) =>
+    view.rerender(
+      <ErrorPage kind={kind} onRetry={onRetry} onHome={onHome} retryAvailable={next} />,
+    );
+  return { onRetry, onHome, rerender, user: userEvent.setup() };
 }
 
 describe("ErrorPage", () => {
@@ -68,6 +76,34 @@ describe("ErrorPage", () => {
     expect(APP_ERROR_COPY.connection.home).toBe(true);
   });
 
+  it("keeps retry disabled while the server asked to wait, then announces it", async () => {
+    const { onRetry, rerender, user } = setup("busy", false);
+    const retry = screen.getByRole("button", { name: APP_ERROR_COPY.busy.retry?.label ?? "" });
+    expect(retry.getAttribute("aria-disabled")).toBe("true");
+    const hint = document.getElementById(retry.getAttribute("aria-describedby") ?? "");
+    expect(hint?.textContent).toBe(ERROR_RETRY_COPY.wait);
+    expect(document.body.textContent).not.toMatch(/\d+\s*秒/);
+    await user.click(retry);
+    expect(onRetry).not.toHaveBeenCalled();
+
+    rerender(true);
+    expect(retry.getAttribute("aria-disabled")).toBeNull();
+    expect(screen.queryByText(ERROR_RETRY_COPY.wait)).toBeNull();
+    expect(screen.getByRole("status").textContent).toBe(ERROR_RETRY_COPY.ready);
+    await user.click(retry);
+    expect(onRetry).toHaveBeenCalledExactlyOnceWith("search");
+  });
+
+  it("derives the retry time from retryAfterMs", () => {
+    expect(retryReadyAt(1_000, 5_000)).toBe(6_000);
+    expect(retryReadyAt(1_000, undefined)).toBe(1_000);
+  });
+
+  it("session copy does not assume the session expired", () => {
+    expect(APP_ERROR_COPY.session.body).toContain("接続を確認できませんでした");
+    expect(APP_ERROR_COPY.session.body).not.toContain("有効期限");
+  });
+
   it("maintenance offers home only and never retries by itself", () => {
     vi.useFakeTimers();
     const { onRetry } = setup("unavailable");
@@ -96,7 +132,9 @@ describe("errorKindFor", () => {
   it("maps HTTP errors and a lost connection", () => {
     expect(errorKindFor({ type: "http", code: "session_invalid" })).toBe("session");
     expect(errorKindFor({ type: "http", code: "service_unavailable" })).toBe("unavailable");
-    expect(errorKindFor({ type: "http", code: "rate_limited" })).toBe("busy");
+    // Only POST /api/session returns 429: start over (verify) later.
+    expect(errorKindFor({ type: "http", code: "rate_limited" })).toBe("too_many_starts");
+    expect(APP_ERROR_COPY.too_many_starts.retry?.intent).toBe("verify");
     expect(errorKindFor({ type: "http", code: "turnstile_failed" })).toBe("verification");
     expect(errorKindFor({ type: "http", code: "internal_error" })).toBe("unknown");
     for (const code of HttpErrorCodeSchema.options) {

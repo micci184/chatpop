@@ -17,11 +17,13 @@ export interface BlockDialogProps {
 
 /**
  * Block confirmation (plan §8.3, F-09). Explains that a block only lasts for the anonymous
- * session and is not revealed to the partner. Used from the chat menu and the end screen.
+ * session, can be evaded by the partner (plan §7.2) and is not revealed to them. Used from the chat menu and the end screen.
  */
 export function BlockDialog({ open, onClose, onConfirm, chatActive }: BlockDialogProps) {
   const listId = useId();
-  const points = chatActive ? [BLOCK_COPY.endsChat, ...BLOCK_COPY.points] : BLOCK_COPY.points;
+  const points = chatActive
+    ? [BLOCK_COPY.endsChat, ...BLOCK_COPY.points, BLOCK_COPY.notRevealedActive]
+    : [...BLOCK_COPY.points, BLOCK_COPY.notRevealedEnded];
   return (
     <Dialog
       open={open}

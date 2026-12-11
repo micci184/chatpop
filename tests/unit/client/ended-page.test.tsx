@@ -13,6 +13,7 @@ import {
   BLOCK_COPY,
   REPORT_COPY,
   REPORT_REASON_LABELS,
+  SAFETY_STATUS_COPY,
 } from "../../../src/client/features/safety/copy";
 import { EndedPage, type EndedPageProps } from "../../../src/client/pages/EndedPage";
 import { LIMITS } from "../../../src/config/limits";
@@ -172,7 +173,10 @@ describe("EndedPage: report and block", () => {
     const opener = within(safetySection()).getByRole("button", { name: SAFETY_SECTION_COPY.block });
     await user.click(opener);
     const dialog = screen.getByRole("dialog", { name: BLOCK_COPY.title });
+    // After the chat ended the partner is told nothing at all.
     expect(dialog.textContent).not.toContain(BLOCK_COPY.endsChat);
+    expect(dialog.textContent).not.toContain(BLOCK_COPY.notRevealedActive);
+    expect(dialog.textContent).toContain(BLOCK_COPY.notRevealedEnded);
     await user.click(within(dialog).getByRole("button", { name: BLOCK_COPY.cancel }));
     expect(props.onBlock).not.toHaveBeenCalled();
 
@@ -190,12 +194,12 @@ describe("EndedPage: report and block", () => {
     await user.click(opener);
     expect(screen.queryByRole("dialog")).toBeNull();
     const status = within(section).getByRole("status");
-    expect(status.textContent).toBe(SAFETY_SECTION_COPY.reportSending);
+    expect(status.textContent).toBe(SAFETY_STATUS_COPY.reportSending);
 
     opener.focus();
     rerender({ reportStatus: "done" });
     expect(within(section).queryByRole("button", { name: SAFETY_SECTION_COPY.report })).toBeNull();
-    expect(status.textContent).toBe(SAFETY_SECTION_COPY.reportDone);
+    expect(status.textContent).toBe(SAFETY_STATUS_COPY.reportDone);
     expect(document.activeElement).toBe(
       within(section).getByRole("heading", { name: SAFETY_SECTION_COPY.title }),
     );
@@ -205,7 +209,7 @@ describe("EndedPage: report and block", () => {
   it("lets a failed block be tried again", () => {
     setup({ blockStatus: "failed" });
     const section = safetySection();
-    expect(within(section).getByRole("status").textContent).toBe(SAFETY_SECTION_COPY.blockFailed);
+    expect(within(section).getByRole("status").textContent).toBe(SAFETY_STATUS_COPY.blockFailed);
     const retry = within(section).getByRole("button", { name: SAFETY_SECTION_COPY.block });
     expect(retry.getAttribute("aria-disabled")).toBeNull();
   });

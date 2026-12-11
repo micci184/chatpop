@@ -1,7 +1,12 @@
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Button, Card } from "../components";
 import { AlertIcon } from "../features/chat/icons";
-import { APP_ERROR_COPY, type AppErrorKind, ERROR_HOME_LABEL } from "../features/errors/errorView";
+import {
+  APP_ERROR_COPY,
+  type AppErrorKind,
+  ERROR_HOME_LABEL,
+  ERROR_RETRY_COPY,
+} from "../features/errors/errorView";
 import type { RetryIntent } from "../features/matching/matchingState";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 
@@ -18,13 +23,20 @@ export interface ErrorPageProps {
   onRetry: (intent: RetryIntent) => void;
   /** Back to the landing page. */
   onHome: () => void;
+  /**
+   * Whether the retry button may be used now (default true). The connection owner (I-18) passes
+   * false while the server asked to wait (`retryAfterMs` of `server_busy`, `Retry-After` of a 429;
+   * `retryReadyAt` gives the time) and true afterwards. The page keeps no timer of its own and shows
+   * no countdown.
+   */
+  retryAvailable?: boolean | undefined;
 }
 
 /**
  * Error screen (plan §8.3): a plain explanation of the cause and the next step. Maintenance
  * (emergency stop) offers no retry, and nothing reconnects automatically.
  */
-export function ErrorPage({ kind, onRetry, onHome }: ErrorPageProps) {
+export function ErrorPage({ kind, onRetry, onHome, retryAvailable = true }: ErrorPageProps) {
   const copy = APP_ERROR_COPY[kind];
   useDocumentTitle(`${copy.title} | chatpop`);
   const headingId = useId();
@@ -35,7 +47,18 @@ export function ErrorPage({ kind, onRetry, onHome }: ErrorPageProps) {
     headingRef.current?.focus();
   }, []);
 
+  // Announce when a retry that had to wait becomes usable.
+  const [announcement, setAnnouncement] = useState("");
+  const previousAvailable = useRef(retryAvailable);
+  useEffect(() => {
+    if (previousAvailable.current === retryAvailable) return;
+    previousAvailable.current = retryAvailable;
+    setAnnouncement(retryAvailable ? ERROR_RETRY_COPY.ready : "");
+  }, [retryAvailable]);
+
+  const waitId = useId();
   const retry = copy.retry;
+  const waiting = retry !== null && !retryAvailable;
   return (
     <main
       aria-labelledby={headingId}
@@ -59,9 +82,21 @@ export function ErrorPage({ kind, onRetry, onHome }: ErrorPageProps) {
         {(retry || copy.home) && (
           <div className="flex w-full max-w-80 flex-col gap-3">
             {retry && (
-              <Button size="lg" block onClick={() => onRetry(retry.intent)}>
+              <Button
+                size="lg"
+                block
+                aria-disabled={waiting || undefined}
+                aria-describedby={waiting ? waitId : undefined}
+                className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+                onClick={waiting ? undefined : () => onRetry(retry.intent)}
+              >
                 {retry.label}
               </Button>
+            )}
+            {waiting && (
+              <p id={waitId} className="text-body text-text">
+                {ERROR_RETRY_COPY.wait}
+              </p>
             )}
             {copy.home && (
               <Button variant={retry ? "ghost" : "secondary"} block onClick={onHome}>
@@ -70,6 +105,9 @@ export function ErrorPage({ kind, onRetry, onHome }: ErrorPageProps) {
             )}
           </div>
         )}
+        <p role="status" className="sr-only">
+          {announcement}
+        </p>
       </Card>
     </main>
   );

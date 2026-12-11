@@ -13,6 +13,7 @@ import {
 } from "../features/ended/endedView";
 import { BlockDialog } from "../features/safety/BlockDialog";
 import { ReportDialog } from "../features/safety/ReportDialog";
+import { type SafetyAction, safetyStatusText } from "../features/safety/status";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { cx } from "../lib/cx";
 
@@ -26,9 +27,9 @@ export interface EndedPageProps {
   /** Back to the landing page (client-only; the server stays ENDED). */
   onHome: () => void;
   /** Block progress for the last partner. Defaults to `initialSafetyStatus(reason).block`. */
-  blockStatus?: SafetyActionStatus;
+  blockStatus?: SafetyActionStatus | undefined;
   /** Report progress for the last partner. Defaults to `initialSafetyStatus(reason).report`. */
-  reportStatus?: SafetyActionStatus;
+  reportStatus?: SafetyActionStatus | undefined;
   /** The user confirmed blocking the last partner (`chat.block`, I-21). */
   onBlock: () => void;
   /** The user submitted a report about the last partner (`chat.report`, I-21). */
@@ -227,19 +228,15 @@ function SafetyButton({
   );
 }
 
-function statusLine(status: SafetyActionStatus, kind: "report" | "block") {
-  const c = SAFETY_SECTION_COPY;
-  const text =
-    kind === "report"
-      ? { sending: c.reportSending, done: c.reportDone, failed: c.reportFailed }
-      : { sending: c.blockSending, done: c.blockDone, failed: c.blockFailed };
-  if (status !== "sending" && status !== "done" && status !== "failed") return null;
+function statusLine(status: SafetyActionStatus, kind: SafetyAction) {
+  const text = safetyStatusText(kind, status);
+  if (text === null) return null;
   return (
     <p
       key={kind}
       className={cx("mt-3 text-body", status === "failed" ? "font-bold text-danger" : "text-text")}
     >
-      {text[status]}
+      {text}
     </p>
   );
 }
