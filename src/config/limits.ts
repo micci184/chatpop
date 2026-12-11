@@ -36,6 +36,12 @@ export const LIMITS = {
   typingTtlMs: 5_000,
   /** A client sends `chat.typing` at most once per this interval (provisional, I-11). */
   typingMinIntervalMs: 2_000,
+  /**
+   * The server forwards at most one `chat.typing` per connection and match per
+   * `typingMinIntervalMs - typingIntervalToleranceMs`; excess is dropped silently. The tolerance keeps
+   * network jitter from dropping a well-behaved client's trailing `typing: false` (I-11).
+   */
+  typingIntervalToleranceMs: 500,
   /** Client heartbeat interval for the auto-responded ping frame (provisional). */
   pingIntervalMs: 25_000,
   /** The client treats the connection as lost if no pong arrives within this time (provisional). */

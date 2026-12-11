@@ -238,7 +238,7 @@ Rejected events never change state. After decoding (§6), the server authorizes 
 | `queue.join` | — | `IDLE`; `ENDED` after `LIMITS.requeueCooldownMs` | → `WAITING`, `queue.waiting`; if a partner is waiting, both then get `match.found` at once. Cooldown → `rate_limited`. `LIMITS.queueMaxLength` already waiting and no partner available → `queue_full`. |
 | `queue.cancel` | — | `WAITING` | → `IDLE`, `queue.left{cancelled}` |
 | `chat.send` | `matchId`, `clientMsgId`, `text` | `MATCHED`, current match | Partner gets `chat.message`; sender gets `chat.ack`. Over `LIMITS.messageRate` → `rate_limited`. |
-| `chat.typing` | `matchId`, `typing: boolean` | `MATCHED`, current match | Partner gets `chat.typing`. Sent at most every `LIMITS.typingMinIntervalMs`; excess is dropped silently. |
+| `chat.typing` | `matchId`, `typing: boolean` | `MATCHED`, current match | Partner gets `chat.typing`. Clients send at most one per `LIMITS.typingMinIntervalMs`; the server forwards at most one per connection and match per `typingMinIntervalMs − typingIntervalToleranceMs` and drops the excess silently (no answer). Also dropped silently if the partner's connection is already closing. Never stored or logged. |
 | `chat.leave` | `matchId` | `MATCHED`, current match | Both → `ENDED`: sender `chat.ended{left}`, partner `chat.ended{partner_left}` |
 | `chat.block` | `matchId` | `MATCHED` current match, or `ENDED` with `matchId` = last match | Records the block (I-21). If the chat is active: sender `chat.ended{blocked}`, partner `chat.ended{partner_left}`. Then sender `chat.blocked`. |
 | `chat.report` | `matchId`, `reason` | same as `chat.block` | Records the report (I-21). Sender `chat.reported`. Does not end the chat. Report limits → `rate_limited`. |
@@ -274,6 +274,8 @@ The DO processes frames one at a time per object, so each event sees a consisten
   `MATCHED` and may send `chat.leave`.
 - `chat.send` / `chat.typing` / `chat.leave` crossing `chat.ended`: rejected with `stale_match` (rule 1, with
   `clientMsgId` for `chat.send`); the client marks the message unsent.
+- `chat.typing` while the partner's connection is already closing: dropped silently (typing is ephemeral);
+  `chat.ended{partner_disconnected}` follows when the close is processed. No `chat.typing` follows `chat.ended`.
 - `chat.send` while the partner's connection is already closing (its close not yet processed): rejected with
   `stale_match` (with `clientMsgId`) and nothing is delivered; `chat.ended{partner_disconnected}` follows when the
   close is processed. A partner connection whose server-side state is unreadable is ended at once (close `4500`):
@@ -356,7 +358,7 @@ tabs); they show "chatpop is open in another tab".
 |---|---|---|
 | Waiting in queue | `queueTimeoutMs` (5 min) | `queue.left{expired}` → `IDLE` (driven by the DO alarm, I-12). A `queue.cancel` crossing the timeout gets `queue.left{expired}`, then `error{invalid_state}`. |
 | Session | `sessionTtlMs` (24 h) | `error{session_expired, fatal}` + close `4401`; partner gets `partner_disconnected`. HTTP calls return `401 session_invalid`. |
-| Typing indicator | `typingTtlMs` | Receiver clears it locally |
+| Typing indicator | `typingTtlMs` | Receiver clears it locally (also on a partner message, `typing:false` and `chat.ended`); the server keeps no typing state to expire |
 | Requeue cooldown | `requeueCooldownMs` (3 s) | `queue.join` before it → `rate_limited` + `retryAfterMs`. Counted per session, so it survives a new tab or reconnect. |
 | Heartbeat | `pingIntervalMs` / `pongTimeoutMs` | Client treats the connection as lost |
 

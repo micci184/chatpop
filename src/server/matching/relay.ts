@@ -43,18 +43,27 @@ export type RelayResult<K> =
 
 const STALE: RelayResult<never> = { ok: false, code: "stale_match" };
 
-/** Route one validated `chat.send` from `from` to its partner, or say why it cannot be relayed. */
-export function relay<K>(
+/** Why `resolvePartner` found no destination. */
+export type PartnerMiss = "stale_match" | "partner_unavailable";
+
+/**
+ * The partner of `from` in `matchId`, resolved server-side from the pair index and cross-checked
+ * against both records (shared by `chat.send` and `chat.typing`). `stale_match`: `matchId` is not the
+ * sender's current match, or the pair is inconsistent. `partner_unavailable`: the pair is intact but the
+ * partner's connection cannot receive events any more (its close event is still pending).
+ */
+export function resolvePartner<K>(
   state: MatchingState<K>,
   from: K,
-  event: ChatSendEvent,
-  ctx: RelayContext<K>,
-): RelayResult<K> {
+  matchId: string,
+  isAvailable: (key: K) => boolean,
+): { readonly ok: true; readonly to: K } | { readonly ok: false; readonly code: PartnerMiss } {
   const sender = state.records.get(from);
-  if (sender?.state !== "MATCHED" || sender.matchId !== event.matchId) return STALE;
-
+  if (sender?.state !== "MATCHED" || sender.matchId !== matchId) {
+    return { ok: false, code: "stale_match" };
+  }
   const pair = state.pairs.get(sender.matchId);
-  if (!pair || (pair[0] !== from && pair[1] !== from)) return STALE;
+  if (!pair || (pair[0] !== from && pair[1] !== from)) return { ok: false, code: "stale_match" };
   const to = pair[0] === from ? pair[1] : pair[0];
   const partner = state.records.get(to);
   if (
@@ -62,11 +71,25 @@ export function relay<K>(
     partner?.state !== "MATCHED" ||
     partner.matchId !== sender.matchId ||
     partner.sessionId !== sender.partnerSessionId ||
-    partner.partnerSessionId !== sender.sessionId ||
-    !ctx.isAvailable(to)
+    partner.partnerSessionId !== sender.sessionId
   ) {
-    return STALE;
+    return { ok: false, code: "stale_match" };
   }
+  if (!isAvailable(to)) return { ok: false, code: "partner_unavailable" };
+  return { ok: true, to };
+}
+
+/** Route one validated `chat.send` from `from` to its partner, or say why it cannot be relayed. */
+export function relay<K>(
+  state: MatchingState<K>,
+  from: K,
+  event: ChatSendEvent,
+  ctx: RelayContext<K>,
+): RelayResult<K> {
+  // A partner going away is answered like a send crossing `chat.ended` (see above).
+  const partner = resolvePartner(state, from, event.matchId, ctx.isAvailable);
+  if (!partner.ok) return STALE;
+  const { to } = partner;
 
   const { matchId, clientMsgId, text } = event;
   const sentAt = ctx.now;

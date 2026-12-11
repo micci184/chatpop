@@ -18,6 +18,7 @@ import { LIMITS } from "../../../src/config/limits";
 import type { ClientEvent } from "../../../src/shared/types";
 
 const MATCH = "0b7c1f3e-2a4d-4c6e-8f10-123456789abc";
+const OTHER_MATCH = "1b7c1f3e-2a4d-4c6e-8f10-123456789abc";
 
 let controller: ChatController;
 let sendSpy: ReturnType<typeof vi.fn<(event: ClientEvent) => void>>;
@@ -325,6 +326,63 @@ describe("ChatPage: typing", () => {
     // Nothing more goes out while idle.
     act(() => vi.advanceTimersByTime(LIMITS.typingMinIntervalMs * 3));
     expect(typings()).toEqual([true, false]);
+  });
+});
+
+describe("ChatPage: typing and the end of the chat", () => {
+  it("hides the partner typing indicator on chat.ended", () => {
+    setup();
+    receive({ v: 1, type: "chat.typing", matchId: MATCH, typing: true });
+    expect(screen.getByText("相手が入力中…")).toBeTruthy();
+    receive({ v: 1, type: "chat.ended", matchId: MATCH, reason: "partner_left" });
+    expect(screen.queryByText("相手が入力中…")).toBeNull();
+  });
+
+  it("ignores typing for another match", () => {
+    setup();
+    receive({ v: 1, type: "chat.typing", matchId: OTHER_MATCH, typing: true });
+    expect(screen.queryByText("相手が入力中…")).toBeNull();
+  });
+
+  it("cancels a pending trailing typing report and sends none after chat.ended", () => {
+    vi.useFakeTimers();
+    const input = setup();
+    fireEvent.change(input, { target: { value: "a" } });
+    fireEvent.change(input, { target: { value: "" } });
+    expect(typings()).toEqual([true]);
+
+    receive({ v: 1, type: "chat.ended", matchId: MATCH, reason: "partner_left" });
+    act(() => vi.advanceTimersByTime(LIMITS.typingMinIntervalMs * 2));
+    fireEvent.change(input, { target: { value: "after" } });
+    act(() => vi.advanceTimersByTime(LIMITS.typingMinIntervalMs * 2));
+    expect(typings()).toEqual([true]);
+  });
+
+  it("sends no typing report after the connection dropped", () => {
+    vi.useFakeTimers();
+    const input = setup();
+    act(() => controller.disconnected());
+    fireEvent.change(input, { target: { value: "a" } });
+    act(() => vi.advanceTimersByTime(LIMITS.typingMinIntervalMs * 2));
+    expect(typings()).toEqual([]);
+  });
+
+  it("never announces typing: the indicator is outside every live region and the announcer stays quiet", () => {
+    vi.useFakeTimers();
+    setup();
+    const live = () => document.querySelector('[aria-live="polite"][aria-atomic="true"]');
+    for (let i = 0; i < 5; i++) {
+      receive({ v: 1, type: "chat.typing", matchId: MATCH, typing: i % 2 === 0 });
+      act(() => vi.advanceTimersByTime(LIMITS.typingMinIntervalMs));
+    }
+    receive({ v: 1, type: "chat.typing", matchId: MATCH, typing: true });
+    const indicator = screen.getByText("相手が入力中…");
+    expect(indicator.closest("[aria-live], [role=status], [role=alert], [role=log]")).toBeNull();
+    expect(live()?.textContent).toBe("");
+    // Expiry is silent too.
+    act(() => vi.advanceTimersByTime(LIMITS.typingTtlMs));
+    expect(screen.queryByText("相手が入力中…")).toBeNull();
+    expect(live()?.textContent).toBe("");
   });
 });
 

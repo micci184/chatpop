@@ -71,6 +71,7 @@ export type ChatServerEvent =
   | ServerEventOf<"chat.message">
   | ServerEventOf<"chat.ack">
   | ServerEventOf<"chat.typing">
+  | ServerEventOf<"chat.ended">
   | ErrorEvent;
 
 export type ChatAction =
@@ -168,6 +169,9 @@ function reduceServer(state: ChatState, event: ChatServerEvent, now: number): Ch
       return event.typing
         ? { ...state, partnerTyping: true, partnerTypingSeq: state.partnerTypingSeq + 1 }
         : { ...state, partnerTyping: false };
+    case "chat.ended":
+      // The end screen takes over (I-16 / I-18); until then nothing may look like the partner is typing.
+      return state.partnerTyping ? { ...state, partnerTyping: false } : state;
     case "error": {
       if (event.clientMsgId === undefined) return state;
       const failure = failureFor(event.code);
