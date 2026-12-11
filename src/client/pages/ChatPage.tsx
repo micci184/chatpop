@@ -4,6 +4,7 @@ import { ChatAnnouncer } from "../features/chat/ChatAnnouncer";
 import { ChatHeader } from "../features/chat/ChatHeader";
 import { Composer } from "../features/chat/Composer";
 import type { ChatMessage } from "../features/chat/chatState";
+import { CHAT_DOCUMENT_TITLE } from "../features/chat/copy";
 import { MessageList } from "../features/chat/MessageList";
 import { BlockDialog } from "../features/safety/BlockDialog";
 import { ReportDialog } from "../features/safety/ReportDialog";
@@ -82,9 +83,6 @@ function useKeyboardViewport(): ViewportBox | null {
   }, []);
   return box;
 }
-
-/** Document title while chatting (WCAG 2.4.2); the partner is anonymous, so it never changes. */
-export const CHAT_DOCUMENT_TITLE = "チャット中 | chatpop";
 
 /** Chat screen: top bar with the end menu, the conversation, and the fixed composer. */
 export function ChatPage({

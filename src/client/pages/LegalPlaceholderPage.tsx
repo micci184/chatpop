@@ -16,7 +16,7 @@ export function LegalPlaceholderPage({ title }: LegalPlaceholderPageProps) {
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-content flex-col items-center gap-6 safe-px pt-[max(2rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
       <header>
-        <a href="/" className="block rounded-control">
+        <a href="/" className="tap-target block rounded-control">
           <Logo width={160} />
           <span className="sr-only">（トップへ戻る）</span>
         </a>

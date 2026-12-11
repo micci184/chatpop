@@ -11,12 +11,15 @@ Re-run the checks below whenever a screen changes.
 | axe-core 4.14 | `tests/unit/client/a11y.test.tsx` (helper `axe.ts`) | WCAG 2.0–2.2 A/AA + best-practice rules on the whole document for every screen and state: landing (incl. the human check running / failed / unavailable), terms, privacy, the App placeholder, waiting (all states and error kinds), chat (empty, messages with every send state, typing, safety progress), end (every reason, cooldown, joining, safety progress), error (every kind, retry waiting), the chat menu and every dialog (leave, block, report incl. its validation error). Serious and critical violations fail; minor / moderate ones fail too unless a test allows a rule with a reason (none is allowed today). |
 | Keyboard | same file, `keyboard operation` | Tab order and activation on every screen: landing (consent → start → footer links), legal, waiting, chat (menu → conversation → retry → composer → send; Escape closes the menu; tabbing out closes it), leave dialog (Escape cancels, focus returns to the menu button), end (actions → report → block; report dialog by keyboard), error. |
 | Focus on screen change | same file, `focus on screen change` | `useScreenFocus` moves focus to each flow screen's `<h1>` (landing → waiting → chat → end → error → landing), and the App shell does so after the landing CTA. Initial page load keeps the browser's focus. |
-| Structure | same file | Exactly one `<h1>` and one `<main>` per screen, a `<title>` per screen, a small fixed set of live regions per screen and no `aria-live="assertive"`. |
+| Structure | same file | Exactly one `<h1>` and one `<main>` per screen, a `<title>` per screen, a small fixed set of live regions per screen and no `aria-live="assertive"`; re-rendering a screen with new props does not move focus; every link and button has `tap-target`. |
 | Contrast | `tests/unit/client/contrast.test.ts` | Every text / non-text token pair the screens use, computed from `public/assets/theme.css`, meets 4.5:1 / 3:1, and the ratios in [design-tokens.md](design-tokens.md) match the tokens. |
 | Document shell | `tests/unit/client/index-html.test.ts` | `<html lang="ja">`; the viewport meta keeps `viewport-fit=cover` and `interactive-widget=resizes-content` and does not block zoom. |
 
-happy-dom has no layout, so axe reports `color-contrast` as "incomplete" there, and `:focus-visible`, tap sizes
-and overflow cannot be measured. Those are covered by the browser check below.
+happy-dom has no layout. axe therefore reports `color-contrast` as "incomplete" there (the only rule allowed to be
+incomplete: any other incomplete rule fails the test, so a rule cannot silently drop out after an upgrade), and
+`target-size` (WCAG 2.5.8) always passes because every box is 0 × 0. `:focus-visible`, tap sizes and the 320px
+no-horizontal-scroll rule are therefore covered by the browser check below; a static test only guards that every
+link and button carries the `tap-target` utility.
 
 ## Browser check (manual, `pnpm dev`)
 
@@ -86,7 +89,10 @@ Screenshots are linked from the PR (not committed).
   visible text.
 - [x] Live regions are few and quiet: waiting (1 status), chat (composer error, partner messages and failed sends,
   report / block progress), end (requeue ready, safety progress), error (retry ready), human check (status + alert).
-  No screen announces its own arrival twice. Chat bubbles prefix the author for screen readers.
+  The waiting screen's status region starts empty and only announces later state changes, so it does not repeat
+  the heading the shell focuses on arrival; the end and error regions are also empty until something changes.
+  Whether a real screen reader reads anything twice on arrival is still to be verified (see Known limits). Chat
+  bubbles prefix the author for screen readers.
 - [x] State is never shown by color alone (text labels, weight, icons).
 
 ### Reduced Motion (plan §8.4)
@@ -98,7 +104,7 @@ Screenshots are linked from the PR (not committed).
 - [x] Chat "new messages" scroll is instant instead of smooth.
 - [x] Dialogs have no open / close animation.
 - [x] A global safety net in `src/client/styles/index.css` stops any animation, transition or smooth scroll added
-  later under Reduced Motion.
+  later under Reduced Motion. With it, `transitionend` / `animationend` may never fire: no code may rely on them.
 
 ### Contrast
 
@@ -109,7 +115,12 @@ Screenshots are linked from the PR (not committed).
 
 - **Real devices and screen readers are not tested yet**: VoiceOver (iOS / macOS), TalkBack and NVDA need a manual
   pass, as do the iOS Safari soft-keyboard path (`visualViewport`) and landscape notch insets on a real iPhone. The
-  soft keyboard was only approximated by a short viewport (see above).
+  soft keyboard was only approximated by a short viewport (see above). Also to confirm with a real screen reader:
+  that arriving on a screen reads its heading once (focus) and nothing else.
+- On iOS Safari `dvh` does not shrink for the soft keyboard, so a tall dialog's lower part (e.g. the report form's
+  buttons) may sit under the keyboard; the dialog still scrolls.
+- While pinch-zoomed on iOS, the chat screen ignores the visual viewport and falls back to `h-dvh`, so with the soft
+  keyboard up the composer can end up under the keyboard until the zoom is reset.
 - The Cloudflare Turnstile widget is a third-party iframe and was not part of the checks; its own accessibility is
   Cloudflare's. The surrounding "human check" section labels it, announces its status and offers a retry button.
 - The waiting, chat, end and error screens are still shown through dev previews; the App shell renders

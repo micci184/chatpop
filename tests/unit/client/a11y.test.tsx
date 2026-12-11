@@ -4,6 +4,7 @@ import { type ReactNode, useRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../../src/client/App";
 import type { ChatMessage } from "../../../src/client/features/chat/chatState";
+import { CHAT_DOCUMENT_TITLE } from "../../../src/client/features/chat/copy";
 import {
   ENDED_COPY,
   type EndReason,
@@ -20,7 +21,7 @@ import type {
   TurnstileRenderOptions,
 } from "../../../src/client/features/turnstile/loadTurnstile";
 import { useScreenFocus } from "../../../src/client/hooks/useScreenFocus";
-import { CHAT_DOCUMENT_TITLE, ChatPage } from "../../../src/client/pages/ChatPage";
+import { ChatPage } from "../../../src/client/pages/ChatPage";
 import { EndedPage } from "../../../src/client/pages/EndedPage";
 import { ErrorPage } from "../../../src/client/pages/ErrorPage";
 import { LandingPage } from "../../../src/client/pages/LandingPage";
@@ -255,6 +256,40 @@ describe("axe: dialogs and menus", () => {
     }
   });
 
+  it.each([
+    ["sending", "sending"],
+    ["done", "done"],
+    ["sending", "done"],
+  ] as const)("chat menu with report %s and block %s (disabled entries)", async (report, block) => {
+    const user = userEvent.setup();
+    render(chat({ reportStatus: report, blockStatus: block }));
+    await user.click(screen.getByRole("button", { name: "メニュー" }));
+    const disabled = document.querySelectorAll('[aria-disabled="true"]');
+    expect(disabled.length).toBeGreaterThanOrEqual(2);
+    await expectNoAxeViolations();
+  });
+
+  it("chat report and block dialogs after a failed attempt", async () => {
+    const user = userEvent.setup();
+    render(chat({ reportStatus: "failed", blockStatus: "failed" }));
+    for (const entry of ["この相手をブロック", "通報する"]) {
+      await user.click(screen.getByRole("button", { name: "メニュー" }));
+      await user.click(screen.getByRole("button", { name: entry }));
+      const dialog = document.querySelector<HTMLElement>("dialog[open]");
+      expect(dialog).not.toBeNull();
+      await expectNoAxeViolations();
+      if (dialog) escapeDialog(dialog);
+    }
+  });
+
+  it("chat composer with an error and the length counter", async () => {
+    render(chat());
+    const input = screen.getByRole("textbox", { name: "メッセージ" });
+    fireEvent.change(input, { target: { value: "あ".repeat(501) } });
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    await expectNoAxeViolations();
+  });
+
   it("report dialog with the missing-reason error", async () => {
     const user = userEvent.setup();
     render(ended("partner_left"));
@@ -313,6 +348,13 @@ function ScreenSwitcher({ screens }: { screens: Record<string, ReactNode> }) {
   );
 }
 
+/** One screen behind the hook, re-rendered with new props. */
+function Rerendering({ cancelling }: { cancelling: boolean }) {
+  const container = useRef<HTMLDivElement>(null);
+  useScreenFocus(container, "waiting");
+  return <div ref={container}>{waiting({ status: "waiting", cancelling })}</div>;
+}
+
 describe("focus on screen change", () => {
   it("moves focus to the new screen's h1 for every flow screen, in order", async () => {
     const user = userEvent.setup();
@@ -337,6 +379,15 @@ describe("focus on screen change", () => {
       // Focusable by script only: never an extra Tab stop.
       expect(heading.getAttribute("tabindex")).toBe("-1");
     }
+  });
+
+  it("does not move focus when the same screen re-renders with new props", () => {
+    const view = render(<Rerendering cancelling={false} />);
+    const cancel = screen.getByRole("button", { name: "キャンセル" });
+    cancel.focus();
+    view.rerender(<Rerendering cancelling />);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "キャンセル中…" }));
+    expect(document.activeElement).toBe(cancel);
   });
 
   it("the App shell focuses the next screen's heading after the landing CTA", async () => {
@@ -515,6 +566,28 @@ describe("keyboard operation", () => {
     expect(onRetry).toHaveBeenCalledOnce();
     await tab(user);
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "ホームへ" }));
+  });
+});
+
+/*
+ * Static guard for the 44px minimum (WCAG 2.5.8 / plan §8.2): happy-dom has no layout, so axe's
+ * `target-size` always passes here. Every link and button must carry the `tap-target` utility;
+ * sizes themselves are measured in the browser run (docs/accessibility.md).
+ */
+describe("tap targets", () => {
+  it.each([
+    ["landing", <LandingPage key="l" onStart={noop} />],
+    ["legal", <LegalPlaceholderPage key="t" title="利用規約" />],
+    ["waiting (error)", waiting({ status: "error", kind: "busy" })],
+    ["chat", chat()],
+    ["ended", ended("partner_left")],
+    ["error", <ErrorPage key="e" kind="busy" onRetry={noop} onHome={noop} />],
+  ] as const)("%s: every link and button has the tap-target utility", (_name, ui) => {
+    render(ui);
+    const controls = [...document.querySelectorAll<HTMLElement>("a, button")];
+    expect(controls.length).toBeGreaterThan(0);
+    const small = controls.filter((el) => !el.classList.contains("tap-target"));
+    expect(small.map((el) => el.outerHTML.slice(0, 120))).toEqual([]);
   });
 });
 

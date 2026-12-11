@@ -125,6 +125,8 @@
    * Safety net for Reduced Motion (plan §8.4). The motion tokens already drop to 0ms and the
    * matchmaking animations are removed in matching.css; this also stops any animation or smooth
    * scroll added later (or by a stylesheet that does not use the tokens).
+   * With 0s durations `transitionend` / `animationend` may never fire, so no code may depend on
+   * them (use timers derived from the motion tokens, as the matchmaking transition does).
    */
   @media (prefers-reduced-motion: reduce) {
     /* `!important` so the safety net wins over any later rule (biome-ignore per declaration). */

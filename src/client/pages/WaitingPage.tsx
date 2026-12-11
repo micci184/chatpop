@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "../components";
 import {
   CANCELLED_COPY,
@@ -128,6 +128,18 @@ export function WaitingPage({
   const cancelling = state.status === "waiting" && state.cancelling;
   useDocumentTitle(`${content.title} | chatpop`);
 
+  // The live region starts empty: on arrival the shell focuses the heading, which already reads
+  // the state, so a filled region would be read a second time. Only later changes are announced.
+  const currentAnnouncement = statusAnnouncement(state);
+  const mountAnnouncement = useRef<string | null>(currentAnnouncement);
+  const [announcement, setAnnouncement] = useState("");
+  useEffect(() => {
+    if (mountAnnouncement.current === null || currentAnnouncement !== mountAnnouncement.current) {
+      mountAnnouncement.current = null;
+      setAnnouncement(currentAnnouncement);
+    }
+  }, [currentAnnouncement]);
+
   // Move focus when the state changes (not on first render: the screen shell owns that).
   const previousStatus = useRef(state.status);
   const focusHeading = content.focusHeading === true;
@@ -156,7 +168,7 @@ export function WaitingPage({
       className="flex min-h-dvh flex-col items-center justify-center bg-accent safe-px pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] text-center"
     >
       <p role="status" className="sr-only">
-        {statusAnnouncement(state)}
+        {announcement}
       </p>
       <div className="flex w-full max-w-content flex-col items-center gap-8">
         <MatchingVisual variant={content.visual} reducedMotion={reducedMotion} />
