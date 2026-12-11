@@ -276,6 +276,18 @@ export function endChat<K>(
   return applied({ ...state, records, pairs }, changed, send);
 }
 
+/**
+ * The other side of `key`'s current pair, resolved from the pair index; `undefined` if `key` is not
+ * `MATCHED` or its pair entry does not contain it. Used by the DO to check the partner's connection.
+ */
+export function partnerOf<K>(state: MatchingState<K>, key: K): K | undefined {
+  const record = state.records.get(key);
+  if (record?.state !== "MATCHED" || record.matchId === null) return undefined;
+  const pair = state.pairs.get(record.matchId);
+  if (!pair || (pair[0] !== key && pair[1] !== key)) return undefined;
+  return pair[0] === key ? pair[1] : pair[0];
+}
+
 /** The answer to a `chat.leave` that does not target the sender's current match (protocol §5 rule 1). */
 export interface StaleMatch {
   readonly ok: false;

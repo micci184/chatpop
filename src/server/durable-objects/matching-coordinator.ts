@@ -23,6 +23,7 @@ import {
   newMatchId,
   noCooldown,
   noExclusion,
+  partnerOf,
   relay,
   removeConnection,
   restore,
@@ -30,6 +31,7 @@ import {
   type Transition,
 } from "../matching";
 import {
+  type ErrorDetails,
   errorEvent,
   rejectUpgrade,
   safeClose,
@@ -257,7 +259,14 @@ export class MatchingCoordinator extends DurableObject<Env> {
       }
       return;
     }
-    this.handleEvent(ws, decoded.event);
+    try {
+      this.handleEvent(ws, decoded.event);
+    } catch (err) {
+      // Never log the event: it may carry message text. Echo `rejected` / `clientMsgId` so the client
+      // can settle the event (a `chat.send` would otherwise stay "sending").
+      console.error(JSON.stringify({ event: "ws_message_failed", category: errorCategory(err) }));
+      this.send(ws, errorEvent("internal_error", rejectionDetails(decoded.event)));
+    }
   }
 
   private expire(ws: WebSocket): void {
@@ -287,10 +296,7 @@ export class MatchingCoordinator extends DurableObject<Env> {
       case "chat.leave":
       case "chat.block":
       case "chat.report": {
-        const details =
-          event.type === "chat.send"
-            ? { rejected: event.type, clientMsgId: event.clientMsgId }
-            : { rejected: event.type };
+        const details = rejectionDetails(event);
         // Rule 1: the target is the current match, or for block / report in ENDED the last one.
         const record = this.matching.records.get(ws);
         const target =
@@ -307,6 +313,9 @@ export class MatchingCoordinator extends DurableObject<Env> {
         if (event.type === "chat.send") {
           // Hook for I-20: `LIMITS.messageRate` per sessionId → `rate_limited` + `retryAfterMs`
           // (rule 3, after the match check). I-09 relays without a message rate limit.
+          // A partner whose connection broke ends the chat first (sender: `chat.ended`), so the send
+          // below is answered like any `chat.send` crossing `chat.ended`: `stale_match`.
+          this.endBrokenPartner(ws);
           const result = relay(this.matching, ws, event, {
             now: Date.now(),
             isAvailable: (key) => this.liveAttachment(key) !== null,
@@ -414,6 +423,24 @@ export class MatchingCoordinator extends DurableObject<Env> {
     markEnded(ws);
   }
 
+  /**
+   * End `ws`'s partner if its socket is still OPEN but its attachment cannot be read: like `apply` does
+   * for a broken attachment, the connection cannot be trusted and is closed with `4500`, which ends the
+   * chat through `endConnection` (`ws` gets `chat.ended{partner_disconnected}` exactly once). Without
+   * this, the sender would stay `MATCHED` and every send would be refused until the partner acted.
+   * A partner that is not OPEN is left to its pending close event.
+   */
+  private endBrokenPartner(ws: WebSocket): void {
+    const partner = partnerOf(this.matching, ws);
+    if (partner === undefined || partner.readyState !== WebSocket.OPEN) return;
+    if (readSocket(partner).kind !== "invalid") return;
+    console.error(
+      JSON.stringify({ event: "matching_invariant_violated", category: "attachment_unreadable" }),
+    );
+    this.endConnection(partner, "invalid");
+    safeClose(partner, CloseCode.internalError, "internal_error");
+  }
+
   /** The attachment of a live connection: OPEN socket, not ended, readable. */
   private liveAttachment(ws: WebSocket): ConnectionAttachment | null {
     if (ws.readyState !== WebSocket.OPEN) return null;
@@ -424,4 +451,11 @@ export class MatchingCoordinator extends DurableObject<Env> {
   private send(ws: WebSocket, event: ServerEvent): void {
     safeSend(ws, encodeEvent(event));
   }
+}
+
+/** `rejected` (and `clientMsgId` for `chat.send`) for an `error` answering `event`. */
+function rejectionDetails(event: ClientEvent): ErrorDetails {
+  return event.type === "chat.send"
+    ? { rejected: event.type, clientMsgId: event.clientMsgId }
+    : { rejected: event.type };
 }

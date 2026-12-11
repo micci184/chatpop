@@ -268,6 +268,10 @@ The DO processes frames one at a time per object, so each event sees a consisten
   `MATCHED` and may send `chat.leave`.
 - `chat.send` / `chat.typing` / `chat.leave` crossing `chat.ended`: rejected with `stale_match` (rule 1, with
   `clientMsgId` for `chat.send`); the client marks the message unsent.
+- `chat.send` while the partner's connection is already closing (its close not yet processed): rejected with
+  `stale_match` (with `clientMsgId`) and nothing is delivered; `chat.ended{partner_disconnected}` follows when the
+  close is processed. A partner connection whose server-side state is unreadable is ended at once (close `4500`):
+  the sender gets `chat.ended{partner_disconnected}`, then `stale_match` for the send.
 - `chat.block` crossing `chat.ended`: accepted, because `lastMatchId` is the target.
 - `chat.leave` crossing the partner's `chat.leave`, close, replacement or session expiry: the chat has already ended
   (the leaver got `chat.ended{partner_left}` or `{partner_disconnected}`), so the leave is `stale_match`. Each side

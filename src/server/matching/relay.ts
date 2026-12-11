@@ -20,6 +20,9 @@ import type { MatchingState, Outbound } from "./engine";
  *   delivery receipt), both with the same server `sentAt`. `clientMsgId` is never forwarded.
  * - **Ordering.** The DO handles one frame at a time and sends synchronously, so messages of one pair
  *   reach each side in the order the server accepted them.
+ * - **`sentAt` is a display time only.** It is not unique (the workerd clock is coarse and does not
+ *   advance during one request, so consecutive messages often share it) and must never be used as an
+ *   ordering, identity or deduplication key; the order of arrival is the order.
  *
  * Text validation (code points, line breaks, invisible / bidi / control characters, frame size) happens
  * before this, in the shared `decodeClientEvent`; the text is relayed verbatim, never rewritten.

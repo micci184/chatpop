@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { LIMITS } from "../../../src/config/limits";
 import {
   buildConnectRequest,
+  markEnded,
   readAttachment,
 } from "../../../src/server/durable-objects/connection";
 import type { MatchingCoordinator } from "../../../src/server/durable-objects/matching-coordinator";
@@ -348,6 +349,94 @@ describe("message relay over real sockets", () => {
     expect(await a.next()).toEqual(staleMatch("ghost"));
     await b.closed;
     expect(await a.next()).toMatchObject({ type: "chat.ended", reason: "partner_disconnected" });
+    await settle();
+    expect(b.frames).toEqual([]);
+  });
+
+  // From the PR #50 post-merge review: an OPEN partner with an unreadable attachment used to leave the
+  // sender MATCHED, answering every send with stale_match and never ending the chat.
+  it("ends the chat when the partner's attachment is unreadable: chat.ended once, then stale_match", async () => {
+    const stub = freshCoordinator();
+    const a = await connect(stub);
+    const b = await connect(stub);
+    const matchId = await pair(a, b);
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await runInDurableObject(stub, (_instance, state) => {
+      const [wsB] = state.getWebSockets(b.session.sessionId) as [WebSocket];
+      wsB.serializeAttachment({ junk: true });
+    });
+    a.chat(matchId, "m1", "hello?");
+    expect(await a.next()).toEqual({
+      v: 1,
+      type: "chat.ended",
+      matchId,
+      reason: "partner_disconnected",
+    });
+    expect(await a.next()).toEqual(staleMatch("m1"));
+    expect(await b.closed).toEqual({ code: CloseCode.internalError, reason: "internal_error" });
+    expect(b.frames).toEqual([]);
+    expect(JSON.stringify(errors.mock.calls)).toContain("attachment_unreadable");
+
+    a.chat(matchId, "m2", "still there?");
+    expect(await a.next()).toEqual(staleMatch("m2"));
+    await settle();
+    expect(a.frames).toEqual([]);
+    expect(
+      await runInDurableObject(stub, (_instance, state) => {
+        const [wsA] = state.getWebSockets(a.session.sessionId) as [WebSocket];
+        return readAttachment(wsA);
+      }),
+    ).toMatchObject({ state: "ENDED", lastMatchId: matchId });
+  });
+
+  it("delivers nothing to a partner whose socket is OPEN but already marked ended", async () => {
+    const stub = freshCoordinator();
+    const a = await connect(stub);
+    const b = await connect(stub);
+    const matchId = await pair(a, b);
+
+    // The `ended` branch of the availability check on its own: the socket is still OPEN.
+    await runInDurableObject(stub, (_instance, state) => {
+      const [wsB] = state.getWebSockets(b.session.sessionId) as [WebSocket];
+      markEnded(wsB);
+      expect(wsB.readyState).toBe(WebSocket.OPEN);
+    });
+    a.chat(matchId, "ghost", "hi");
+    expect(await a.next()).toEqual(staleMatch("ghost"));
+    await settle();
+    expect([a.frames, b.frames]).toEqual([[], []]);
+  });
+
+  it("answers a chat.send that fails unexpectedly with internal_error carrying its clientMsgId", async () => {
+    const stub = freshCoordinator();
+    const a = await connect(stub);
+    const b = await connect(stub);
+    const matchId = await pair(a, b);
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await runInDurableObject<MatchingCoordinator, unknown>(stub, async (instance, state) => {
+      const [wsA] = state.getWebSockets(a.session.sessionId) as [WebSocket];
+      vi.spyOn(
+        instance as unknown as { liveAttachment: () => never },
+        "liveAttachment",
+      ).mockImplementation(() => {
+        throw new Error("boom");
+      });
+      await instance.webSocketMessage(
+        wsA,
+        JSON.stringify({ v: 1, type: "chat.send", matchId, clientMsgId: "m-x", text: "secret" }),
+      );
+    });
+    expect(await a.next()).toEqual({
+      v: 1,
+      type: "error",
+      code: "internal_error",
+      fatal: false,
+      rejected: "chat.send",
+      clientMsgId: "m-x",
+    });
+    expect(JSON.stringify(errors.mock.calls)).not.toContain("secret");
     await settle();
     expect(b.frames).toEqual([]);
   });
