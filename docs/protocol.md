@@ -229,7 +229,7 @@ Rejected events never change state. After decoding (§6), the server authorizes 
 | `type` | Payload (besides `v`, `type`) | Allowed in | Effect / answer |
 |---|---|---|---|
 | `ping` | — | any | `pong` (auto-response) |
-| `queue.join` | — | `IDLE`; `ENDED` after `LIMITS.requeueCooldownMs` | → `WAITING`, `queue.waiting`. Cooldown → `rate_limited`. More than `LIMITS.queueMaxLength` waiting → `queue_full`. |
+| `queue.join` | — | `IDLE`; `ENDED` after `LIMITS.requeueCooldownMs` | → `WAITING`, `queue.waiting`; if a partner is waiting, both then get `match.found` at once. Cooldown → `rate_limited`. `LIMITS.queueMaxLength` already waiting and no partner available → `queue_full`. |
 | `queue.cancel` | — | `WAITING` | → `IDLE`, `queue.left{cancelled}` |
 | `chat.send` | `matchId`, `clientMsgId`, `text` | `MATCHED`, current match | Partner gets `chat.message`; sender gets `chat.ack`. Over `LIMITS.messageRate` → `rate_limited`. |
 | `chat.typing` | `matchId`, `typing: boolean` | `MATCHED`, current match | Partner gets `chat.typing`. Sent at most every `LIMITS.typingMinIntervalMs`; excess is dropped silently. |
@@ -270,6 +270,11 @@ The DO processes frames one at a time per object, so each event sees a consisten
   `clientMsgId` for `chat.send`); the client marks the message unsent.
 - `chat.block` crossing `chat.ended`: accepted, because `lastMatchId` is the target.
 - `queue.join` sent twice: the second gets `invalid_state`.
+- Two `queue.join`s at the same time: processed one after the other; the second pairs with the first. Pairing
+  updates both sides in one step, so a connection is never in two matches and never matched with itself or with
+  another connection of its own session.
+- The partner is chosen uniformly at random among the waiting connections that may be paired (architecture.md
+  "Matching"), so join order and timing do not decide who meets whom.
 
 ## 6. Errors
 

@@ -64,7 +64,7 @@ export const ConnectionAttachmentSchema = z.strictObject({
   /** When the session cookie expires; the connection ends with `session_expired` after it. */
   sessionExpiresAt: TimestampSchema,
   state: SessionStateSchema,
-  /** Queue order (FIFO) after restore, while `WAITING` (I-08). */
+  /** When the connection joined the queue, while `WAITING`; orders the queue on restore (I-08). */
   waitingSince: TimestampSchema.nullable(),
   /** Queue timeout, while `WAITING` (I-08 / I-12). */
   queueExpiresAt: TimestampSchema.nullable(),

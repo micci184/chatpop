@@ -30,6 +30,8 @@ export const LIMITS = {
   serverBusyRetryAfterMs: 10_000,
   /** Maximum number of sessions waiting at once; more `queue.join`s get `queue_full` (provisional). */
   queueMaxLength: 100,
+  /** `retryAfterMs` sent with `queue_full` (provisional, I-20). */
+  queueFullRetryAfterMs: 10_000,
   /** A received `typing: true` expires on the receiver after this long without a refresh (provisional, I-11). */
   typingTtlMs: 5_000,
   /** A client sends `chat.typing` at most once per this interval (provisional, I-11). */
