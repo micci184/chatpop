@@ -22,7 +22,11 @@ export function isFatalErrorCode(code: ProtocolErrorCode): code is FatalErrorCod
 }
 
 /** Error codes that must carry `retryAfterMs` (and the only ones that may). */
-export const RETRY_AFTER_ERROR_CODES = ["rate_limited", "queue_full", "server_busy"] as const satisfies readonly ProtocolErrorCode[];
+export const RETRY_AFTER_ERROR_CODES = [
+  "rate_limited",
+  "queue_full",
+  "server_busy",
+] as const satisfies readonly ProtocolErrorCode[];
 
 export function requiresRetryAfter(code: ProtocolErrorCode): boolean {
   return (RETRY_AFTER_ERROR_CODES as readonly ProtocolErrorCode[]).includes(code);

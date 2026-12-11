@@ -96,7 +96,8 @@ export function decodeServerEvent(raw: string | ArrayBuffer): DecodeResult<Serve
   }
   if (!isPlainObject(data)) return { ok: false, code: "invalid_frame" };
   if (isOtherVersion(data.v)) return { ok: false, code: "unsupported_version" };
-  if (!ServerEventTypeSchema.safeParse(data.type).success) return { ok: false, code: "unknown_event" };
+  if (!ServerEventTypeSchema.safeParse(data.type).success)
+    return { ok: false, code: "unknown_event" };
   const parsed = ServerEventSchema.safeParse(data);
   return parsed.success ? { ok: true, event: parsed.data } : { ok: false, code: "invalid_event" };
 }

@@ -2,20 +2,22 @@ import { describe, expect, it } from "vitest";
 import { LIMITS } from "../../src/config/limits";
 import {
   CloseCode,
-  FATAL_ERROR_CLOSE_CODES,
-  PING_FRAME,
-  PONG_FRAME,
-  PROTOCOL_VERSION,
   decodeClientEvent,
   decodeServerEvent,
   encodeEvent,
+  FATAL_ERROR_CLOSE_CODES,
   isFatalErrorCode,
+  PING_FRAME,
+  PONG_FRAME,
+  PROTOCOL_VERSION,
   utf8ByteLength,
 } from "../../src/shared/protocol";
 import {
   CLIENT_EVENT_TYPES,
   ClientEventSchema,
   CreateSessionRequestSchema,
+  codePointLength,
+  findTextProblem,
   HttpErrorBodySchema,
   MatchIdSchema,
   MessageTextSchema,
@@ -23,8 +25,6 @@ import {
   SERVER_EVENT_TYPES,
   ServerEventSchema,
   SessionInfoResponseSchema,
-  codePointLength,
-  findTextProblem,
 } from "../../src/shared/schemas";
 import type { ClientEvent, ServerEvent } from "../../src/shared/types";
 
@@ -57,10 +57,25 @@ const validServerEvents: ServerEvent[] = [
   { v, type: "chat.ended", matchId: MATCH_ID, reason: "partner_disconnected" },
   { v, type: "chat.blocked", matchId: MATCH_ID },
   { v, type: "chat.reported", matchId: MATCH_ID },
-  { v, type: "error", code: "rate_limited", fatal: false, rejected: "chat.send", clientMsgId: "m-1", retryAfterMs: 2500 },
+  {
+    v,
+    type: "error",
+    code: "rate_limited",
+    fatal: false,
+    rejected: "chat.send",
+    clientMsgId: "m-1",
+    retryAfterMs: 2500,
+  },
   { v, type: "error", code: "service_unavailable", fatal: true },
   { v, type: "error", code: "server_busy", fatal: true, retryAfterMs: 5000 },
-  { v, type: "error", code: "stale_match", fatal: false, rejected: "chat.send", clientMsgId: "m-2" },
+  {
+    v,
+    type: "error",
+    code: "stale_match",
+    fatal: false,
+    rejected: "chat.send",
+    clientMsgId: "m-2",
+  },
 ];
 
 describe("client events: valid", () => {
@@ -75,7 +90,9 @@ describe("client events: valid", () => {
   it("accepts a message of exactly the maximum length in code points", () => {
     const text = "😀".repeat(LIMITS.messageMaxCodePoints); // 2 UTF-16 units each
     expect(codePointLength(text)).toBe(LIMITS.messageMaxCodePoints);
-    const result = decodeClientEvent(frame({ v, type: "chat.send", matchId: MATCH_ID, clientMsgId: "a", text }));
+    const result = decodeClientEvent(
+      frame({ v, type: "chat.send", matchId: MATCH_ID, clientMsgId: "a", text }),
+    );
     expect(result.ok).toBe(true);
   });
 
@@ -98,9 +115,12 @@ describe("client events: invalid", () => {
     expect(decodeClientEvent(new ArrayBuffer(4))).toEqual({ ok: false, code: "invalid_frame" });
   });
 
-  it.each(["", "not json", "null", "[]", "42", '"queue.join"', "{"])("rejects non-object frame %j", (raw) => {
-    expect(decodeClientEvent(raw)).toEqual({ ok: false, code: "invalid_frame" });
-  });
+  it.each(["", "not json", "null", "[]", "42", '"queue.join"', "{"])(
+    "rejects non-object frame %j",
+    (raw) => {
+      expect(decodeClientEvent(raw)).toEqual({ ok: false, code: "invalid_frame" });
+    },
+  );
 
   it("rejects frames over the byte limit, counting UTF-8 bytes", () => {
     const pad = "あ".repeat(Math.ceil(LIMITS.frameMaxBytes / 3)); // under the limit in UTF-16 units, over in bytes
@@ -108,23 +128,35 @@ describe("client events: invalid", () => {
     expect(raw.length).toBeLessThan(LIMITS.frameMaxBytes);
     expect(utf8ByteLength(raw)).toBeGreaterThan(LIMITS.frameMaxBytes);
     expect(decodeClientEvent(raw)).toEqual({ ok: false, code: "frame_too_large" });
-    expect(decodeClientEvent(" ".repeat(LIMITS.frameMaxBytes + 1))).toEqual({ ok: false, code: "frame_too_large" });
-  });
-
-  it.each([0, 2, 1.5, -1])("rejects other numeric protocol version %j as unsupported", (version) => {
-    expect(decodeClientEvent(frame({ v: version, type: "queue.join" }))).toEqual({
+    expect(decodeClientEvent(" ".repeat(LIMITS.frameMaxBytes + 1))).toEqual({
       ok: false,
-      code: "unsupported_version",
+      code: "frame_too_large",
     });
   });
 
-  it.each(["1", null, true, {}])("treats non-numeric version %j as a malformed event, not a version mismatch", (version) => {
-    expect(decodeClientEvent(frame({ v: version, type: "queue.join" }))).toMatchObject({
-      ok: false,
-      code: "invalid_event",
-    });
-    expect(decodeClientEvent(frame({ type: "queue.join" }))).toMatchObject({ ok: false, code: "invalid_event" });
-  });
+  it.each([0, 2, 1.5, -1])(
+    "rejects other numeric protocol version %j as unsupported",
+    (version) => {
+      expect(decodeClientEvent(frame({ v: version, type: "queue.join" }))).toEqual({
+        ok: false,
+        code: "unsupported_version",
+      });
+    },
+  );
+
+  it.each(["1", null, true, {}])(
+    "treats non-numeric version %j as a malformed event, not a version mismatch",
+    (version) => {
+      expect(decodeClientEvent(frame({ v: version, type: "queue.join" }))).toMatchObject({
+        ok: false,
+        code: "invalid_event",
+      });
+      expect(decodeClientEvent(frame({ type: "queue.join" }))).toMatchObject({
+        ok: false,
+        code: "invalid_event",
+      });
+    },
+  );
 
   it.each(["queue.waiting", "match.found", "chat.message", "error", "admin.stop", "", 7])(
     "rejects unknown or server-only event type %j",
@@ -138,7 +170,11 @@ describe("client events: invalid", () => {
     { v, type: "chat.leave", matchId: MATCH_ID, partnerId: "x" },
     { v, type: "chat.send", matchId: MATCH_ID, clientMsgId: "a", text: "hi", html: "<b>hi</b>" },
   ])("rejects extra fields: $type", (event) => {
-    expect(decodeClientEvent(frame(event))).toMatchObject({ ok: false, code: "invalid_event", rejected: event.type });
+    expect(decodeClientEvent(frame(event))).toMatchObject({
+      ok: false,
+      code: "invalid_event",
+      rejected: event.type,
+    });
   });
 
   it.each([
@@ -165,17 +201,25 @@ describe("client events: invalid", () => {
     });
   });
 
-  it.each(["", "a".repeat(37), "has space", "x/y", "ä"])("rejects bad clientMsgId %j", (clientMsgId) => {
-    const result = decodeClientEvent(frame({ v, type: "chat.send", matchId: MATCH_ID, clientMsgId, text: "hi" }));
-    expect(result).toMatchObject({ ok: false, code: "invalid_event", rejected: "chat.send" });
-    expect(result).not.toHaveProperty("clientMsgId");
-  });
+  it.each(["", "a".repeat(37), "has space", "x/y", "ä"])(
+    "rejects bad clientMsgId %j",
+    (clientMsgId) => {
+      const result = decodeClientEvent(
+        frame({ v, type: "chat.send", matchId: MATCH_ID, clientMsgId, text: "hi" }),
+      );
+      expect(result).toMatchObject({ ok: false, code: "invalid_event", rejected: "chat.send" });
+      expect(result).not.toHaveProperty("clientMsgId");
+    },
+  );
 });
 
 describe("message text", () => {
   it.each([
     ["chat.send without text", { v, type: "chat.send", matchId: MATCH_ID, clientMsgId: "m-9" }],
-    ["chat.send with numeric text", { v, type: "chat.send", matchId: MATCH_ID, clientMsgId: "m-9", text: 42 }],
+    [
+      "chat.send with numeric text",
+      { v, type: "chat.send", matchId: MATCH_ID, clientMsgId: "m-9", text: 42 },
+    ],
   ])("reports %s as invalid_event, not message_invalid", (_name, event) => {
     expect(decodeClientEvent(frame(event))).toEqual({
       ok: false,
@@ -199,7 +243,9 @@ describe("message text", () => {
     ["mixed invisibles and spaces", " \u200B\n\u3164\u00AD "],
   ])("rejects invisible-only text: %s", (_name, text) => {
     expect(findTextProblem(text)).toBe("empty");
-    expect(decodeClientEvent(frame({ v, type: "chat.send", matchId: MATCH_ID, clientMsgId: "m", text }))).toMatchObject({
+    expect(
+      decodeClientEvent(frame({ v, type: "chat.send", matchId: MATCH_ID, clientMsgId: "m", text })),
+    ).toMatchObject({
       ok: false,
       code: "message_invalid",
     });
@@ -220,7 +266,10 @@ describe("message text", () => {
   });
 
   it.each([
-    ["subdivision flag (emoji tag sequence)", "\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}"],
+    [
+      "subdivision flag (emoji tag sequence)",
+      "\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}",
+    ],
     ["combining mark on a base letter", "e\u0301"],
     ["soft hyphen inside a word", "co\u00ADop"],
     ["emoji with variation selector", "\u2764\uFE0F"],
@@ -234,10 +283,13 @@ describe("message text", () => {
     const max = LIMITS.messageMaxLineBreaks;
     expect(findTextProblem(`a${"\n".repeat(max)}b`)).toBeNull();
     expect(findTextProblem(`a${"\n".repeat(max + 1)}b`)).toBe("too_many_lines");
-    expect(findTextProblem(`${"\n".repeat(LIMITS.messageMaxCodePoints - 1)}a`)).toBe("too_many_lines");
+    expect(findTextProblem(`${"\n".repeat(LIMITS.messageMaxCodePoints - 1)}a`)).toBe(
+      "too_many_lines",
+    );
   });
 
-  const send = (text: string) => frame({ v, type: "chat.send", matchId: MATCH_ID, clientMsgId: "m-9", text });
+  const send = (text: string) =>
+    frame({ v, type: "chat.send", matchId: MATCH_ID, clientMsgId: "m-9", text });
 
   it("rejects text over the code point limit and echoes clientMsgId", () => {
     expect(decodeClientEvent(send("a".repeat(LIMITS.messageMaxCodePoints + 1)))).toEqual({
@@ -298,9 +350,17 @@ describe("server events", () => {
   });
 
   it("rejects unknown, extra-field, wrong-version and bad-payload events", () => {
-    expect(decodeServerEvent(frame({ v, type: "chat.send" }))).toEqual({ ok: false, code: "unknown_event" });
-    expect(decodeServerEvent(frame({ v: 2, type: "pong" }))).toEqual({ ok: false, code: "unsupported_version" });
-    expect(decodeServerEvent(frame({ v, type: "match.found", matchId: MATCH_ID, partner: "x" }))).toEqual({
+    expect(decodeServerEvent(frame({ v, type: "chat.send" }))).toEqual({
+      ok: false,
+      code: "unknown_event",
+    });
+    expect(decodeServerEvent(frame({ v: 2, type: "pong" }))).toEqual({
+      ok: false,
+      code: "unsupported_version",
+    });
+    expect(
+      decodeServerEvent(frame({ v, type: "match.found", matchId: MATCH_ID, partner: "x" })),
+    ).toEqual({
       ok: false,
       code: "invalid_event",
     });
@@ -316,7 +376,11 @@ describe("server events", () => {
       ok: false,
       code: "invalid_event",
     });
-    expect(decodeServerEvent(frame({ v, type: "chat.ended", matchId: MATCH_ID, reason: "partner_blocked" }))).toEqual({
+    expect(
+      decodeServerEvent(
+        frame({ v, type: "chat.ended", matchId: MATCH_ID, reason: "partner_blocked" }),
+      ),
+    ).toEqual({
       ok: false,
       code: "invalid_event",
     });
@@ -328,9 +392,15 @@ describe("server events", () => {
     ["non-fatal code marked fatal", { code: "invalid_state", fatal: true }],
     ["rate_limited without retryAfterMs", { code: "rate_limited", fatal: false }],
     ["server_busy without retryAfterMs", { code: "server_busy", fatal: true }],
-    ["retryAfterMs on a code that does not retry", { code: "invalid_event", fatal: false, retryAfterMs: 1 }],
+    [
+      "retryAfterMs on a code that does not retry",
+      { code: "invalid_event", fatal: false, retryAfterMs: 1 },
+    ],
   ])("rejects inconsistent error event: %s", (_name, fields) => {
-    expect(decodeServerEvent(frame({ v, type: "error", ...fields }))).toEqual({ ok: false, code: "invalid_event" });
+    expect(decodeServerEvent(frame({ v, type: "error", ...fields }))).toEqual({
+      ok: false,
+      code: "invalid_event",
+    });
   });
 
   it("client and server unions do not accept each other's directional events", () => {
@@ -357,17 +427,25 @@ describe("error codes and close codes", () => {
 
 describe("HTTP schemas", () => {
   it("validates the session creation request", () => {
-    expect(CreateSessionRequestSchema.safeParse({ turnstileToken: "XXXX.DUMMY.TOKEN" }).success).toBe(true);
+    expect(
+      CreateSessionRequestSchema.safeParse({ turnstileToken: "XXXX.DUMMY.TOKEN" }).success,
+    ).toBe(true);
     expect(CreateSessionRequestSchema.safeParse({ turnstileToken: "" }).success).toBe(false);
     expect(
-      CreateSessionRequestSchema.safeParse({ turnstileToken: "x".repeat(LIMITS.turnstileTokenMaxLength + 1) }).success,
+      CreateSessionRequestSchema.safeParse({
+        turnstileToken: "x".repeat(LIMITS.turnstileTokenMaxLength + 1),
+      }).success,
     ).toBe(false);
-    expect(CreateSessionRequestSchema.safeParse({ turnstileToken: "t", sessionId: "x" }).success).toBe(false);
+    expect(
+      CreateSessionRequestSchema.safeParse({ turnstileToken: "t", sessionId: "x" }).success,
+    ).toBe(false);
   });
 
   it("validates session info and error bodies", () => {
     expect(SessionInfoResponseSchema.safeParse({ v, sessionExpiresAt: 1 }).success).toBe(true);
-    expect(SessionInfoResponseSchema.safeParse({ v, sessionExpiresAt: 1, token: "x" }).success).toBe(false);
+    expect(
+      SessionInfoResponseSchema.safeParse({ v, sessionExpiresAt: 1, token: "x" }).success,
+    ).toBe(false);
     expect(HttpErrorBodySchema.safeParse({ error: "not_found" }).success).toBe(true);
     expect(HttpErrorBodySchema.safeParse({ error: "not_found", stack: "..." }).success).toBe(false);
   });

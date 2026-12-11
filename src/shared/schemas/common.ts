@@ -11,13 +11,18 @@ export const ProtocolVersionSchema = z.literal(PROTOCOL_VERSION);
  */
 export const MatchIdSchema = z
   .string()
-  .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/, "invalid match id");
+  .regex(
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+    "invalid match id",
+  );
 
 /**
  * Client-chosen correlation id for `chat.send` → `chat.ack` / `error`.
  * 1–36 characters of `[A-Za-z0-9_-]` (a `crypto.randomUUID()` fits). It carries no authority.
  */
-export const ClientMessageIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,36}$/, "invalid client message id");
+export const ClientMessageIdSchema = z
+  .string()
+  .regex(/^[A-Za-z0-9_-]{1,36}$/, "invalid client message id");
 
 /** Server time as integer milliseconds since the Unix epoch. */
 export const TimestampSchema = z.int().nonnegative();
@@ -38,8 +43,8 @@ export const DurationMsSchema = z.int().nonnegative();
  * LRM / RLM / ALM (U+200E, U+200F, U+061C) and ZWJ / ZWNJ stay allowed: they are needed for
  * right-to-left scripts and emoji and cannot reorder surrounding text on their own.
  */
-// Matching control characters is the point of this pattern.
 export const FORBIDDEN_TEXT_CHARS =
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: rejecting control characters is the point of this pattern
   /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u2028\u2029\u202A-\u202E\u2066-\u206F\uFEFF\uFFF9-\uFFFB\p{Cs}]/u;
 
 /**
@@ -72,7 +77,10 @@ export type TextProblem = "too_long" | "too_many_lines" | "empty" | "forbidden_c
  * The server never rewrites text; it accepts or rejects it.
  */
 export function findTextProblem(text: string): TextProblem | null {
-  if (text.length > LIMITS.messageMaxCodePoints * 2 || codePointLength(text) > LIMITS.messageMaxCodePoints) {
+  if (
+    text.length > LIMITS.messageMaxCodePoints * 2 ||
+    codePointLength(text) > LIMITS.messageMaxCodePoints
+  ) {
     return "too_long";
   }
   if (text.split("\n").length - 1 > LIMITS.messageMaxLineBreaks) return "too_many_lines";
@@ -104,7 +112,12 @@ export const QueueLeftReasonSchema = z.enum(["cancelled", "expired"]);
  * Why a chat ended, from the receiver's point of view.
  * Being blocked is reported to the blocked side as `partner_left` on purpose.
  */
-export const ChatEndedReasonSchema = z.enum(["left", "partner_left", "partner_disconnected", "blocked"]);
+export const ChatEndedReasonSchema = z.enum([
+  "left",
+  "partner_left",
+  "partner_disconnected",
+  "blocked",
+]);
 
 /** Initial report categories; I-21 may refine them (with a protocol version bump). */
 export const ReportReasonSchema = z.enum([

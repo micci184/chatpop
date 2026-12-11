@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { isFatalErrorCode, requiresRetryAfter } from "../protocol/errors";
+import { ClientEventTypeSchema } from "./client-events";
 import {
   ChatEndedReasonSchema,
   ClientMessageIdSchema,
@@ -10,8 +12,6 @@ import {
   QueueLeftReasonSchema,
   TimestampSchema,
 } from "./common";
-import { isFatalErrorCode, requiresRetryAfter } from "../protocol/errors";
-import { ClientEventTypeSchema } from "./client-events";
 
 /** Server → client events. Strict objects, like client events. */
 
@@ -101,25 +101,35 @@ export const ChatReportedEventSchema = z.strictObject({
  * A rejected event or a server-side condition. `fatal` is fixed per code (FATAL_ERROR_CLOSE_CODES); `fatal: true` means the server closes the
  * connection right after this frame (see CloseCode); the client must reset to IDLE.
  */
-export const ErrorEventSchema = z.strictObject({
-  v: ProtocolVersionSchema,
-  type: z.literal("error"),
-  code: ProtocolErrorCodeSchema,
-  fatal: z.boolean(),
-  /** Type of the rejected client event, when known. */
-  rejected: ClientEventTypeSchema.optional(),
-  /** Echoed for a rejected `chat.send`, so the client can mark that message as failed. */
-  clientMsgId: ClientMessageIdSchema.optional(),
-  /** Required for `rate_limited` / `queue_full` / `server_busy`, absent otherwise. */
-  retryAfterMs: DurationMsSchema.optional(),
-}).superRefine((event, ctx) => {
-  if (event.fatal !== isFatalErrorCode(event.code)) {
-    ctx.addIssue({ code: "custom", path: ["fatal"], message: "fatal does not match the error code" });
-  }
-  if ((event.retryAfterMs !== undefined) !== requiresRetryAfter(event.code)) {
-    ctx.addIssue({ code: "custom", path: ["retryAfterMs"], message: "retryAfterMs does not match the error code" });
-  }
-});
+export const ErrorEventSchema = z
+  .strictObject({
+    v: ProtocolVersionSchema,
+    type: z.literal("error"),
+    code: ProtocolErrorCodeSchema,
+    fatal: z.boolean(),
+    /** Type of the rejected client event, when known. */
+    rejected: ClientEventTypeSchema.optional(),
+    /** Echoed for a rejected `chat.send`, so the client can mark that message as failed. */
+    clientMsgId: ClientMessageIdSchema.optional(),
+    /** Required for `rate_limited` / `queue_full` / `server_busy`, absent otherwise. */
+    retryAfterMs: DurationMsSchema.optional(),
+  })
+  .superRefine((event, ctx) => {
+    if (event.fatal !== isFatalErrorCode(event.code)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["fatal"],
+        message: "fatal does not match the error code",
+      });
+    }
+    if ((event.retryAfterMs !== undefined) !== requiresRetryAfter(event.code)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["retryAfterMs"],
+        message: "retryAfterMs does not match the error code",
+      });
+    }
+  });
 
 export const ServerEventSchema = z.discriminatedUnion("type", [
   PongEventSchema,
