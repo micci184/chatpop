@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from "react";
 import { Bubble, Button, Card, Dialog, Input, Logo, TextArea } from "../components";
 import { ChatPreview } from "./ChatPreview";
+import { WaitingPreview } from "./WaitingPreview";
 
 /**
  * Dev-only component gallery for reviewing the Soft Pop foundations.
@@ -8,6 +9,9 @@ import { ChatPreview } from "./ChatPreview";
  */
 export function Gallery() {
   const [dialogOpen, setDialogOpen] = useState(false);
+  if (new URLSearchParams(window.location.search).get("gallery") === "waiting")
+    return <WaitingPreview />;
+  if (new URLSearchParams(window.location.search).get("gallery") === "chat") return <ChatPreview />;
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-content flex-col gap-8 px-4 py-8 pb-[max(2rem,env(safe-area-inset-bottom))]">
@@ -91,7 +95,6 @@ export function Gallery() {
         </div>
       </Section>
 
-      <ChatPreview />
       <Section title="Inputs">
         <Card className="flex flex-col gap-4">
           <Input

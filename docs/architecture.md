@@ -54,7 +54,7 @@ imports from it, never the other way round.
 |---|---|---|
 | Per-connection state (below) | WebSocket attachment | Connection |
 | Queue order, pair index | In-memory, rebuilt from attachments | Until hibernation / eviction |
-| Session records (if not stateless, I-06) | DO SQLite or signed cookie | `LIMITS.sessionTtlMs` |
+| Session: `sessionId` + expiry, HMAC-signed (ADR-007) | The browser's cookie only; no server-side record | `LIMITS.sessionTtlMs` |
 | Block records: pair of `sessionId`s | DO SQLite (I-21) | Lifetime of the blocking session |
 | Explicit reports | Defined by I-21 (content, TTL, access) | I-21 |
 | Per-session limit state: message / typing / report counters, requeue cooldown (`lastQueueExitAt`) | DO, keyed by `sessionId` (in memory, persisted to DO SQLite so it survives hibernation; mechanism: I-20) | Session; deleted at `sessionExpiresAt` |
@@ -144,3 +144,42 @@ tab creates a new connection (ADR-005) that must not reset counters or the reque
   echoed `matchId` only to reject stale events.
 - **Consequences.** Any wire change bumps `PROTOCOL_VERSION`. The SPA and Worker ship together, so a stale tab is told
   to reload.
+
+### ADR-007: Stateless, HMAC-signed session cookies
+
+- **Context.** Plan §7 needs anonymous sessions that are unguessable, expire after `LIMITS.sessionTtlMs` and are
+  verified on the server, without accounts and without a server round trip to storage on every upgrade.
+- **Decision.** `POST /api/session` creates a 256-bit `sessionId` from the CSPRNG and returns the cookie value
+  `v1.<sessionId>.<expiresAt>.<tag>`, where `tag` is HMAC-SHA-256 over the rest with the `SESSION_SECRET` Worker
+  secret (`src/server/session/token.ts`). Verification is strict parsing, a constant-time `crypto.subtle.verify`,
+  and `now < expiresAt <= now + sessionTtlMs`. Nothing is stored server-side. `readSession()` in
+  `src/server/session` is the only check, used by `GET /api/session` and by the WebSocket upgrade (I-07).
+  The `sessionId` is the internal id forwarded to the DO: without the tag it is not a credential.
+- **Cookie.** `__Host-chatpop_session`, `Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=<ttl seconds>`.
+  The `__Host-` prefix makes browsers enforce `Secure`, `Path=/` and no `Domain`, so another subdomain cannot plant
+  or shadow the cookie (cookie tossing / session fixation). `Path=/` is required by the prefix; paths are not a
+  security boundary within an origin anyway, and it covers the WebSocket endpoint wherever it lives.
+  `SameSite=Strict` keeps the cookie off every cross-site request, including cross-site WebSocket handshakes, in
+  addition to the Origin checks. A cookie sent more than once is treated as missing.
+- **Origin.** The allow list is the request's own origin (ADR-001: SPA and API share one origin), compared exactly;
+  a missing or `null` Origin is rejected (`src/server/security/origin.ts`). Every hostname routed to the Worker
+  (including `workers.dev` / preview URLs) is "self"; I-19 (Siteverify hostname) and I-32 (disable `workers.dev`)
+  narrow that.
+- **Secret.** `SESSION_SECRET` is dedicated to session signing and used for nothing else; only its length is checked
+  (≥ 32 characters), so it must come from a CSPRNG (`openssl rand -base64 32`).
+- **Human verification.** `POST /api/session` calls a `VerifyHuman` function. Until I-19 implements Siteverify the
+  deployed verifier rejects every token (fail closed). A development stub accepts any token only when the Worker was
+  compiled by `vite dev` / Vitest (`import.meta.env.DEV`, a build-time constant: `vite build` folds it to `false`
+  and drops the stub) **and** the request targets a loopback host. There is no runtime switch: with
+  `secrets.required` Wrangler loads only declared keys from `.dev.vars`, and a deployable flag would be one
+  misconfiguration away from production. `tests/integration/routing/dev-stub.test.ts` runs both the real dev server
+  (201 on localhost) and a real production build (stub absent, 403 on localhost). `pnpm preview` serves the
+  production build, so it cannot create sessions until I-19.
+- **Consequences.** A session cannot be revoked before it expires; logout is "drop the cookie", and the emergency
+  stop (I-20) still blocks everything. Rotating `SESSION_SECRET` invalidates every session (clients re-verify).
+  A missing or short secret makes every session check fail closed (`readSession` throws `SessionSecretError`, with
+  or without a cookie): HTTP answers `500 internal_error` and logs only the category
+  `session_secret_misconfigured`; the WebSocket upgrade (I-07) closes with `4500`.
+- **Local development caveat (unverified).** Chromium and Firefox accept `Secure` and `__Host-` cookies on
+  `http://localhost`; Safari/WebKit may not. If the session cookie is not stored in Safari during `pnpm dev`,
+  develop in Chromium or Firefox (or serve the dev server over HTTPS); do not weaken the cookie attributes.

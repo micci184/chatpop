@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Bubble, Button } from "../../components";
+import { useReducedMotion } from "../../hooks/useReducedMotion";
 import type { ChatMessage, OwnChatMessage, SendFailure } from "./chatState";
 import { AlertIcon, ArrowDownIcon } from "./icons";
 
@@ -22,11 +23,6 @@ const failureText: Record<SendFailure, string> = {
 
 /** Fallback end of a programmatic smooth scroll where `scrollend` is not supported. */
 const SMOOTH_SCROLL_MAX_MS = 1_000;
-
-// TODO: switch to the shared `useReducedMotion` hook (src/client/hooks) once PR #43 / I-14 lands.
-function prefersReducedMotion(): boolean {
-  return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-}
 
 function OwnStatus({
   message,
@@ -101,6 +97,7 @@ export function MessageList({ messages, partnerTyping, onRetry }: MessageListPro
   // leaving the bottom; they must not reset `atBottom`.
   const smoothScroll = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [unread, setUnread] = useState(0);
+  const reducedMotion = useReducedMotion();
 
   const endSmoothScroll = useCallback(() => {
     if (smoothScroll.current !== null) clearTimeout(smoothScroll.current);
@@ -114,14 +111,14 @@ export function MessageList({ messages, partnerTyping, onRetry }: MessageListPro
       if (!el) return;
       atBottom.current = true;
       endSmoothScroll();
-      if (smooth && !prefersReducedMotion() && typeof el.scrollTo === "function") {
+      if (smooth && !reducedMotion && typeof el.scrollTo === "function") {
         smoothScroll.current = setTimeout(endSmoothScroll, SMOOTH_SCROLL_MAX_MS);
         el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
       } else {
         el.scrollTop = el.scrollHeight;
       }
     },
-    [endSmoothScroll],
+    [endSmoothScroll, reducedMotion],
   );
 
   useLayoutEffect(() => {

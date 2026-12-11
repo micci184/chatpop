@@ -13,7 +13,7 @@ the block / report flows I-21.
 | Controller | `src/client/features/chat/useChatController.ts` | Owns the reducer and timers, builds client events (`chat.send`, `chat.typing`, `chat.leave`) and hands them to an injected `send(event)`. Mount one per match. |
 | Draft rules | `src/client/features/chat/draft.ts` | CRLF/CR → LF, trim, then the shared `findTextProblem` (docs/protocol.md §3) with Japanese error text. |
 | Parts | `ChatHeader`, `MessageList`, `Composer`, `ChatAnnouncer` | Top bar + end menu, conversation + scroll handling, input, screen-reader announcements. |
-| Dev preview | `src/client/dev/ChatPreview.tsx` | Mock server; open `/?gallery&chat` under `pnpm dev`. Text starting with `/fail` / `/rate` / `/end` is rejected with `internal_error` / `rate_limited` / `stale_match`. |
+| Dev preview | `src/client/dev/ChatPreview.tsx` | Mock server; open `/?gallery=chat` under `pnpm dev`. Text starting with `/fail` / `/rate` / `/end` is rejected with `internal_error` / `rate_limited` / `stale_match`. |
 
 I-18 wiring sketch: `const chat = useChatController({ matchId, send: (e) => ws.send(encodeEvent(e)) })`,
 feed decoded chat events to `chat.receive(event)`, call `chat.disconnected()` when the socket drops (then move to the

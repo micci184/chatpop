@@ -1,7 +1,15 @@
 # Local development variables for `pnpm dev`.
 # Copy to `.dev.vars` (git-ignored) and fill in values. Never commit real secrets.
 # Deployed environments use `wrangler secret put <NAME>` instead.
+
+# HMAC key for session cookies (I-06), used for nothing else. At least 32 characters; generate one with:
+#   openssl rand -base64 32
+# Left empty on purpose: session endpoints answer 500 until a real value is set.
+SESSION_SECRET=
+
+# Only keys listed in `secrets.required` (wrangler.jsonc) are loaded from this file.
 #
-# Variables are added by the issues that need them, for example:
-# - Session signing secret (I-06)
-# - Turnstile test secret key (I-19)
+# Turnstile: until I-19, `pnpm dev` accepts any token on localhost (development stub compiled into dev
+# builds only); `pnpm preview` and deployed builds reject every token.
+
+# Turnstile test secret key (I-19).

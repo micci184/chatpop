@@ -5,39 +5,13 @@ import { useChatController } from "../features/chat/useChatController";
 import { ChatPage } from "../pages/ChatPage";
 
 /**
- * Dev-only chat preview with a mock server (no network). Open `/?gallery&chat` while running
+ * Dev-only chat preview with a mock server (no network). Open `/?gallery=chat` while running
  * `pnpm dev`. Messages starting with the commands `/fail`, `/rate` or `/end` are rejected with
  * `internal_error`, `rate_limited` or `stale_match`; anything else is acknowledged and answered
  * by the mock partner.
  */
 export function ChatPreview() {
-  const fullScreen = new URLSearchParams(window.location.search).has("chat");
-  // The gallery behind the full-screen preview must not scroll or show a scrollbar.
-  useEffect(() => {
-    if (!fullScreen) return;
-    document.documentElement.style.overflow = "hidden";
-    return () => {
-      document.documentElement.style.overflow = "";
-    };
-  }, [fullScreen]);
-  if (fullScreen) {
-    return (
-      <div className="fixed inset-0 z-20">
-        <ChatDemo />
-      </div>
-    );
-  }
-  return (
-    <section className="flex flex-col gap-3">
-      <h2 className="font-display text-title font-extrabold text-primary">Chat screen</h2>
-      <a
-        href="/?gallery&chat"
-        className="tap-target inline-flex items-center self-start rounded-pill bg-surface px-6 font-bold text-primary shadow-soft"
-      >
-        チャット画面のプレビューを開く
-      </a>
-    </section>
-  );
+  return <ChatDemo />;
 }
 
 const MATCH_ID = "6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b";

@@ -59,27 +59,33 @@ All endpoints are same-origin JSON under `/api`. Error bodies are always exactly
 
 | | |
 |---|---|
-| Request headers | `Content-Type: application/json`; `Origin` must be in the allow list |
+| Request headers | `Content-Type: application/json`; `Origin` must equal the app's own origin (see Rules) |
 | Request body | `CreateSessionRequestSchema`: `{"turnstileToken": string(1..2048)}`, no other fields |
 | Success | `201` `SessionInfoResponseSchema`: `{"v": 1, "sessionExpiresAt": <epoch ms>}` and `Set-Cookie` |
-| Cookie | Name decided in I-06. Opaque, unguessable (≥ 128 bits of entropy), `HttpOnly; Secure; SameSite=Strict; Path=/api`, `Max-Age` = `LIMITS.sessionTtlMs / 1000` (seconds). Browsers accept `Secure` cookies on `http://localhost`, so local dev keeps it. |
+| Cookie | `__Host-chatpop_session`. Opaque, unguessable (256-bit CSPRNG id, HMAC-signed; architecture.md ADR-007), `Path=/; Secure; HttpOnly; SameSite=Strict`, `Max-Age` = `LIMITS.sessionTtlMs / 1000` (seconds). `Path=/` is required by the `__Host-` prefix, which stops other subdomains from planting the cookie. Chromium and Firefox accept `Secure` / `__Host-` cookies on `http://localhost`, so local dev keeps them; Safari may not (see ADR-007). |
 
 Rules:
 
 - Only `POST` creates sessions (no state change on `GET`). The `Origin` check plus `SameSite=Strict` and the JSON
   content type together block cross-site session creation.
+- The Origin "allow list" is exactly the origin the request was sent to (SPA and API share one origin, ADR-001).
+  Any hostname that reaches the Worker therefore counts as "self", including `*.workers.dev` and preview URLs; what
+  limits those is the Siteverify hostname check (I-19) and disabling `workers.dev` / previews for deployments (I-32).
 - The Turnstile token is sent to Siteverify exactly once, with the expected hostname/action checked (I-19).
   Failure → `403 turnstile_failed`, no cookie. Tokens are never logged or stored.
 - Creating a session replaces any previous session cookie of the browser.
+- Checks run in this order: emergency stop (I-20), Origin, content type, body, rate limit (I-20), Turnstile.
+  Session responses carry `Cache-Control: no-store`.
 
 | Status | `error` | When |
 |---|---|---|
-| 400 | `invalid_request` | Body is not valid JSON or fails the schema |
-| 403 | `forbidden_origin` | `Origin` missing or not allowed |
+| 400 | `invalid_request` | Body is not valid JSON, fails the schema, or is larger than 4 KiB |
+| 403 | `forbidden_origin` | `Origin` missing, `null` or not exactly the app's own origin |
 | 403 | `turnstile_failed` | Siteverify rejected the token (or it was reused) |
 | 415 | `unsupported_media_type` | Not `application/json` |
 | 429 | `rate_limited` | Session-creation limit hit (I-20) |
 | 503 | `service_unavailable` | Emergency stop is on |
+| 500 | `internal_error` | Server misconfiguration (e.g. no usable `SESSION_SECRET`); no cookie |
 
 ### `GET /api/session` — check the current session
 
