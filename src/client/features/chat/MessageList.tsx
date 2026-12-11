@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Bubble, Button } from "../../components";
 import type { ChatMessage, OwnChatMessage, SendFailure } from "./chatState";
 import { AlertIcon, ArrowDownIcon } from "./icons";
@@ -17,8 +17,13 @@ const failureText: Record<SendFailure, string> = {
   ended: "会話が終了したため送信できませんでした。",
   invalid: "送信できない内容のため送信できませんでした。",
   error: "送信できませんでした。",
+  disconnected: "接続が切れたため送信できませんでした。",
 };
 
+/** Fallback end of a programmatic smooth scroll where `scrollend` is not supported. */
+const SMOOTH_SCROLL_MAX_MS = 1_000;
+
+// TODO: switch to the shared `useReducedMotion` hook (src/client/hooks) once PR #43 / I-14 lands.
 function prefersReducedMotion(): boolean {
   return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 }
@@ -62,6 +67,29 @@ function OwnStatus({
 }
 
 /**
+ * One message row. Memoized: the reducer keeps unchanged messages by identity, so only rows whose
+ * message (or "latest sent" flag) changed re-render.
+ */
+const MessageRow = memo(function MessageRow({
+  message,
+  showSent,
+  onRetry,
+}: {
+  message: ChatMessage;
+  showSent: boolean;
+  onRetry: (key: string) => void;
+}) {
+  return (
+    <li className={message.author === "own" ? "flex flex-col items-end gap-1" : "flex flex-col"}>
+      <Bubble author={message.author} text={message.text} />
+      {message.author === "own" && (
+        <OwnStatus message={message} showSent={showSent} onRetry={onRetry} />
+      )}
+    </li>
+  );
+});
+
+/**
  * The conversation. Follows new messages only while the user is at the bottom; when they are
  * reading history, the position is kept and a "new messages" button appears instead.
  */
@@ -69,18 +97,32 @@ export function MessageList({ messages, partnerTyping, onRetry }: MessageListPro
   const scrollRef = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
   const lastKey = useRef<string | undefined>(undefined);
+  // While a programmatic smooth scroll runs, its intermediate scroll events are not the user
+  // leaving the bottom; they must not reset `atBottom`.
+  const smoothScroll = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [unread, setUnread] = useState(0);
 
-  const scrollToBottom = useCallback((smooth: boolean) => {
-    const el = scrollRef.current;
-    if (!el) return;
-    atBottom.current = true;
-    if (smooth && !prefersReducedMotion() && typeof el.scrollTo === "function") {
-      el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
-    } else {
-      el.scrollTop = el.scrollHeight;
-    }
+  const endSmoothScroll = useCallback(() => {
+    if (smoothScroll.current !== null) clearTimeout(smoothScroll.current);
+    smoothScroll.current = null;
   }, []);
+  useEffect(() => endSmoothScroll, [endSmoothScroll]);
+
+  const scrollToBottom = useCallback(
+    (smooth: boolean) => {
+      const el = scrollRef.current;
+      if (!el) return;
+      atBottom.current = true;
+      endSmoothScroll();
+      if (smooth && !prefersReducedMotion() && typeof el.scrollTo === "function") {
+        smoothScroll.current = setTimeout(endSmoothScroll, SMOOTH_SCROLL_MAX_MS);
+        el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+      } else {
+        el.scrollTop = el.scrollHeight;
+      }
+    },
+    [endSmoothScroll],
+  );
 
   useLayoutEffect(() => {
     const last = messages.at(-1);
@@ -128,9 +170,18 @@ export function MessageList({ messages, partnerTyping, onRetry }: MessageListPro
         tabIndex={0}
         onScroll={(event) => {
           const el = event.currentTarget;
-          atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight <= NEAR_BOTTOM_PX;
-          if (atBottom.current) setUnread(0);
+          const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight <= NEAR_BOTTOM_PX;
+          if (smoothScroll.current !== null) {
+            if (nearBottom) endSmoothScroll();
+            return;
+          }
+          atBottom.current = nearBottom;
+          if (nearBottom) setUnread(0);
         }}
+        // The user taking over (wheel, touch) or the browser finishing ends the programmatic scroll.
+        onWheel={endSmoothScroll}
+        onTouchStart={endSmoothScroll}
+        onScrollEnd={endSmoothScroll}
         className="h-full overflow-y-auto overscroll-contain px-4 py-4"
       >
         {messages.length === 0 && (
@@ -140,15 +191,12 @@ export function MessageList({ messages, partnerTyping, onRetry }: MessageListPro
         )}
         <ol className="flex flex-col gap-3">
           {messages.map((m) => (
-            <li
+            <MessageRow
               key={m.key}
-              className={m.author === "own" ? "flex flex-col items-end gap-1" : "flex flex-col"}
-            >
-              <Bubble author={m.author} text={m.text} />
-              {m.author === "own" && (
-                <OwnStatus message={m} showSent={m.key === lastSentKey} onRetry={onRetry} />
-              )}
-            </li>
+              message={m}
+              showSent={m.key === lastSentKey}
+              onRetry={onRetry}
+            />
           ))}
         </ol>
         {partnerTyping && (

@@ -3,6 +3,7 @@ import {
   type ChatState,
   chatReducer,
   createChatState,
+  MAX_HISTORY,
   type OwnChatMessage,
 } from "../../../src/client/features/chat/chatState";
 import { checkDraft, normalizeDraft } from "../../../src/client/features/chat/draft";
@@ -87,7 +88,7 @@ describe("chatReducer", () => {
     expect(fail("internal_error")).toMatchObject({ failure: "error", canRetry: true });
   });
 
-  it("retries a failed message under a new id at the end of the list", () => {
+  it("retries a failed message under the same id at the end of the list", () => {
     let state = chatReducer(sent("first", "a1"), {
       type: "server",
       now: 0,
@@ -98,22 +99,21 @@ describe("chatReducer", () => {
       now: 0,
       event: { v: 1, type: "chat.message", matchId: MATCH, text: "partner", sentAt: 2 },
     });
-    state = chatReducer(state, { type: "retry", key: "a1", clientMsgId: "a2" });
+    state = chatReducer(state, { type: "retry", key: "a1" });
     expect(state.messages.map((m) => m.text)).toEqual(["partner", "first"]);
     expect(own(state)).toEqual({
       author: "own",
       key: "a1",
-      clientMsgId: "a2",
+      clientMsgId: "a1",
       text: "first",
       status: "sending",
     });
-    // An ack for the old id no longer matches.
-    const stale = chatReducer(state, {
+    const acked = chatReducer(state, {
       type: "server",
       now: 0,
       event: { v: 1, type: "chat.ack", matchId: MATCH, clientMsgId: "a1", sentAt: 3 },
     });
-    expect(own(stale).status).toBe("sending");
+    expect(own(acked).status).toBe("sent");
   });
 
   it("refuses to retry a rate-limited message before retry_ready", () => {
@@ -129,7 +129,7 @@ describe("chatReducer", () => {
         retryAfterMs: 10,
       },
     });
-    expect(chatReducer(state, { type: "retry", key: "a1", clientMsgId: "a2" })).toBe(state);
+    expect(chatReducer(state, { type: "retry", key: "a1" })).toBe(state);
     state = chatReducer(state, { type: "retry_ready", key: "a1" });
     expect(own(state).canRetry).toBe(true);
   });
@@ -158,9 +158,45 @@ describe("chatReducer", () => {
     expect(afterMessage.partnerTyping).toBe(false);
   });
 
-  it("fails every unacknowledged message when the connection drops", () => {
-    const state = chatReducer(sent(), { type: "disconnected" });
-    expect(own(state)).toMatchObject({ status: "failed", failure: "error", canRetry: true });
+  it("fails unacknowledged messages without retry when the connection drops", () => {
+    let state = chatReducer(sent("acked", "a1"), {
+      type: "server",
+      now: 0,
+      event: { v: 1, type: "chat.ack", matchId: MATCH, clientMsgId: "a1", sentAt: 1 },
+    });
+    state = chatReducer(state, { type: "send", clientMsgId: "a2", text: "pending" });
+    state = chatReducer(state, { type: "disconnected" });
+    expect(own(state, 0).status).toBe("sent");
+    expect(own(state, 1)).toMatchObject({
+      status: "failed",
+      failure: "disconnected",
+      canRetry: false,
+    });
+    // The chat is over: retry is refused.
+    expect(chatReducer(state, { type: "retry", key: "a2" })).toBe(state);
+  });
+
+  it("keeps unchanged messages by identity and caps the history", () => {
+    let state = sent("first", "a1");
+    const first = state.messages[0];
+    state = chatReducer(state, { type: "send", clientMsgId: "a2", text: "second" });
+    state = chatReducer(state, {
+      type: "server",
+      now: 0,
+      event: { v: 1, type: "chat.ack", matchId: MATCH, clientMsgId: "a2", sentAt: 1 },
+    });
+    expect(state.messages[0]).toBe(first);
+
+    for (let i = 0; i < MAX_HISTORY; i++) {
+      state = chatReducer(state, {
+        type: "server",
+        now: 0,
+        event: { v: 1, type: "chat.message", matchId: MATCH, text: `m${i}`, sentAt: i },
+      });
+    }
+    expect(state.messages).toHaveLength(MAX_HISTORY);
+    expect(state.messages[0]?.text).toBe("m0");
+    expect(state.messages.at(-1)?.text).toBe(`m${MAX_HISTORY - 1}`);
   });
 });
 

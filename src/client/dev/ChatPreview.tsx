@@ -6,8 +6,9 @@ import { ChatPage } from "../pages/ChatPage";
 
 /**
  * Dev-only chat preview with a mock server (no network). Open `/?gallery&chat` while running
- * `pnpm dev`. Messages containing "fail", "rate" or "end" are rejected with `internal_error`,
- * `rate_limited` or `stale_match`; anything else is acknowledged and answered by the mock partner.
+ * `pnpm dev`. Messages starting with the commands `/fail`, `/rate` or `/end` are rejected with
+ * `internal_error`, `rate_limited` or `stale_match`; anything else is acknowledged and answered
+ * by the mock partner.
  */
 export function ChatPreview() {
   const fullScreen = new URLSearchParams(window.location.search).has("chat");
@@ -85,7 +86,7 @@ const seed: ChatMessage[] = [
     author: "own",
     key: "seed-o4",
     clientMsgId: "seed-o4",
-    text: "電波が悪いときのメッセージ",
+    text: "一時的なエラーのメッセージ",
     status: "failed",
     failure: "error",
     canRetry: true,
@@ -115,9 +116,10 @@ function ChatDemo() {
     const { clientMsgId, text } = event;
     const reject = (code: "internal_error" | "stale_match") =>
       later(500, () => receive({ v: 1, type: "error", code, fatal: false, clientMsgId }));
-    if (text.includes("fail")) return reject("internal_error");
-    if (text.includes("end")) return reject("stale_match");
-    if (text.includes("rate")) {
+    const command = text.split(/\s/, 1)[0];
+    if (command === "/fail") return reject("internal_error");
+    if (command === "/end") return reject("stale_match");
+    if (command === "/rate") {
       later(500, () =>
         receive({
           v: 1,

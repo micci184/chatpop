@@ -124,6 +124,20 @@ describe("ChatPage: sending", () => {
     expect(sends()).toHaveLength(1);
   });
 
+  it("keeps focus in the textarea when the send button is pressed, without typing: false first", () => {
+    vi.useFakeTimers();
+    const input = setup();
+    input.focus();
+    fireEvent.change(input, { target: { value: "hi" } });
+    act(() => vi.advanceTimersByTime(LIMITS.typingMinIntervalMs));
+    const button = screen.getByRole("button", { name: "送信" });
+    // The default action of pointerdown (moving focus) is cancelled.
+    expect(fireEvent.pointerDown(button)).toBe(false);
+    fireEvent.click(button);
+    expect(sendSpy.mock.calls.map(([e]) => e.type)).toEqual(["chat.typing", "chat.send"]);
+    expect(document.activeElement).toBe(input);
+  });
+
   it("does not send a blank draft", async () => {
     const input = setup();
     await userEvent.type(input, "   {Enter}");
@@ -135,6 +149,10 @@ describe("ChatPage: sending", () => {
 describe("ChatPage: validation", () => {
   it("shows inline errors from the shared text rules and blocks sending", () => {
     const input = setup();
+    // The live region exists before any error, so its first message is announced.
+    const errorRegion = document.getElementById(`${input.id}-error`) as HTMLElement | null;
+    expect(errorRegion?.getAttribute("aria-live")).toBe("polite");
+    expect(errorRegion?.textContent).toBe("");
     const send = screen.getByRole("button", { name: "送信" }) as HTMLButtonElement;
 
     fireEvent.change(input, { target: { value: "あ".repeat(LIMITS.messageMaxCodePoints + 1) } });
@@ -225,7 +243,8 @@ describe("ChatPage: failures", () => {
 
     expect(sends()).toHaveLength(2);
     expect(sends()[1]?.text).toBe("hello");
-    expect(sends()[1]?.clientMsgId).not.toBe(id);
+    // Same correlation id, so the server could recognize a duplicate.
+    expect(sends()[1]?.clientMsgId).toBe(id);
     expect(screen.getByText("送信中…")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "再送信" })).toBeNull();
   });
@@ -245,6 +264,15 @@ describe("ChatPage: failures", () => {
     receive({ v: 1, type: "error", code: "stale_match", fatal: false, clientMsgId: second });
     expect(screen.getByText("会話が終了したため送信できませんでした。")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "再送信" })).toBeNull();
+  });
+
+  it("shows a lost connection as a failure without retry", () => {
+    const input = setup();
+    sendOne(input);
+    act(() => controller.disconnected());
+    expect(screen.getByText("接続が切れたため送信できませんでした。")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "再送信" })).toBeNull();
+    expect(sends()).toHaveLength(1);
   });
 
   it("announces a failed send in the live region", () => {
@@ -354,6 +382,30 @@ describe("ChatPage: scrolling and announcements", () => {
     fireEvent.change(input, { target: { value: "mine" } });
     fireEvent.keyDown(input, { key: "Enter" });
     expect(scroller.top).toBe(700);
+  });
+
+  it("ignores intermediate scroll events of the smooth jump to new messages", () => {
+    setup();
+    const scroller = mockScroller();
+    // A smooth scroll that only starts moving (the browser animates the rest).
+    Object.defineProperty(scroller.log, "scrollTo", { configurable: true, value: () => {} });
+    scroller.top = 0;
+    fireEvent.scroll(scroller.log);
+    partnerSays("one");
+    fireEvent.click(screen.getByRole("button", { name: "新しいメッセージ 1件" }));
+
+    scroller.top = 300;
+    fireEvent.scroll(scroller.log);
+    // Still treated as following: a new message does not bring the jump button back.
+    partnerSays("two");
+    expect(screen.queryByRole("button", { name: /新しいメッセージ/ })).toBeNull();
+
+    // Once the scroll has ended, scrolling up is the user's again.
+    fireEvent(scroller.log, new Event("scrollend"));
+    scroller.top = 0;
+    fireEvent.scroll(scroller.log);
+    partnerSays("three");
+    expect(screen.getByRole("button", { name: "新しいメッセージ 1件" })).toBeTruthy();
   });
 
   it("announces partner messages but not own sends", () => {

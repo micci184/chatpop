@@ -17,9 +17,11 @@ import type {
  * - `rate_limited`: over `LIMITS.messageRate`; retry becomes possible after `retryAfterMs`
  * - `ended`: `stale_match`, the chat ended before the server saw the message; no retry
  * - `invalid`: `message_invalid`, the server rejected the text; no retry
- * - `error`: any other non-fatal error, or the connection was lost; retry allowed
+ * - `error`: any other non-fatal error (e.g. `internal_error`); retry allowed
+ * - `disconnected`: the connection dropped before `chat.ack`. Losing the connection ends the chat
+ *   and the server never restores it (protocol §4), so there is nothing to retry against.
  */
-export type SendFailure = "rate_limited" | "ended" | "invalid" | "error";
+export type SendFailure = "rate_limited" | "ended" | "invalid" | "error" | "disconnected";
 
 /** `sent` means the server accepted and relayed the message (`chat.ack`), not that the partner read it. */
 export type OwnMessageStatus = "sending" | "sent" | "failed";
@@ -28,7 +30,10 @@ export interface OwnChatMessage {
   author: "own";
   /** Stable local key (React key); survives retries. */
   key: string;
-  /** Correlation id of the latest `chat.send` attempt. A retry gets a new one. */
+  /**
+   * Correlation id of the `chat.send`. A retry reuses it, so a server that already accepted the
+   * first attempt can recognize the duplicate (dedupe is not implemented yet; see I-09 / I-11).
+   */
   clientMsgId: ClientMessageId;
   text: string;
   status: OwnMessageStatus;
@@ -73,14 +78,28 @@ export type ChatAction =
   | { type: "server"; event: ChatServerEvent; now: number }
   /** The user sent a (validated, normalized) message; `chat.send` goes out with `clientMsgId`. */
   | { type: "send"; clientMsgId: ClientMessageId; text: string }
-  /** Send a failed message again under a new correlation id; it moves to the end of the list. */
-  | { type: "retry"; key: string; clientMsgId: ClientMessageId }
+  /** Send a failed message again under the same correlation id; it moves to the end of the list. */
+  | { type: "retry"; key: string }
   /** A rate-limited message may be retried now. */
   | { type: "retry_ready"; key: string }
   /** The partner typing indicator expired (only if `seq` is still the latest). */
   | { type: "typing_expired"; seq: number }
-  /** The connection dropped (I-18): every unacknowledged message is marked failed. */
+  /**
+   * The connection dropped (I-18): every unacknowledged message fails as `disconnected`, without
+   * retry, because the chat is over (protocol §4).
+   */
   | { type: "disconnected" };
+
+/**
+ * Messages kept in memory per chat. Older ones are dropped from the top so long chats stay cheap
+ * to render; nothing is persisted anyway.
+ */
+export const MAX_HISTORY = 500;
+
+function append(messages: readonly ChatMessage[], message: ChatMessage): ChatMessage[] {
+  const next = [...messages, message];
+  return next.length > MAX_HISTORY ? next.slice(next.length - MAX_HISTORY) : next;
+}
 
 export function createChatState(
   matchId: MatchId,
@@ -117,8 +136,8 @@ function updateOwn(
 }
 
 /** Strip failure fields when a message leaves the `failed` state. */
-function pending(m: OwnChatMessage, clientMsgId: ClientMessageId): OwnChatMessage {
-  return { author: "own", key: m.key, clientMsgId, text: m.text, status: "sending" };
+function pending(m: OwnChatMessage): OwnChatMessage {
+  return { author: "own", key: m.key, clientMsgId: m.clientMsgId, text: m.text, status: "sending" };
 }
 
 function reduceServer(state: ChatState, event: ChatServerEvent, now: number): ChatState {
@@ -129,15 +148,12 @@ function reduceServer(state: ChatState, event: ChatServerEvent, now: number): Ch
     case "chat.message":
       return {
         ...state,
-        messages: [
-          ...state.messages,
-          {
-            author: "partner",
-            key: `p${state.nextPartnerKey}`,
-            text: event.text,
-            sentAt: event.sentAt,
-          },
-        ],
+        messages: append(state.messages, {
+          author: "partner",
+          key: `p${state.nextPartnerKey}`,
+          text: event.text,
+          sentAt: event.sentAt,
+        }),
         // A message ends the partner's typing burst.
         partnerTyping: false,
         nextPartnerKey: state.nextPartnerKey + 1,
@@ -146,7 +162,7 @@ function reduceServer(state: ChatState, event: ChatServerEvent, now: number): Ch
       return updateOwn(
         state,
         (m) => m.clientMsgId === event.clientMsgId && m.status === "sending",
-        (m) => ({ ...pending(m, m.clientMsgId), status: "sent", sentAt: event.sentAt }),
+        (m) => ({ ...pending(m), status: "sent", sentAt: event.sentAt }),
       );
     case "chat.typing":
       return event.typing
@@ -180,16 +196,13 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
     case "send":
       return {
         ...state,
-        messages: [
-          ...state.messages,
-          {
-            author: "own",
-            key: action.clientMsgId,
-            clientMsgId: action.clientMsgId,
-            text: action.text,
-            status: "sending",
-          },
-        ],
+        messages: append(state.messages, {
+          author: "own",
+          key: action.clientMsgId,
+          clientMsgId: action.clientMsgId,
+          text: action.text,
+          status: "sending",
+        }),
       };
     case "retry": {
       const target = state.messages.find(
@@ -198,10 +211,7 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
       if (target?.status !== "failed" || !target.canRetry) return state;
       return {
         ...state,
-        messages: [
-          ...state.messages.filter((m) => m !== target),
-          pending(target, action.clientMsgId),
-        ],
+        messages: [...state.messages.filter((m) => m !== target), pending(target)],
       };
     }
     case "retry_ready":
@@ -219,7 +229,7 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
         ...updateOwn(
           state,
           (m) => m.status === "sending",
-          (m) => ({ ...m, status: "failed", failure: "error", canRetry: true }),
+          (m) => ({ ...m, status: "failed", failure: "disconnected", canRetry: false }),
         ),
         partnerTyping: false,
       };

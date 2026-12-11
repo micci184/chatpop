@@ -26,21 +26,40 @@ export interface ChatPageProps {
   onReport: () => void;
 }
 
+interface ViewportBox {
+  height: number;
+  offsetTop: number;
+}
+
 /**
- * Height of the visible viewport. `100dvh` is the baseline; where the soft keyboard shrinks only
- * the visual viewport (iOS Safari), its height keeps the composer above the keyboard.
+ * The visible viewport while it differs from the layout viewport only because of the soft
+ * keyboard. `100dvh` is the baseline (and, with `interactive-widget=resizes-content` in
+ * index.html, already correct on Chrome for Android). iOS Safari shrinks and scrolls only the
+ * visual viewport, so its height and `offsetTop` keep the composer above the keyboard there.
+ * Pinch-zoom also changes the visual viewport; it is ignored (scale ≠ 1). Not yet verified on a
+ * real iOS device.
  */
-function useVisualViewportHeight(): number | null {
-  const [height, setHeight] = useState<number | null>(null);
+function useKeyboardViewport(): ViewportBox | null {
+  const [box, setBox] = useState<ViewportBox | null>(null);
   useEffect(() => {
     const viewport = window.visualViewport;
     if (!viewport) return;
-    const update = () => setHeight(viewport.height);
+    const update = () => {
+      const zoomed = Math.abs(viewport.scale - 1) > 0.01;
+      const keyboard = viewport.height < window.innerHeight - 1 || viewport.offsetTop > 0;
+      setBox(
+        !zoomed && keyboard ? { height: viewport.height, offsetTop: viewport.offsetTop } : null,
+      );
+    };
     update();
     viewport.addEventListener("resize", update);
-    return () => viewport.removeEventListener("resize", update);
+    viewport.addEventListener("scroll", update);
+    return () => {
+      viewport.removeEventListener("resize", update);
+      viewport.removeEventListener("scroll", update);
+    };
   }, []);
-  return height;
+  return box;
 }
 
 /** Chat screen: top bar with the end menu, the conversation, and the fixed composer. */
@@ -54,12 +73,19 @@ export function ChatPage({
   onBlock,
   onReport,
 }: ChatPageProps) {
-  const viewportHeight = useVisualViewportHeight();
+  const keyboardViewport = useKeyboardViewport();
 
   return (
     <div
-      className="flex h-dvh w-full justify-center overflow-hidden bg-background"
-      style={viewportHeight ? { height: viewportHeight } : undefined}
+      className="fixed inset-x-0 top-0 flex h-dvh w-full justify-center overflow-hidden bg-background"
+      style={
+        keyboardViewport
+          ? {
+              height: keyboardViewport.height,
+              transform: `translateY(${keyboardViewport.offsetTop}px)`,
+            }
+          : undefined
+      }
     >
       <main className="flex h-full w-full max-w-content flex-col bg-surface pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] sm:shadow-raised">
         <ChatHeader onLeave={onLeave} onBlock={onBlock} onReport={onReport} />

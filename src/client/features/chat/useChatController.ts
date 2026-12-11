@@ -19,7 +19,10 @@ export interface ChatControllerOptions {
   send: (event: ClientEvent) => void;
   /** Messages to start with (dev preview, tests). */
   initialMessages?: readonly ChatMessage[];
-  /** Correlation id factory for `chat.send`; defaults to `crypto.randomUUID()`. */
+  /**
+   * Correlation id factory for `chat.send`; defaults to `crypto.randomUUID()`, with a
+   * `getRandomValues` fallback where it is missing (plain-http LAN dev URLs are not secure contexts).
+   */
   createId?: () => ClientMessageId;
 }
 
@@ -27,11 +30,15 @@ export interface ChatController {
   state: ChatState;
   /** Feed a server event (`chat.message`, `chat.ack`, `chat.typing`, `error`). */
   receive: (event: ChatServerEvent) => void;
-  /** The connection dropped: unacknowledged messages become failed (retryable). */
+  /**
+   * The connection dropped. Unacknowledged messages fail as `disconnected` without retry: losing
+   * the connection ends the chat and the server never restores it (protocol §4). I-18 calls this
+   * before moving to the end / error screen.
+   */
   disconnected: () => void;
   /** Send a validated message. Text that breaks the shared rules is ignored. */
   sendMessage: (text: string) => void;
-  /** Re-send a failed message whose `canRetry` is true. */
+  /** Re-send a failed message whose `canRetry` is true, under its original `clientMsgId`. */
   retry: (key: string) => void;
   /** Report the local typing state; throttled to one `chat.typing` per `LIMITS.typingMinIntervalMs`. */
   setTyping: (typing: boolean) => void;
@@ -39,7 +46,11 @@ export interface ChatController {
   leave: () => void;
 }
 
-const defaultCreateId = () => crypto.randomUUID();
+function defaultCreateId(): ClientMessageId {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
 
 /**
  * Chat state machine for one match: applies server events, emits client events, owns the timers
@@ -153,13 +164,12 @@ export function useChatController({
         (m): m is OwnChatMessage => m.author === "own" && m.key === key,
       );
       if (target?.status !== "failed" || !target.canRetry) return;
-      const clientMsgId = createIdRef.current();
-      dispatch({ type: "retry", key, clientMsgId });
+      dispatch({ type: "retry", key });
       sendRef.current({
         v: PROTOCOL_VERSION,
         type: "chat.send",
         matchId,
-        clientMsgId,
+        clientMsgId: target.clientMsgId,
         text: target.text,
       });
     },

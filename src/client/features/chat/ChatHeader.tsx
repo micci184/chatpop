@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Button, Dialog } from "../../components";
 import { cx } from "../../lib/cx";
-import { MoreIcon, PartnerIcon } from "./icons";
+import { FlagIcon, MoreIcon, PartnerIcon } from "./icons";
 
 export interface ChatHeaderProps {
   /** Confirmed "end chat" (sends `chat.leave`). */
@@ -106,9 +106,11 @@ export function ChatHeader({ onLeave, onBlock, onReport }: ChatHeaderProps) {
           <li>
             <button
               type="button"
-              className={cx(itemClass, "text-danger")}
+              className={cx(itemClass, "gap-2 text-text")}
               onClick={() => choose(onReport)}
             >
+              {/* Danger stays on the icon only: danger text on the accent hover fails AA (4.39:1). */}
+              <FlagIcon className="size-5 shrink-0 text-danger" />
               通報する
             </button>
           </li>

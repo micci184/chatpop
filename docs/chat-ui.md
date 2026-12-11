@@ -13,10 +13,11 @@ the block / report flows I-21.
 | Controller | `src/client/features/chat/useChatController.ts` | Owns the reducer and timers, builds client events (`chat.send`, `chat.typing`, `chat.leave`) and hands them to an injected `send(event)`. Mount one per match. |
 | Draft rules | `src/client/features/chat/draft.ts` | CRLF/CR → LF, trim, then the shared `findTextProblem` (docs/protocol.md §3) with Japanese error text. |
 | Parts | `ChatHeader`, `MessageList`, `Composer`, `ChatAnnouncer` | Top bar + end menu, conversation + scroll handling, input, screen-reader announcements. |
-| Dev preview | `src/client/dev/ChatPreview.tsx` | Mock server; open `/?gallery&chat` under `pnpm dev`. Text containing `fail` / `rate` / `end` is rejected with `internal_error` / `rate_limited` / `stale_match`. |
+| Dev preview | `src/client/dev/ChatPreview.tsx` | Mock server; open `/?gallery&chat` under `pnpm dev`. Text starting with `/fail` / `/rate` / `/end` is rejected with `internal_error` / `rate_limited` / `stale_match`. |
 
 I-18 wiring sketch: `const chat = useChatController({ matchId, send: (e) => ws.send(encodeEvent(e)) })`,
-feed decoded chat events to `chat.receive(event)`, call `chat.disconnected()` when the socket drops, and render
+feed decoded chat events to `chat.receive(event)`, call `chat.disconnected()` when the socket drops (then move to the
+end / error screen: a lost connection ends the chat, protocol §4), and render
 `<ChatPage messages={chat.state.messages} partnerTyping={chat.state.partnerTyping} … />` with `key={matchId}`.
 
 ## Decisions
@@ -31,6 +32,11 @@ feed decoded chat events to `chat.receive(event)`, call `chat.disconnected()` wh
   (Chrome, Firefox), `keyCode === 229` (Safari fires the confirming keydown *after* `compositionend` with
   `isComposing === false`), and a `compositionstart` / `compositionend` flag for anything that reports neither.
 - The screen-reader hint on the textarea states the active behaviour.
+
+### End menu
+
+Leave (with a confirmation dialog), block and report. The report item keeps its label in `text` and shows a
+danger-colored flag icon: danger text on the accent hover would be 4.39:1, below AA (see design-tokens.md).
 
 ### Rendering and links
 
@@ -50,10 +56,13 @@ feed decoded chat events to `chat.receive(event)`, call `chat.disconnected()` wh
 | failed `rate_limited` | 送信が続いたため送れませんでした… + 再送信 (disabled until `retryAfterMs` passes) | Over `LIMITS.messageRate` |
 | failed `ended` | 会話が終了したため送信できませんでした。 (no retry) | `stale_match` |
 | failed `invalid` | 送信できない内容のため送信できませんでした。 (no retry) | `message_invalid` |
-| failed `error` | 送信できませんでした。 + 再送信 | Other non-fatal error, or the connection dropped |
+| failed `error` | 送信できませんでした。 + 再送信 | Other non-fatal error (e.g. `internal_error`) |
+| failed `disconnected` | 接続が切れたため送信できませんでした。 (no retry) | The connection dropped before `chat.ack`. Losing the connection ends the chat and the server never restores it (protocol §4), so a retry could only hit `stale_match` or a dead socket. |
 
-A retry re-sends the same text under a new `clientMsgId` and moves the message to the end, matching the order
-the partner sees. Failure text uses an icon and words, not color alone.
+A retry re-sends the same text under the **same** `clientMsgId` and moves the message to the end, matching the
+order the partner sees. Reusing the id lets the server recognize a duplicate if the first attempt was in fact
+accepted; server-side dedupe is not implemented yet (note for I-09 / I-11). Failure text uses an icon and words,
+not color alone.
 
 ### Typing
 
@@ -63,26 +72,37 @@ the partner sees. Failure text uses an icon and words, not color alone.
 - Own typing is reported with a leading + trailing throttle: at most one `chat.typing` per
   `LIMITS.typingMinIntervalMs`, and the final state (usually `false`) still goes out once the interval passes.
   Sending a message resets it without an extra `typing:false` (the partner's indicator clears on the message).
+  Blurring the textarea reports `typing:false`; the send button cancels its `pointerdown` so pressing it keeps
+  focus (and the soft keyboard) in the textarea and does not blur first. Reaching the button with Tab does blur,
+  so that path sends `typing:false` before `chat.send`.
 
 ### Validation
 
 The composer checks the normalized draft with the shared rules on every change: over
 `LIMITS.messageMaxCodePoints` code points, more than `LIMITS.messageMaxLineBreaks` line breaks, forbidden
 characters (controls, bidi overrides, …) and text made only of invisible characters each produce an inline error
-linked with `aria-describedby`, and disable sending. A blank draft just disables sending. A code-point counter
+linked with `aria-describedby`, and disable sending. The error element is always mounted (visually hidden while
+empty) so its polite live region is registered before the first error appears. A blank draft just disables sending. A code-point counter
 appears from 80 % of the limit. The input is not truncated or rewritten; the user decides what to remove.
 
 ### Scrolling and announcements
 
 - The list follows new content only while the user is within 48px of the bottom, or when the user sends.
-  Otherwise the position is kept and a 「新しいメッセージ N件」 button jumps down (smooth unless Reduced Motion).
+  Otherwise the position is kept and a 「新しいメッセージ N件」 button jumps down (smooth unless Reduced Motion;
+  scroll events of that programmatic smooth scroll are ignored until it reaches the bottom, `scrollend`, a wheel /
+  touch, or 1 s).
 - The scroll area is a labelled, focusable `section` (keyboard scrolling). It is not `role="log"`, so own
   messages and status changes are not read out.
 - One polite live region announces new partner messages (「相手: …」; the latest with a count when several
   arrive together) and failed sends. History present at mount is not announced.
+- Rows are memoized (`React.memo`); the reducer keeps unchanged messages by identity. At most `MAX_HISTORY`
+  (500) messages are kept per chat; older ones drop off the top, which also bounds the announcer's per-update scan.
 
 ### Mobile
 
-The screen is `100dvh`; where the visual viewport is smaller (iOS soft keyboard), its height is used so the
-composer stays above the keyboard. Header and composer pad with `env(safe-area-inset-*)`. On wide screens the
+The screen is a fixed `100dvh` box. `index.html` sets `interactive-widget=resizes-content`, so Chrome for Android
+resizes the layout viewport (and `dvh`) for the soft keyboard. iOS Safari shrinks and scrolls only the visual
+viewport; while it is smaller than the window or scrolled, the screen takes its `height` and follows its `offsetTop`,
+so the composer stays above the keyboard. Pinch-zoom (`visualViewport.scale ≠ 1`) is ignored. Neither path has been
+verified on a real device yet. Header and composer pad with `env(safe-area-inset-*)`. On wide screens the
 column is centered at `--content-max` (560px).

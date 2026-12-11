@@ -67,3 +67,14 @@ export function AlertIcon({ className }: IconProps) {
     </svg>
   );
 }
+
+export function FlagIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" className={className}>
+      <path
+        fill="currentColor"
+        d="M5 2.75a1 1 0 0 1 1 1V4h11.4a1 1 0 0 1 .85 1.53L16.2 9l2.05 3.47a1 1 0 0 1-.85 1.53H6v6.25a1 1 0 1 1-2 0V3.75a1 1 0 0 1 1-1Z"
+      />
+    </svg>
+  );
+}

@@ -72,11 +72,14 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
       }}
       className="flex flex-col gap-2 border-t-2 border-accent bg-surface px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
     >
-      {check.error && (
-        <p id={errorId} aria-live="polite" className="font-bold text-danger">
-          {check.error}
-        </p>
-      )}
+      {/* Always mounted, so screen readers register the live region before an error appears. */}
+      <p
+        id={errorId}
+        aria-live="polite"
+        className={cx("font-bold text-danger", !check.error && "sr-only")}
+      >
+        {check.error}
+      </p>
       <div className="flex items-end gap-2">
         <label htmlFor={id} className="sr-only">
           メッセージ
@@ -110,7 +113,14 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
             "focus-visible:border-primary focus-visible:outline-offset-0 aria-invalid:border-danger",
           )}
         />
-        <Button type="submit" disabled={!check.sendable} className="shrink-0 px-4">
+        <Button
+          type="submit"
+          disabled={!check.sendable}
+          className="shrink-0 px-4"
+          // Keep focus (and the soft keyboard) in the textarea: no blur, so no extra
+          // `typing: false` before `chat.send`, and no keyboard flicker on iOS.
+          onPointerDown={(event) => event.preventDefault()}
+        >
           <SendIcon className="size-5" />
           送信
         </Button>
