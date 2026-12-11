@@ -13,6 +13,10 @@ import { type TurnstileResult, verifyTurnstile } from "./turnstile";
  *    deployed bundle (checked by tests/integration/routing/turnstile-build.test.ts against a real build);
  * 2. the request targets a loopback host (`localhost`, `*.localhost`, `127.0.0.1`, `[::1]`).
  *
+ * `import.meta.env.DEV` follows Vite's mode, which follows `NODE_ENV`: deployable builds must run with `NODE_ENV`
+ * unset or `production`. TODO(I-32): build with `NODE_ENV=production` in the deploy workflow and run
+ * tests/integration/routing/turnstile-build.test.ts before deploying.
+ *
  * Anywhere else a test secret key is a misconfiguration (`TurnstileSecretError`, 500), never a pass.
  * No runtime variable can relax this: a deployable switch would be one mistake away from production.
  */

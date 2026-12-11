@@ -228,6 +228,12 @@ describe("POST /api/session — Turnstile", () => {
     ],
     ["a hostname mismatch", () => json({ ...PROD_ANSWER, hostname: "evil.example" })],
     ["an action mismatch", () => json({ ...PROD_ANSWER, action: "login" })],
+  ])("rejects the token on %s (403)", async (_, make) => {
+    answerSiteverify(make);
+    await expectError(await call(postSession(PROD), prodEnv()), 403, "turnstile_failed");
+  });
+
+  it.each([
     ["HTTP 500", () => json(PROD_ANSWER, 500)],
     ["a malformed answer", () => new Response("not json")],
     [
@@ -236,10 +242,10 @@ describe("POST /api/session — Turnstile", () => {
         throw new TypeError("network down");
       },
     ],
-  ])("fails closed on %s", async (_, make) => {
+  ])("fails closed as an outage on %s (503)", async (_, make) => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     answerSiteverify(make);
-    await expectError(await call(postSession(PROD), prodEnv()), 403, "turnstile_failed");
+    await expectError(await call(postSession(PROD), prodEnv()), 503, "service_unavailable");
   });
 
   it("rejects a replayed token", async () => {

@@ -91,10 +91,14 @@ sessionRoutes.post("/", async (c) => {
 
   await assertSessionSecret(c.env.SESSION_SECRET);
   // Throws TurnstileSecretError (500) before any network call if the secret is missing or a test key
-  // outside local development. Every failure reason maps to the same 403; reasons stay internal.
+  // outside local development. Siteverify being down is 503 (an outage for everyone, still fail closed);
+  // every rejection of the token is the same 403. Finer reasons stay internal.
   const verifyHuman = resolveVerifyHuman(c.req.url, c.env.TURNSTILE_SECRET_KEY);
   const verdict = await verifyHuman(body.data.turnstileToken);
   if (!verdict.success) {
+    if (verdict.reason === "unavailable" || verdict.reason === "invalid_response") {
+      return c.json(errorBody("service_unavailable"), 503);
+    }
     return c.json(errorBody("turnstile_failed"), 403);
   }
 

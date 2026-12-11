@@ -15,20 +15,31 @@ import { isTurnstileTestKey } from "../../shared/turnstile";
 
 export const SITEVERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 
-/** Siteverify answers in well under a second; past this the user is better served by a retry. */
-export const SITEVERIFY_TIMEOUT_MS = 5_000;
+/** Per attempt. Siteverify answers in well under a second; past this the user is better served by a retry. */
+export const SITEVERIFY_TIMEOUT_MS = 3_000;
+
+/**
+ * Attempts per token. A network error, timeout, 5xx or `internal-error` is retried once with the same
+ * `idempotency_key`, as Cloudflare recommends, so the retry cannot count as a second redemption of the token.
+ * Worst case for the user: 2 × {@link SITEVERIFY_TIMEOUT_MS}.
+ */
+export const SITEVERIFY_ATTEMPTS = 2;
 
 /** Turnstile tokens are valid for 300 s; a token is never worth remembering for longer. */
 export const TOKEN_TTL_MS = 300_000;
 
-/** Why a token was rejected. Internal only: clients always see `403 turnstile_failed`. */
+/**
+ * Why a token was not accepted. Internal only: the route answers `503 service_unavailable` for `unavailable` and
+ * `invalid_response` (Siteverify itself failed: an outage for everyone, not the user's fault) and
+ * `403 turnstile_failed` for everything else.
+ */
 export type TurnstileFailure =
   | "replayed" // seen by this isolate before, or Siteverify said `timeout-or-duplicate`
   | "rejected" // `success: false` for any other reason
   | "hostname_mismatch"
   | "action_mismatch"
-  | "unavailable" // network error, timeout or non-2xx
-  | "invalid_response"; // not the JSON shape Siteverify documents
+  | "unavailable" // network error, timeout, 5xx or `internal-error`, after the retry
+  | "invalid_response"; // another non-2xx, or not the JSON shape Siteverify documents
 
 export type TurnstileResult = { success: true } | { success: false; reason: TurnstileFailure };
 
@@ -62,6 +73,10 @@ const OPERATOR_ERROR_CODES = new Set([
  * Per-isolate guard against replaying one token. Siteverify's own single-use check is eventually
  * consistent (two near-simultaneous validations can both pass), so each token is claimed here first.
  * Only a SHA-256 digest is kept, in memory, for the token's lifetime; nothing is persisted.
+ *
+ * Best effort and per isolate: other isolates and locations have their own map, and a token is claimed before
+ * Siteverify sees it (that is what closes the concurrent-replay window), so a flood of junk tokens can fill the
+ * map and evict genuine entries. Siteverify's own `timeout-or-duplicate` remains the real protection.
  */
 export class TokenReplayGuard {
   readonly #seen = new Map<string, number>();
@@ -131,6 +146,45 @@ function logOperatorEvent(category: string): void {
   console.warn(JSON.stringify({ event: "turnstile_siteverify", category }));
 }
 
+type SiteverifyAnswer = z.infer<typeof SiteverifyResponseSchema>;
+type Attempt =
+  | { kind: "answer"; answer: SiteverifyAnswer }
+  | { kind: "unavailable" }
+  | { kind: "invalid_response" };
+
+/** One Siteverify request. `unavailable` is worth retrying; `invalid_response` and answers are final. */
+async function callSiteverify(
+  body: URLSearchParams,
+  options: VerifyTurnstileOptions,
+): Promise<Attempt> {
+  let response: Response;
+  try {
+    response = await (options.fetch ?? fetch)(SITEVERIFY_URL, {
+      method: "POST",
+      body,
+      signal: AbortSignal.timeout(options.timeoutMs ?? SITEVERIFY_TIMEOUT_MS),
+    });
+  } catch {
+    return { kind: "unavailable" };
+  }
+  if (!response.ok) {
+    await response.body?.cancel();
+    return response.status >= 500 ? { kind: "unavailable" } : { kind: "invalid_response" };
+  }
+  let json: unknown;
+  try {
+    json = await response.json();
+  } catch {
+    return { kind: "invalid_response" };
+  }
+  const parsed = SiteverifyResponseSchema.safeParse(json);
+  if (!parsed.success) return { kind: "invalid_response" };
+  if (!parsed.data.success && parsed.data["error-codes"]?.includes("internal-error")) {
+    return { kind: "unavailable" };
+  }
+  return { kind: "answer", answer: parsed.data };
+}
+
 /** Validates `token` with Siteverify. Throws only {@link TurnstileSecretError}; every other failure is a result. */
 export async function verifyTurnstile(
   token: string,
@@ -151,36 +205,16 @@ export async function verifyTurnstile(
     response: token,
     idempotency_key: crypto.randomUUID(),
   });
-  let response: Response;
-  try {
-    response = await (options.fetch ?? fetch)(SITEVERIFY_URL, {
-      method: "POST",
-      body,
-      signal: AbortSignal.timeout(options.timeoutMs ?? SITEVERIFY_TIMEOUT_MS),
-    });
-  } catch {
-    logOperatorEvent("unavailable");
-    return { success: false, reason: "unavailable" };
+  let outcome: Attempt = { kind: "unavailable" };
+  for (let attempt = 0; attempt < SITEVERIFY_ATTEMPTS; attempt += 1) {
+    outcome = await callSiteverify(body, options);
+    if (outcome.kind !== "unavailable") break;
   }
-  if (!response.ok) {
-    await response.body?.cancel();
-    logOperatorEvent("unavailable");
-    return { success: false, reason: "unavailable" };
+  if (outcome.kind !== "answer") {
+    logOperatorEvent(outcome.kind);
+    return { success: false, reason: outcome.kind };
   }
-
-  let json: unknown;
-  try {
-    json = await response.json();
-  } catch {
-    logOperatorEvent("invalid_response");
-    return { success: false, reason: "invalid_response" };
-  }
-  const parsed = SiteverifyResponseSchema.safeParse(json);
-  if (!parsed.success) {
-    logOperatorEvent("invalid_response");
-    return { success: false, reason: "invalid_response" };
-  }
-  const result = parsed.data;
+  const result = outcome.answer;
   const errorCodes = result["error-codes"] ?? [];
 
   if (!result.success) {

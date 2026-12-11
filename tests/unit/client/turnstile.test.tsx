@@ -193,6 +193,30 @@ describe("LandingPage start flow", () => {
   });
 });
 
+describe("LandingPage outage", () => {
+  it("shows the unavailable copy, not a rejection, when the server answers 503", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () => new Response(JSON.stringify({ error: "service_unavailable" }), { status: 503 }),
+      ),
+    );
+    const onStart = vi.fn();
+    render(<LandingPage onStart={onStart} verification={{ siteKey: SITE_KEY }} />);
+    await userEvent.click(screen.getByRole("checkbox"));
+    await userEvent.click(screen.getByRole("button", { name: "はじめる" }));
+    await widgetCount(1);
+    await act(async () => {
+      lastWidget().callback?.("tok-1");
+    });
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toBe(VERIFICATION_COPY.maintenance),
+    );
+    expect(screen.getByRole("alert").textContent).not.toBe(VERIFICATION_COPY.rejected);
+    expect(onStart).not.toHaveBeenCalled();
+  });
+});
+
 describe("loadTurnstile", () => {
   it("injects the explicit-render script from challenges.cloudflare.com once", async () => {
     delete window.turnstile;

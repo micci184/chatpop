@@ -8,6 +8,9 @@ import { isTurnstileTestKey, TURNSTILE_TEST_SITE_KEYS } from "../../../shared/tu
  *   sitekey, so the real Siteverify path runs locally with the test secret from `.dev.vars.example`.
  * - Production builds have no fallback and never use a test sitekey: without a real one the start flow
  *   reports that verification is unavailable (the deployed key is set in I-32), so CI needs no secrets.
+ *
+ * TODO(I-32): `pnpm build` succeeds without a sitekey on purpose; the deploy workflow must check that
+ * `VITE_TURNSTILE_SITE_KEY` is set (and not a test key) before building a deployable bundle.
  */
 export function resolveSiteKey(
   configured: string | undefined,

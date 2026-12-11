@@ -184,15 +184,21 @@ tab creates a new connection (ADR-005) that must not reset counters or the reque
 - **Context.** Plan §7 requires a server-side Turnstile check before a session exists (I-19), failing closed, with
   hostname/action checks, no token reuse and no test keys in production.
 - **Server.** `src/server/security/turnstile.ts` POSTs `secret`, `response` and a fresh `idempotency_key` (form
-  encoded) to `https://challenges.cloudflare.com/turnstile/v0/siteverify` with a 5 s timeout. Only
-  `success: true` with `hostname` equal to the request's own hostname and `action` equal to `TURNSTILE_ACTION`
-  (`"start"`, `src/shared/turnstile`) passes. Network errors, timeouts, non-2xx, malformed JSON and
-  `success: false` all answer `403 turnstile_failed`; the reason stays internal. `cdata` is not used: the token is
+  encoded) to `https://challenges.cloudflare.com/turnstile/v0/siteverify` with a 3 s timeout per attempt. A network
+  error, timeout, 5xx or `internal-error` is retried once with the same `idempotency_key` (Cloudflare's
+  recommendation: the retry cannot count as a second redemption). Only `success: true` with `hostname` equal to the
+  request's own hostname and `action` equal to `TURNSTILE_ACTION` (`"start"`, `src/shared/turnstile`) passes.
+  Everything else fails closed: when Siteverify itself fails (still unreachable / slow / 5xx after the retry, other
+  non-2xx, malformed JSON) the answer is `503 service_unavailable`, an outage for everyone that the user can only
+  wait out; `success: false`, reuse and hostname/action mismatches answer `403 turnstile_failed`. Finer reasons stay
+  internal. `cdata` is not used: the token is
   already bound to this request by being single-use and posted straight from the widget callback.
 - **Replay.** Siteverify rejects reused tokens with `timeout-or-duplicate`, but its redemption check is eventually
   consistent. Each isolate therefore also claims a token's SHA-256 digest in a bounded in-memory map for the token's
-  300 s lifetime before calling Siteverify (`TokenReplayGuard`). It is per isolate and best effort; Siteverify stays
-  the authority. Nothing is persisted. Test secrets (local development only) skip it, because test sitekeys always
+  300 s lifetime before calling Siteverify (`TokenReplayGuard`, at most 10,000 entries). It is per isolate and best
+  effort: other isolates have their own map, and because a token is claimed before Siteverify sees it (which is what
+  closes the concurrent-replay window), a flood of junk tokens can fill the map and evict genuine entries.
+  Siteverify's `timeout-or-duplicate` is the real protection. Nothing is persisted. Test secrets (local development only) skip it, because test sitekeys always
   return the same dummy token; use the "spent" test secret from `.dev.vars.example` to see a replay locally.
 - **Privacy.** `remoteip` is not sent: Siteverify does not need it and the visitor's IP should not leave the Worker
   for a third party. Tokens, the secret and IPs are never logged; operator logs carry fixed categories only
@@ -206,6 +212,10 @@ tab creates a new connection (ADR-005) that must not reset counters or the reque
   code path with the public test keys from `.dev.vars.example`; the former "accept any token" stub is gone.
   `tests/integration/routing/turnstile-build.test.ts` builds the app as `pnpm build` does and checks that the
   exception is compiled out, that the SPA ships no test sitekey, and that a test secret is refused on localhost.
+  `import.meta.env.DEV` follows Vite's mode, which follows `NODE_ENV`: a build run with `NODE_ENV=development` (or
+  `test`) would keep the exception. Production builds must therefore run with `NODE_ENV` unset or `production`.
+  TODO(I-32): the deploy workflow must build with `NODE_ENV=production` and run
+  `tests/integration/routing/turnstile-build.test.ts` before deploying.
 - **Client.** The landing page runs the check after consent and the CTA (`src/client/features/turnstile`): the
   explicit-render script loads on demand from `challenges.cloudflare.com` (never proxied), the widget uses
   `appearance: interaction-only`, and its token goes straight to `POST /api/session`. Expiry, timeout, widget
@@ -213,5 +223,8 @@ tab creates a new connection (ADR-005) that must not reset counters or the reque
   show a plain-language alert and a retry button that renders a fresh widget. The sitekey comes from
   `VITE_TURNSTILE_SITE_KEY` at build time; development builds default to the "always passes" test sitekey and
   production builds refuse test sitekeys (no key → "verification unavailable"). Deployed keys are set in I-32.
+  `pnpm build` deliberately does not require `VITE_TURNSTILE_SITE_KEY` (CI has no secrets), so a production build
+  without it succeeds and only fails closed at runtime. TODO(I-32): the deploy workflow must check that
+  `VITE_TURNSTILE_SITE_KEY` is set, and is not a test sitekey, before building a deployable bundle.
 - **CSP (I-22).** Allow `https://challenges.cloudflare.com` in `script-src` and `frame-src` (or use a nonce with
   `strict-dynamic` on the script).

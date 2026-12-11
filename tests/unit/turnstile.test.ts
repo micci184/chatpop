@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolveVerifyHuman } from "../../src/server/security/human-verification";
 import {
+  SITEVERIFY_ATTEMPTS,
   SITEVERIFY_URL,
   TokenReplayGuard,
   TurnstileSecretError,
@@ -133,7 +134,7 @@ describe("verifyTurnstile", () => {
     });
   });
 
-  it("fails closed on a network error", async () => {
+  it("fails closed on a network error, after one retry", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const fetchFn = vi.fn<typeof fetch>(async () => {
       throw new TypeError("network down");
@@ -142,6 +143,7 @@ describe("verifyTurnstile", () => {
       success: false,
       reason: "unavailable",
     });
+    expect(fetchFn).toHaveBeenCalledTimes(SITEVERIFY_ATTEMPTS);
   });
 
   it("fails closed when Siteverify does not answer in time", async () => {
@@ -155,13 +157,55 @@ describe("verifyTurnstile", () => {
     await expect(
       verifyTurnstile(freshToken(), options(fetchFn, { timeoutMs: 10 })),
     ).resolves.toEqual({ success: false, reason: "unavailable" });
+    expect(fetchFn).toHaveBeenCalledTimes(SITEVERIFY_ATTEMPTS);
   });
 
-  it.each([500, 502, 429])("fails closed on HTTP %i", async (status) => {
+  it.each([
+    ["a network error", () => Promise.reject(new TypeError("network down"))],
+    ["HTTP 503", async () => jsonResponse(PASS, 503)],
+    [
+      "internal-error",
+      async () => jsonResponse({ success: false, "error-codes": ["internal-error"] }),
+    ],
+  ])("retries once after %s with the same idempotency key", async (_, first) => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    await expect(verifyTurnstile(freshToken(), options(siteverify(PASS, status)))).resolves.toEqual(
-      { success: false, reason: "unavailable" },
+    const fetchFn = vi.fn<typeof fetch>(async () => jsonResponse(PASS));
+    fetchFn.mockImplementationOnce(first);
+    await expect(verifyTurnstile(freshToken(), options(fetchFn))).resolves.toEqual({
+      success: true,
+    });
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+    const keys = fetchFn.mock.calls.map(([, init]) =>
+      new URLSearchParams(init?.body as URLSearchParams | undefined).get("idempotency_key"),
     );
+    expect(keys[0]).toBeTruthy();
+    expect(keys[1]).toBe(keys[0]);
+  });
+
+  it.each([500, 502])("fails closed on HTTP %i, after one retry", async (status) => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const fetchFn = siteverify(PASS, status);
+    await expect(verifyTurnstile(freshToken(), options(fetchFn))).resolves.toEqual({
+      success: false,
+      reason: "unavailable",
+    });
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([400, 429])("fails closed on HTTP %i without retrying", async (status) => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const fetchFn = siteverify(PASS, status);
+    await expect(verifyTurnstile(freshToken(), options(fetchFn))).resolves.toEqual({
+      success: false,
+      reason: "invalid_response",
+    });
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not retry a definite rejection", async () => {
+    const fetchFn = siteverify({ success: false, "error-codes": ["invalid-input-response"] });
+    await verifyTurnstile(freshToken(), options(fetchFn));
+    expect(fetchFn).toHaveBeenCalledTimes(1);
   });
 
   it.each([
