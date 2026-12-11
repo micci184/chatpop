@@ -117,11 +117,40 @@ WebSocket, never by `sessionId`, so ending an old connection cannot touch a newe
   cooldown, I-21 exclusion) must be synchronous.
 - **Ending.** When a connection ends, its queue entry is dropped, or its chat ends: the partner becomes `ENDED` with
   `chat.ended{partner_disconnected}` and keeps the match as `lastMatchId` / `lastPartnerSessionId` for block/report.
+  See "Chat lifecycle" below for every way a chat ends.
 - **Restore.** After a wake-up the queue is rebuilt in `waitingSince` order and a pair is kept only if exactly two
   `MATCHED` attachments share the `matchId` and name each other; any other `MATCHED` side is ended as above. An
   attachment whose fields do not fit its state (`isConsistentRecord`: queue times only while `WAITING`, match and
   partner only while `MATCHED`, last match and partner only and always while `ENDED`) is closed with `4500`. A
   transition that finds a changed socket's attachment unreadable logs the category only and ends that socket.
+
+### Chat lifecycle (I-10)
+
+Every end of a chat is one pure transition, `endChat(state, key, { self, partner })` in
+`src/server/matching/engine.ts`, applied by the DO in one synchronous step like any other transition:
+
+| Cause | Entry point | `self` | `partner` |
+|---|---|---|---|
+| `chat.leave` for the current match | `leave` | `chat.ended{left}` | `chat.ended{partner_left}` |
+| Close, error, `session_replaced`, `session_expired` (alarm or frame), invalid attachment | `removeConnection` (DO `endConnection`) | — (connection gone) | `chat.ended{partner_disconnected}` |
+| Broken pair found at restore | `restore` | each remaining side: `chat.ended{partner_disconnected}` | |
+| `chat.block` during a chat (I-21 hook) | `endChat` | `chat.ended{blocked}` | `chat.ended{partner_left}` |
+
+- **No half-commits.** `apply` writes every changed attachment before it adopts the new state and sends. A socket
+  whose attachment cannot be read or written gets none of the transition's events and is ended at once (`4500`), so
+  every OPEN socket's attachment matches memory and a restore never rebuilds a pair that memory already ended. A
+  chat partner that is OPEN but not live (unreadable, or marked ended while memory still pairs it) is ended the same
+  way on the next `chat.send`.
+- **Exactly once.** The pair is removed from the index and both sides leave `MATCHED` in the same step, so a second
+  end of the same match finds nothing to end: a second leave, a leave crossing the partner's close or expiry, a late
+  close of a socket that already left, a replaced socket's late close and a restore after the end send nothing more.
+- **No message after the end.** `relay` and `leave` only act on a `MATCHED` sender's current match, so a `chat.send`
+  or `chat.leave` arriving after `chat.ended` is `stale_match` (with `clientMsgId` for `chat.send`). A message the
+  server accepted before the end is delivered before `chat.ended`, because the DO handles one frame at a time.
+- **ENDED.** Both sides keep `lastMatchId` / `lastPartnerSessionId` (server-side only, never sent) for block/report
+  until their next `queue.join` or disconnect. The server never starts a chat on its own: an `ENDED` connection is
+  not a candidate until it joins again. `queue.join` from `ENDED` passes through the I-20 cooldown hook; a session that
+  expired is closed with `session_expired` (`4401`) and must re-verify before it can search again.
 
 ### Message relay (I-09)
 

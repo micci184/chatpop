@@ -6,8 +6,10 @@ import {
   type JoinContext,
   join,
   type MatchingState,
+  type MatchRecord,
   noCooldown,
   noExclusion,
+  partnerOf,
   type RelayContext,
   relay,
   removeConnection,
@@ -119,6 +121,35 @@ describe("relay", () => {
     });
   });
 
+  it("refuses inside relay itself when the partner's record is gone but the sender is still MATCHED", () => {
+    // Rule 1 passes (the sender is MATCHED on MATCH_1); relay must still find no partner to deliver to.
+    const state = twoPairs();
+    const records = new Map(state.records);
+    records.delete("b");
+    expect(relay({ ...state, records }, "a", send(MATCH_1), ctx)).toEqual({
+      ok: false,
+      code: "stale_match",
+    });
+  });
+
+  it("refuses inside relay itself when the partner already left the match (ENDED)", () => {
+    const state = twoPairs();
+    const records = new Map(state.records);
+    const b = records.get("b") as MatchRecord;
+    records.set("b", {
+      ...b,
+      state: "ENDED",
+      matchId: null,
+      partnerSessionId: null,
+      lastMatchId: MATCH_1,
+      lastPartnerSessionId: "session-a",
+    });
+    expect(relay({ ...state, records }, "a", send(MATCH_1), ctx)).toEqual({
+      ok: false,
+      code: "stale_match",
+    });
+  });
+
   it("delivers nothing to a partner that is no longer available", () => {
     const state = twoPairs();
     const result = relay(state, "a", send(MATCH_1), { ...ctx, isAvailable: (k) => k !== "b" });
@@ -140,5 +171,19 @@ describe("relay", () => {
       ok: false,
       code: "stale_match",
     });
+  });
+});
+
+describe("partnerOf", () => {
+  it("resolves the other side of the current pair only", () => {
+    const state = twoPairs();
+    expect(partnerOf(state, "a")).toBe("b");
+    expect(partnerOf(state, "d")).toBe("c");
+    expect(partnerOf(state, "e")).toBeUndefined();
+    expect(partnerOf(state, "zzz")).toBeUndefined();
+    expect(partnerOf(removeConnection(state, "b").state, "a")).toBeUndefined();
+    const pairs = new Map(state.pairs);
+    pairs.set(MATCH_1, ["c", "d"]);
+    expect(partnerOf({ ...state, pairs }, "a")).toBeUndefined();
   });
 });

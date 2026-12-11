@@ -18,10 +18,12 @@ import {
   emptyMatchingState,
   type JoinContext,
   join,
+  leave,
   type MatchingState,
   newMatchId,
   noCooldown,
   noExclusion,
+  partnerOf,
   relay,
   removeConnection,
   restore,
@@ -29,6 +31,7 @@ import {
   type Transition,
 } from "../matching";
 import {
+  type ErrorDetails,
   errorEvent,
   rejectUpgrade,
   safeClose,
@@ -60,6 +63,15 @@ export type ConnectionEndCause = "closed" | "error" | "replaced" | "expired" | "
  * and connection cleanup. I-08 adds matchmaking: the pure engine in `src/server/matching` owns the
  * queue and pair logic; this class only feeds it events and applies its results (`apply`). I-09 relays
  * `chat.send` to the partner resolved from the pair index (`relay`); relaying changes no state.
+ *
+ * Chat lifecycle (I-10): every end of a chat is the engine's single `endChat` transition, applied here
+ * in one synchronous step — `chat.leave` (sender `chat.ended{left}`, partner `chat.ended{partner_left}`)
+ * and every lost connection (`endConnection`: close, error, replacement, session expiry, invalid state;
+ * partner `chat.ended{partner_disconnected}`). Both sides leave `MATCHED` together, so `chat.ended` reaches
+ * each side at most once per match, and any later `chat.send` / `chat.leave` for that match is
+ * `stale_match`: no `chat.message` can follow a `chat.ended`. An ended side stays `ENDED` with its last
+ * match for block / report (never sent to anyone) until it joins the queue again; the server never starts
+ * a new chat on its own.
  *
  * Atomicity invariant (ADR-003): every matching transition — join, cancel, pairing, ending a pair on
  * disconnect, restore — reads `this.matching`, computes the next state, writes the attachments of every
@@ -247,7 +259,14 @@ export class MatchingCoordinator extends DurableObject<Env> {
       }
       return;
     }
-    this.handleEvent(ws, decoded.event);
+    try {
+      this.handleEvent(ws, decoded.event);
+    } catch (err) {
+      // Never log the event: it may carry message text. Echo `rejected` / `clientMsgId` so the client
+      // can settle the event (a `chat.send` would otherwise stay "sending").
+      console.error(JSON.stringify({ event: "ws_message_failed", category: errorCategory(err) }));
+      this.send(ws, errorEvent("internal_error", rejectionDetails(decoded.event)));
+    }
   }
 
   private expire(ws: WebSocket): void {
@@ -277,10 +296,7 @@ export class MatchingCoordinator extends DurableObject<Env> {
       case "chat.leave":
       case "chat.block":
       case "chat.report": {
-        const details =
-          event.type === "chat.send"
-            ? { rejected: event.type, clientMsgId: event.clientMsgId }
-            : { rejected: event.type };
+        const details = rejectionDetails(event);
         // Rule 1: the target is the current match, or for block / report in ENDED the last one.
         const record = this.matching.records.get(ws);
         const target =
@@ -297,6 +313,9 @@ export class MatchingCoordinator extends DurableObject<Env> {
         if (event.type === "chat.send") {
           // Hook for I-20: `LIMITS.messageRate` per sessionId → `rate_limited` + `retryAfterMs`
           // (rule 3, after the match check). I-09 relays without a message rate limit.
+          // A partner whose connection broke ends the chat first (sender: `chat.ended`), so the send
+          // below is answered like any `chat.send` crossing `chat.ended`: `stale_match`.
+          this.endBrokenPartner(ws);
           const result = relay(this.matching, ws, event, {
             now: Date.now(),
             isAvailable: (key) => this.liveAttachment(key) !== null,
@@ -308,7 +327,18 @@ export class MatchingCoordinator extends DurableObject<Env> {
           }
           return;
         }
-        // TODO(I-10 leave, I-11 typing, I-21 block / report): handle the event for the target match.
+        if (event.type === "chat.leave") {
+          // Hook for I-20: record the requeue cooldown start (`lastQueueExitAt`) for both sessions.
+          const result = leave(this.matching, ws, event.matchId);
+          if (result.ok) {
+            this.apply(result);
+          } else {
+            this.send(ws, errorEvent(result.code, details));
+          }
+          return;
+        }
+        // TODO(I-11 typing, I-21 block / report): handle the event for the target match. I-21 ends an
+        // active chat on block with `endChat(state, ws, { self: "blocked", partner: "partner_left" })`.
         // Until then it is refused without changing state.
         this.send(ws, errorEvent("internal_error", details));
         return;
@@ -350,31 +380,39 @@ export class MatchingCoordinator extends DurableObject<Env> {
   }
 
   /**
-   * Commit a matching transition: adopt the new state, write the attachment of every changed socket,
+   * Commit a matching transition: write the attachment of every changed socket, adopt the new state,
    * then send the events. Synchronous by design (see the class comment); attachments are written before
    * anything is sent, so a hibernation right after this call restores exactly what the clients were told.
+   *
+   * A changed socket whose attachment cannot be read or written cannot carry the new state, so memory
+   * and its attachment would disagree. It gets none of the transition's events and is ended right after
+   * the commit (close `4500`, partner `chat.ended{partner_disconnected}` if it is still in a chat). No
+   * failure can therefore leave a live socket half-committed: every OPEN socket's attachment matches
+   * memory, and an ended one is no longer OPEN, so a restore never rebuilds what memory already ended.
    */
   private apply(result: Applied<WebSocket>): void {
-    this.matching = result.state;
-    const broken: WebSocket[] = [];
+    const broken = new Map<WebSocket, "attachment_unreadable" | "attachment_write_failed">();
     for (const ws of result.changed) {
       const record = result.state.records.get(ws);
       if (!record) continue;
       const attachment = readAttachment(ws);
-      if (attachment) {
+      if (!attachment) {
+        broken.set(ws, "attachment_unreadable");
+        continue;
+      }
+      try {
         writeAttachment(ws, { ...attachment, ...record });
-      } else {
-        broken.push(ws);
+      } catch {
+        broken.set(ws, "attachment_write_failed");
       }
     }
-    for (const { to, event } of result.send) this.send(to, event);
-    // A tracked connection whose attachment is unreadable breaks the invariant that memory and
-    // attachments agree: it cannot be trusted any more, so it is ended like any other lost connection.
-    for (const ws of broken) {
-      console.error(
-        JSON.stringify({ event: "matching_invariant_violated", category: "attachment_unreadable" }),
-      );
-      this.endConnection(ws, "invalid");
+    this.matching = result.state;
+    for (const { to, event } of result.send) {
+      if (!broken.has(to)) this.send(to, event);
+    }
+    for (const [ws, category] of broken) {
+      console.error(JSON.stringify({ event: "matching_invariant_violated", category }));
+      this.dropConnection(ws);
       safeClose(ws, CloseCode.internalError, "internal_error");
     }
   }
@@ -388,9 +426,38 @@ export class MatchingCoordinator extends DurableObject<Env> {
    */
   private endConnection(ws: WebSocket, _cause: ConnectionEndCause): void {
     if (readSocket(ws).kind === "ended") return;
+    this.dropConnection(ws);
+  }
+
+  /** Remove `ws` from the matching state (ending its chat) and mark its socket ended. */
+  private dropConnection(ws: WebSocket): void {
     // Hook for I-20: record the requeue cooldown start (`lastQueueExitAt`) for this session.
     this.apply(removeConnection(this.matching, ws));
-    markEnded(ws);
+    try {
+      markEnded(ws);
+    } catch {
+      // The attachment cannot be written: the caller closes the socket, and non-OPEN sockets are
+      // never restored or allowed to act.
+    }
+  }
+
+  /**
+   * End `ws`'s partner if its socket is still OPEN but is not a live connection — its attachment is
+   * unreadable, or it is marked ended while memory still pairs it (neither should happen: `apply` and
+   * `dropConnection` keep the two in step). Such a connection cannot be trusted and is closed with
+   * `4500`, which ends the chat (`ws` gets `chat.ended{partner_disconnected}` exactly once). Without
+   * this, the sender would stay `MATCHED` and every send would be refused until the partner acted.
+   * A partner that is not OPEN is left to its pending close event.
+   */
+  private endBrokenPartner(ws: WebSocket): void {
+    const partner = partnerOf(this.matching, ws);
+    if (partner === undefined || partner.readyState !== WebSocket.OPEN) return;
+    const kind = readSocket(partner).kind;
+    if (kind === "live") return;
+    const category = kind === "invalid" ? "attachment_unreadable" : "ended_socket_still_matched";
+    console.error(JSON.stringify({ event: "matching_invariant_violated", category }));
+    this.dropConnection(partner);
+    safeClose(partner, CloseCode.internalError, "internal_error");
   }
 
   /** The attachment of a live connection: OPEN socket, not ended, readable. */
@@ -403,4 +470,11 @@ export class MatchingCoordinator extends DurableObject<Env> {
   private send(ws: WebSocket, event: ServerEvent): void {
     safeSend(ws, encodeEvent(event));
   }
+}
+
+/** `rejected` (and `clientMsgId` for `chat.send`) for an `error` answering `event`. */
+function rejectionDetails(event: ClientEvent): ErrorDetails {
+  return event.type === "chat.send"
+    ? { rejected: event.type, clientMsgId: event.clientMsgId }
+    : { rejected: event.type };
 }

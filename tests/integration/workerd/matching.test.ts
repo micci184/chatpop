@@ -394,13 +394,11 @@ describe("matchmaking over real sockets", () => {
     });
     await a.close();
 
-    expect(await b.next()).toEqual({
-      v: 1,
-      type: "chat.ended",
-      matchId,
-      reason: "partner_disconnected",
-    });
+    // A socket that cannot carry the new state gets none of its events, only the 4500 close
+    // (which the client treats as a lost connection, protocol §6).
     expect(await b.closed).toEqual({ code: CloseCode.internalError, reason: "internal_error" });
+    expect(b.frames).toEqual([]);
+    expect(matchId).toBeTruthy();
     expect(errors).toHaveBeenCalledWith(
       JSON.stringify({ event: "matching_invariant_violated", category: "attachment_unreadable" }),
     );
