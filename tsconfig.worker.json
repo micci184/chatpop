@@ -4,5 +4,5 @@
     "lib": ["ES2023"],
     "types": []
   },
-  "include": ["src/server", "src/shared", "src/config", "tests"]
+  "include": ["src/server", "src/shared", "src/config", "tests/unit"]
 }
