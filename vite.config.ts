@@ -2,7 +2,8 @@ import { cloudflare } from "@cloudflare/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
-import { devDocumentHeaders, renderHeadersFile } from "./src/server/security/headers";
+import { devDocumentHeaders } from "./src/server/security/dev-headers";
+import { renderHeadersFile } from "./src/server/security/headers";
 
 /**
  * Security headers (I-22, docs/security-headers.md), all generated from src/server/security/headers.ts:
@@ -30,6 +31,9 @@ function securityHeaders(): Plugin {
 
 // The Cloudflare plugin runs the Worker in workerd during `vite dev`,
 // so the SPA and the API share one origin locally as they do in production.
-export default defineConfig({
+export default defineConfig(({ command }) => ({
+  // Only the dev server's Worker may pick the relaxed policy (src/server/index.ts). Keyed on the command,
+  // not on the mode or NODE_ENV, so no build can ever ship it.
+  define: { __CHATPOP_DEV_SERVER__: JSON.stringify(command === "serve") },
   plugins: [react(), tailwindcss(), cloudflare(), securityHeaders()],
-});
+}));

@@ -6,8 +6,7 @@ import type { AppBindings } from "../../../src/server/env";
 import worker from "../../../src/server/index";
 import {
   API_SECURITY_HEADERS,
-  COMMON_SECURITY_HEADERS,
-  devDocumentHeaders,
+  DOCUMENT_SECURITY_HEADERS,
 } from "../../../src/server/security/headers";
 
 // Dispatches straight to the Worker's fetch handler, i.e. what the asset router does for
@@ -43,9 +42,8 @@ function expectHeaders(res: Response, headers: Readonly<Record<string, string>>)
   for (const [name, value] of Object.entries(headers)) expect(res.headers.get(name)).toBe(value);
 }
 
-// Production documents are covered against the built output in
-// tests/integration/routing/security-headers.test.ts; this project compiles the Worker as a
-// development build (`import.meta.env.DEV`), like `pnpm dev`.
+// The SPA shell and assets served by Static Assets themselves are covered against the built output in
+// tests/integration/routing/security-headers.test.ts.
 describe("security headers on Worker responses", () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -90,10 +88,8 @@ describe("security headers on Worker responses", () => {
   it("adds the document headers to the SPA shell served through ASSETS", async () => {
     const res = await fetchWorker("/chat/some-client-route");
     expect(res.status).toBe(200);
-    expectHeaders(res, COMMON_SECURITY_HEADERS);
-    expect(res.headers.get("Content-Security-Policy")).toBe(
-      devDocumentHeaders()["Content-Security-Policy"],
-    );
+    // Not the Vite dev server (`__CHATPOP_DEV_SERVER__` undefined): the production policy.
+    expectHeaders(res, DOCUMENT_SECURITY_HEADERS);
     expect(res.headers.get("Cache-Control")).not.toBe("no-store");
   });
 });

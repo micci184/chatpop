@@ -24,21 +24,23 @@ const SECRETS: Record<string, string> = {
 const NAVIGATE = { headers: { "Sec-Fetch-Mode": "navigate", Accept: "text/html" } };
 
 let outDir = "";
+let devModeOutDir = "";
 type Harness = ReturnType<typeof createTestHarness>;
 let server: Harness | null = null;
 let previousSecrets: Record<string, string | undefined> = {};
 
-async function build(): Promise<void> {
+/** `vite build` into `dir` with `NODE_ENV` set as given (Vite derives the mode and `import.meta.env.DEV`). */
+async function build(dir: string, nodeEnv: "production" | "development"): Promise<void> {
   // Vitest sets NODE_ENV=test, which would make Vite build in development mode (see turnstile-build.test.ts).
   const previousNodeEnv = process.env.NODE_ENV;
-  process.env.NODE_ENV = "production";
+  process.env.NODE_ENV = nodeEnv;
   try {
     const builder = await createBuilder({
       root,
       logLevel: "silent",
       environments: {
-        client: { build: { outDir: join(outDir, "client") } },
-        chatpop: { build: { outDir: join(outDir, "chatpop") } },
+        client: { build: { outDir: join(dir, "client") } },
+        chatpop: { build: { outDir: join(dir, "chatpop") } },
       },
     });
     await builder.buildApp();
@@ -49,7 +51,11 @@ async function build(): Promise<void> {
 
 beforeAll(async () => {
   outDir = await mkdtemp(join(tmpdir(), "chatpop-headers-"));
-  await build();
+  await build(outDir, "production");
+  // Development-mode builds (e.g. `NODE_ENV=development pnpm build` for a Turnstile test-sitekey preview)
+  // are still builds: they must not contain the dev-server policy either.
+  devModeOutDir = await mkdtemp(join(tmpdir(), "chatpop-headers-devmode-"));
+  await build(devModeOutDir, "development");
   previousSecrets = Object.fromEntries(Object.keys(SECRETS).map((k) => [k, process.env[k]]));
   Object.assign(process.env, SECRETS);
   const built = JSON.parse(await readFile(join(outDir, "chatpop", "wrangler.json"), "utf8"));
@@ -64,6 +70,7 @@ afterAll(async () => {
     else process.env[key] = value;
   }
   if (outDir) await rm(outDir, { recursive: true, force: true });
+  if (devModeOutDir) await rm(devModeOutDir, { recursive: true, force: true });
 });
 
 type HarnessResponse = Awaited<ReturnType<Harness["fetch"]>>;
@@ -95,6 +102,13 @@ describe("production security headers", () => {
     const headersFile = await readFile(join(outDir, "client", "_headers"), "utf8");
     expect(headersFile).toBe(renderHeadersFile());
     expect(headersFile).not.toContain("unsafe");
+  });
+
+  it("ships no relaxed policy from a NODE_ENV=development build either", async () => {
+    const worker = await readFile(join(devModeOutDir, "chatpop", "index.js"), "utf8");
+    expect(worker).not.toContain("unsafe-inline");
+    const headersFile = await readFile(join(devModeOutDir, "client", "_headers"), "utf8");
+    expect(headersFile).toBe(renderHeadersFile());
   });
 
   it.each(["/", "/chat", "/some/deep/client-route", "/ws"])(

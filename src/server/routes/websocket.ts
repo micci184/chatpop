@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { PROTOCOL_VERSION } from "../../shared/protocol";
+import { WEBSOCKET_QUERY } from "../../shared/protocol";
 import type { HttpErrorBody } from "../../shared/types";
 import { buildConnectRequest } from "../durable-objects/connection";
 import type { AppBindings } from "../env";
@@ -33,11 +33,11 @@ function isWebSocketUpgrade(request: Request): boolean {
 }
 
 /**
- * The query must be exactly `?v=<PROTOCOL_VERSION>`: no other parameters, no repeats, no alternative
+ * The query must be exactly `WEBSOCKET_QUERY` (`?v=<PROTOCOL_VERSION>`): no other parameters, no repeats, no alternative
  * encodings. The client never sends anything else, and nothing else has a meaning in this version.
  */
 function hasSupportedVersion(url: URL): boolean {
-  return url.search === `?v=${PROTOCOL_VERSION}`;
+  return url.search === WEBSOCKET_QUERY;
 }
 
 /**

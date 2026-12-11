@@ -11,6 +11,8 @@ import {
   PONG_FRAME,
   PROTOCOL_VERSION,
   utf8ByteLength,
+  WEBSOCKET_QUERY,
+  websocketUrl,
 } from "../../src/shared/protocol";
 import {
   CLIENT_EVENT_TYPES,
@@ -448,5 +450,25 @@ describe("HTTP schemas", () => {
     ).toBe(false);
     expect(HttpErrorBodySchema.safeParse({ error: "not_found" }).success).toBe(true);
     expect(HttpErrorBodySchema.safeParse({ error: "not_found", stack: "..." }).success).toBe(false);
+  });
+});
+
+describe("websocketUrl", () => {
+  it("builds the one upgrade URL the server accepts, on the page's own host", () => {
+    expect(WEBSOCKET_QUERY).toBe(`?v=${PROTOCOL_VERSION}`);
+    expect(websocketUrl({ protocol: "https:", host: "chatpop.example" })).toBe(
+      `wss://chatpop.example/api/ws?v=${PROTOCOL_VERSION}`,
+    );
+    expect(websocketUrl({ protocol: "http:", host: "localhost:5173" })).toBe(
+      `ws://localhost:5173/api/ws?v=${PROTOCOL_VERSION}`,
+    );
+  });
+
+  it("never carries the page's path, query or fragment", () => {
+    const page = new URL("https://chatpop.example/chat?gallery&v=2#x");
+    const url = new URL(websocketUrl(page));
+    expect(url.pathname).toBe("/api/ws");
+    expect(url.search).toBe(WEBSOCKET_QUERY);
+    expect(url.hash).toBe("");
   });
 });

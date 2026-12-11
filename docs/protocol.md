@@ -105,6 +105,9 @@ one must re-verify) and learn about an emergency stop with a readable status.
 
 ### `GET /api/ws?v=1` — WebSocket upgrade
 
+Clients build the URL with `websocketUrl(location)` (`src/shared/protocol`, `WEBSOCKET_QUERY`): exactly
+`wss://<host>/api/ws?v=1`, never with extra query parameters, which are rejected (`unsupported_version`, below).
+
 Plain HTTP errors are used only where no legitimate browser client needs to react:
 
 | Status | `error` | When |

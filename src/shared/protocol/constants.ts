@@ -16,6 +16,26 @@ export const API_PATHS = {
 } as const;
 
 /**
+ * The only query the WebSocket upgrade accepts, byte for byte (docs/protocol.md §2): anything else — an
+ * extra or repeated parameter, another encoding — is rejected with `unsupported_version` and close `4000`,
+ * which tells the client to reload. Build the URL with {@link websocketUrl}; never append parameters.
+ */
+export const WEBSOCKET_QUERY = `?v=${PROTOCOL_VERSION}` as const;
+
+/**
+ * The WebSocket URL for a page at `location` (same origin, `wss:` on HTTPS, `ws:` on plain HTTP):
+ * `wss://<host>/api/ws?v=1`. Takes only the scheme and host, so no path, query or fragment of the page
+ * can leak into the upgrade URL.
+ */
+export function websocketUrl(location: {
+  readonly protocol: string;
+  readonly host: string;
+}): string {
+  const scheme = location.protocol === "https:" ? "wss:" : "ws:";
+  return `${scheme}//${location.host}${API_PATHS.websocket}${WEBSOCKET_QUERY}`;
+}
+
+/**
  * Heartbeat frames. The Coordinator DO registers this exact pair with
  * `ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING_FRAME, PONG_FRAME))`,
  * so pings are answered by the runtime without waking a hibernated object.

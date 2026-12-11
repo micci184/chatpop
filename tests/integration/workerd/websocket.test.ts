@@ -21,14 +21,22 @@ import worker from "../../../src/server/index";
 import { COORDINATOR_NAME } from "../../../src/server/routes/websocket";
 import { API_SECURITY_HEADERS } from "../../../src/server/security/headers";
 import { createSessionToken, SESSION_COOKIE_NAME, type Session } from "../../../src/server/session";
-import { CloseCode, decodeServerEvent, PING_FRAME, PONG_FRAME } from "../../../src/shared/protocol";
+import {
+  CloseCode,
+  decodeServerEvent,
+  PING_FRAME,
+  PONG_FRAME,
+  websocketUrl,
+} from "../../../src/shared/protocol";
 import { HttpErrorBodySchema } from "../../../src/shared/schemas";
 import type { ServerEvent } from "../../../src/shared/types";
 
 // Test-only key; real values live in `.dev.vars` / `wrangler secret`.
 const TEST_SECRET = "integration-test-session-secret-0123456789";
 const BASE = "https://chatpop.example";
-const WS_PATH = "/api/ws?v=1";
+// The client's URL (shared helper), so a change to it cannot drift from what the Worker accepts.
+const CLIENT_WS_URL = new URL(websocketUrl(new URL(BASE)));
+const WS_PATH = `${CLIENT_WS_URL.pathname}${CLIENT_WS_URL.search}`;
 
 /** Headers every `/api` response carries (src/server/security/headers.ts). */
 function expectApiSecurityHeaders(res: Response): void {

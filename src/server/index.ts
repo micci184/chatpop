@@ -3,9 +3,12 @@ import { isWorkerPath } from "./routing";
 import {
   API_SECURITY_HEADERS,
   DOCUMENT_SECURITY_HEADERS,
-  devDocumentHeaders,
   withSecurityHeaders,
 } from "./security/headers";
+
+function isDevServer(): boolean {
+  return typeof __CHATPOP_DEV_SERVER__ !== "undefined" && __CHATPOP_DEV_SERVER__;
+}
 
 export { MatchingCoordinator } from "./durable-objects/matching-coordinator";
 
@@ -18,9 +21,12 @@ export default {
     // Everything else belongs to the SPA. The asset router normally answers these itself, but some
     // requests reach the Worker anyway (e.g. client-side routes under `vite dev`); serve them from
     // Static Assets so client-side routes still get index.html (`not_found_handling`).
-    // Under `vite dev` that HTML comes from the Vite dev server (inline React Refresh preamble), so it
-    // gets the relaxed development policy; `vite build` folds `import.meta.env.DEV` to `false`.
-    const headers = import.meta.env.DEV ? devDocumentHeaders() : DOCUMENT_SECURITY_HEADERS;
-    return withSecurityHeaders(await env.ASSETS.fetch(request), headers);
+    const shell = await env.ASSETS.fetch(request);
+    // Under `vite dev` that HTML comes from the Vite dev server (inline React Refresh preamble) and gets
+    // the relaxed development policy from the dev-server middleware in vite.config.ts, so the Worker
+    // leaves it alone. Gated on the dev server itself, not on `import.meta.env.DEV` (which follows
+    // NODE_ENV): every `vite build`, even with `NODE_ENV=development`, folds this to `false`.
+    if (isDevServer()) return shell;
+    return withSecurityHeaders(shell, DOCUMENT_SECURITY_HEADERS);
   },
 } satisfies ExportedHandler<Env>;

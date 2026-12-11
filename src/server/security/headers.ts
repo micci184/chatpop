@@ -7,14 +7,15 @@ import { TURNSTILE_ORIGIN } from "../../shared/turnstile";
  * - responses Workers Static Assets serve without running the Worker (the SPA shell, hashed assets,
  *   `public/assets`): the `_headers` file emitted into the client build by vite.config.ts from
  *   {@link renderHeadersFile};
- * - the Vite dev server (`pnpm dev`): the relaxed {@link devDocumentHeaders}, set in vite.config.ts.
+ * - the Vite dev server (`pnpm dev`): the relaxed policy of ./dev-headers.ts, which only vite.config.ts
+ *   imports, so no Worker bundle contains it.
  *
  * Runtime-agnostic (no Worker or Node APIs) so vite.config.ts can import it.
  */
 
-type HeaderMap = Readonly<Record<string, string>>;
+export type HeaderMap = Readonly<Record<string, string>>;
 
-function csp(directives: Readonly<Record<string, readonly string[]>>): string {
+export function csp(directives: Readonly<Record<string, readonly string[]>>): string {
   return Object.entries(directives)
     .map(([name, sources]) => [name, ...sources].join(" "))
     .join("; ");
@@ -51,17 +52,16 @@ export const API_CSP =
   "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 
 /**
- * Powerful features chatpop never uses, denied for the page and every frame (including Turnstile's).
- * Only features browsers recognise: unknown names are reported as console errors.
+ * Powerful features chatpop never uses, denied for the page and every frame, including Turnstile's
+ * challenge iframe. Kept to features a challenge has no reason to use: `autoplay` and the motion sensors
+ * (`accelerometer`, `gyroscope`, `magnetometer`) are deliberately not denied, so Turnstile's iframe keeps
+ * whatever its `allow` attribute requests. Only names browsers recognise (unknown ones are console
+ * errors). TODO(I-32): confirm with the real sitekey in a browser before deploy (docs/security-headers.md).
  */
 const PERMISSIONS_POLICY = [
-  "accelerometer",
-  "autoplay",
   "camera",
   "display-capture",
   "geolocation",
-  "gyroscope",
-  "magnetometer",
   "microphone",
   "midi",
   "payment",
@@ -97,22 +97,6 @@ export const API_SECURITY_HEADERS: HeaderMap = {
   ...COMMON_SECURITY_HEADERS,
   "Cache-Control": "no-store",
 };
-
-/**
- * Development only (`pnpm dev`): Vite serves the SPA with an inline React Refresh preamble and injects CSS
- * as `<style>` elements, so scripts and styles also need `'unsafe-inline'`. Everything else stays as in
- * production, so Turnstile or a new external resource fails in dev the way it would in production.
- * Never shipped: production builds fold `import.meta.env.DEV` to `false` (src/server/index.ts), and the
- * built `_headers` file is generated from {@link DOCUMENT_SECURITY_HEADERS}.
- */
-export function devDocumentHeaders(): HeaderMap {
-  const directives = {
-    ...DOCUMENT_CSP_DIRECTIVES,
-    "script-src": [...DOCUMENT_CSP_DIRECTIVES["script-src"], "'unsafe-inline'"],
-    "style-src": [...DOCUMENT_CSP_DIRECTIVES["style-src"], "'unsafe-inline'"],
-  };
-  return { ...DOCUMENT_SECURITY_HEADERS, "Content-Security-Policy": csp(directives) };
-}
 
 /**
  * `headers` added to `response` (existing values of the same names are replaced). Responses whose headers
