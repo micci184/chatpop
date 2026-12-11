@@ -390,22 +390,32 @@ describe("message relay over real sockets", () => {
     ).toMatchObject({ state: "ENDED", lastMatchId: matchId });
   });
 
-  it("delivers nothing to a partner whose socket is OPEN but already marked ended", async () => {
+  it("ends the chat when the partner's socket is OPEN, marked ended, but still paired in memory", async () => {
     const stub = freshCoordinator();
     const a = await connect(stub);
     const b = await connect(stub);
     const matchId = await pair(a, b);
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
 
-    // The `ended` branch of the availability check on its own: the socket is still OPEN.
+    // Memory and attachment disagree (the attachment says ended, memory still pairs b with a).
     await runInDurableObject(stub, (_instance, state) => {
       const [wsB] = state.getWebSockets(b.session.sessionId) as [WebSocket];
       markEnded(wsB);
       expect(wsB.readyState).toBe(WebSocket.OPEN);
     });
     a.chat(matchId, "ghost", "hi");
+    expect(await a.next()).toEqual({
+      v: 1,
+      type: "chat.ended",
+      matchId,
+      reason: "partner_disconnected",
+    });
     expect(await a.next()).toEqual(staleMatch("ghost"));
+    expect(await b.closed).toEqual({ code: CloseCode.internalError, reason: "internal_error" });
+    expect(b.frames).toEqual([]);
+    expect(JSON.stringify(errors.mock.calls)).toContain("ended_socket_still_matched");
     await settle();
-    expect([a.frames, b.frames]).toEqual([[], []]);
+    expect(a.frames).toEqual([]);
   });
 
   it("answers a chat.send that fails unexpectedly with internal_error carrying its clientMsgId", async () => {

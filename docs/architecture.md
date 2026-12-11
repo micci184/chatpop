@@ -133,9 +133,14 @@ Every end of a chat is one pure transition, `endChat(state, key, { self, partner
 |---|---|---|---|
 | `chat.leave` for the current match | `leave` | `chat.ended{left}` | `chat.ended{partner_left}` |
 | Close, error, `session_replaced`, `session_expired` (alarm or frame), invalid attachment | `removeConnection` (DO `endConnection`) | — (connection gone) | `chat.ended{partner_disconnected}` |
-| Broken pair found at restore | `restore` | `chat.ended{partner_disconnected}` | (same) |
+| Broken pair found at restore | `restore` | each remaining side: `chat.ended{partner_disconnected}` | |
 | `chat.block` during a chat (I-21 hook) | `endChat` | `chat.ended{blocked}` | `chat.ended{partner_left}` |
 
+- **No half-commits.** `apply` writes every changed attachment before it adopts the new state and sends. A socket
+  whose attachment cannot be read or written gets none of the transition's events and is ended at once (`4500`), so
+  every OPEN socket's attachment matches memory and a restore never rebuilds a pair that memory already ended. A
+  chat partner that is OPEN but not live (unreadable, or marked ended while memory still pairs it) is ended the same
+  way on the next `chat.send`.
 - **Exactly once.** The pair is removed from the index and both sides leave `MATCHED` in the same step, so a second
   end of the same match finds nothing to end: a second leave, a leave crossing the partner's close or expiry, a late
   close of a socket that already left, a replaced socket's late close and a restore after the end send nothing more.

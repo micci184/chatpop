@@ -380,31 +380,39 @@ export class MatchingCoordinator extends DurableObject<Env> {
   }
 
   /**
-   * Commit a matching transition: adopt the new state, write the attachment of every changed socket,
+   * Commit a matching transition: write the attachment of every changed socket, adopt the new state,
    * then send the events. Synchronous by design (see the class comment); attachments are written before
    * anything is sent, so a hibernation right after this call restores exactly what the clients were told.
+   *
+   * A changed socket whose attachment cannot be read or written cannot carry the new state, so memory
+   * and its attachment would disagree. It gets none of the transition's events and is ended right after
+   * the commit (close `4500`, partner `chat.ended{partner_disconnected}` if it is still in a chat). No
+   * failure can therefore leave a live socket half-committed: every OPEN socket's attachment matches
+   * memory, and an ended one is no longer OPEN, so a restore never rebuilds what memory already ended.
    */
   private apply(result: Applied<WebSocket>): void {
-    this.matching = result.state;
-    const broken: WebSocket[] = [];
+    const broken = new Map<WebSocket, "attachment_unreadable" | "attachment_write_failed">();
     for (const ws of result.changed) {
       const record = result.state.records.get(ws);
       if (!record) continue;
       const attachment = readAttachment(ws);
-      if (attachment) {
+      if (!attachment) {
+        broken.set(ws, "attachment_unreadable");
+        continue;
+      }
+      try {
         writeAttachment(ws, { ...attachment, ...record });
-      } else {
-        broken.push(ws);
+      } catch {
+        broken.set(ws, "attachment_write_failed");
       }
     }
-    for (const { to, event } of result.send) this.send(to, event);
-    // A tracked connection whose attachment is unreadable breaks the invariant that memory and
-    // attachments agree: it cannot be trusted any more, so it is ended like any other lost connection.
-    for (const ws of broken) {
-      console.error(
-        JSON.stringify({ event: "matching_invariant_violated", category: "attachment_unreadable" }),
-      );
-      this.endConnection(ws, "invalid");
+    this.matching = result.state;
+    for (const { to, event } of result.send) {
+      if (!broken.has(to)) this.send(to, event);
+    }
+    for (const [ws, category] of broken) {
+      console.error(JSON.stringify({ event: "matching_invariant_violated", category }));
+      this.dropConnection(ws);
       safeClose(ws, CloseCode.internalError, "internal_error");
     }
   }
@@ -418,26 +426,37 @@ export class MatchingCoordinator extends DurableObject<Env> {
    */
   private endConnection(ws: WebSocket, _cause: ConnectionEndCause): void {
     if (readSocket(ws).kind === "ended") return;
+    this.dropConnection(ws);
+  }
+
+  /** Remove `ws` from the matching state (ending its chat) and mark its socket ended. */
+  private dropConnection(ws: WebSocket): void {
     // Hook for I-20: record the requeue cooldown start (`lastQueueExitAt`) for this session.
     this.apply(removeConnection(this.matching, ws));
-    markEnded(ws);
+    try {
+      markEnded(ws);
+    } catch {
+      // The attachment cannot be written: the caller closes the socket, and non-OPEN sockets are
+      // never restored or allowed to act.
+    }
   }
 
   /**
-   * End `ws`'s partner if its socket is still OPEN but its attachment cannot be read: like `apply` does
-   * for a broken attachment, the connection cannot be trusted and is closed with `4500`, which ends the
-   * chat through `endConnection` (`ws` gets `chat.ended{partner_disconnected}` exactly once). Without
+   * End `ws`'s partner if its socket is still OPEN but is not a live connection — its attachment is
+   * unreadable, or it is marked ended while memory still pairs it (neither should happen: `apply` and
+   * `dropConnection` keep the two in step). Such a connection cannot be trusted and is closed with
+   * `4500`, which ends the chat (`ws` gets `chat.ended{partner_disconnected}` exactly once). Without
    * this, the sender would stay `MATCHED` and every send would be refused until the partner acted.
    * A partner that is not OPEN is left to its pending close event.
    */
   private endBrokenPartner(ws: WebSocket): void {
     const partner = partnerOf(this.matching, ws);
     if (partner === undefined || partner.readyState !== WebSocket.OPEN) return;
-    if (readSocket(partner).kind !== "invalid") return;
-    console.error(
-      JSON.stringify({ event: "matching_invariant_violated", category: "attachment_unreadable" }),
-    );
-    this.endConnection(partner, "invalid");
+    const kind = readSocket(partner).kind;
+    if (kind === "live") return;
+    const category = kind === "invalid" ? "attachment_unreadable" : "ended_socket_still_matched";
+    console.error(JSON.stringify({ event: "matching_invariant_violated", category }));
+    this.dropConnection(partner);
     safeClose(partner, CloseCode.internalError, "internal_error");
   }
 

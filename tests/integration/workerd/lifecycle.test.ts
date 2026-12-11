@@ -286,6 +286,66 @@ describe("disconnects", () => {
   });
 });
 
+describe("failures while committing a transition", () => {
+  it("never leaves a pair half-ended when the leaver's attachment cannot be written", async () => {
+    const stub = freshCoordinator();
+    const a = await connect(stub);
+    const b = await connect(stub);
+    const matchId = await pair(a, b);
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await runInDurableObject<MatchingCoordinator, unknown>(stub, async (instance, state) => {
+      const [wsA] = state.getWebSockets(a.session.sessionId) as [WebSocket];
+      vi.spyOn(wsA, "serializeAttachment").mockImplementation(() => {
+        throw new Error("storage failure");
+      });
+      await instance.webSocketMessage(wsA, JSON.stringify({ v: 1, type: "chat.leave", matchId }));
+    });
+
+    // The partner is told once and is ENDED in its attachment; the leaver is closed, not left MATCHED.
+    expect(await b.next()).toEqual(ended(matchId, "partner_left"));
+    expect(await a.closed).toEqual({ code: CloseCode.internalError, reason: "internal_error" });
+    expect(a.frames).toEqual([]);
+    expect(await attachment(stub, b)).toMatchObject({ state: "ENDED", lastMatchId: matchId });
+    expect(JSON.stringify(errors.mock.calls)).toContain("attachment_write_failed");
+
+    // A wake-up after hibernation cannot rebuild the pair.
+    await runInDurableObject<MatchingCoordinator, unknown>(stub, (instance) => {
+      instance.restoreConnections();
+    });
+    await settle();
+    expect(b.frames).toEqual([]);
+    expect(await attachment(stub, b)).toMatchObject({ state: "ENDED" });
+    b.leave(matchId);
+    expect(await b.next()).toEqual(stale("chat.leave"));
+  });
+
+  it("ends a just-paired joiner whose attachment cannot be written; its partner is told it left", async () => {
+    const stub = freshCoordinator();
+    const a = await connect(stub);
+    const b = await connect(stub);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    a.send(JOIN);
+    expect((await a.next()).type).toBe("queue.waiting");
+
+    await runInDurableObject<MatchingCoordinator, unknown>(stub, async (instance, state) => {
+      const [wsB] = state.getWebSockets(b.session.sessionId) as [WebSocket];
+      vi.spyOn(wsB, "serializeAttachment").mockImplementation(() => {
+        throw new Error("storage failure");
+      });
+      await instance.webSocketMessage(wsB, JOIN);
+    });
+
+    const found = await a.next();
+    expect(found.type).toBe("match.found");
+    const { matchId } = found as { matchId: string };
+    expect(await a.next()).toEqual(ended(matchId, "partner_disconnected"));
+    expect(await b.closed).toEqual({ code: CloseCode.internalError, reason: "internal_error" });
+    expect(b.frames).toEqual([]);
+    expect(await attachment(stub, a)).toMatchObject({ state: "ENDED", lastMatchId: matchId });
+  });
+});
+
 describe("session expiry while MATCHED", () => {
   it("closes the expired side with session_expired / 4401; the partner gets partner_disconnected once", async () => {
     const stub = freshCoordinator();

@@ -235,12 +235,16 @@ describe("races", () => {
         x = (Math.imul(x, 1_664_525) + 1_013_904_223) >>> 0;
         return x % n;
       };
+      // Slots of one session each; a removed connection is replaced by a fresh key of the same
+      // session, as the DO does on reconnect (a key is never reused).
       const keys = ["a", "b", "c", "d", "e"];
+      const removed = new Set<Key>();
       const ctx = context({ randomIndex: rand });
       let state = withConnections(...keys);
       const endedFor = new Set<string>(); // `${key}|${matchId}`
       const record = (out: readonly Outbound<Key>[]) => {
         for (const { to, event } of out) {
+          expect(removed.has(to)).toBe(false);
           if (event.type === "chat.ended") {
             const tag = `${to}|${event.matchId}`;
             expect(endedFor.has(tag)).toBe(false);
@@ -252,7 +256,8 @@ describe("races", () => {
         }
       };
       for (let step = 0; step < 200; step++) {
-        const key = keys[rand(keys.length)] as Key;
+        const slot = rand(keys.length);
+        const key = keys[slot] as Key;
         const current = state.records.get(key);
         const matchId = current?.matchId ?? current?.lastMatchId ?? "none";
         switch (rand(4)) {
@@ -281,7 +286,10 @@ describe("races", () => {
             const result = removeConnection(state, key);
             record(result.send);
             state = result.state;
-            if (!state.records.has(key)) state = addConnection(state, key, sid(key));
+            removed.add(key);
+            const fresh = `${key.split("#")[0]}#${step}`;
+            keys[slot] = fresh;
+            state = addConnection(state, fresh, sid(key.split("#")[0] as Key));
           }
         }
         // Invariants: every record is consistent and pairs hold exactly the MATCHED records.
