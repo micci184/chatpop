@@ -14,9 +14,11 @@ Checked on 2026-12-11 (I-01) with Node.js 22.20.0 and pnpm 11.9.0.
 | wrangler | 4.172.1 | Requires Node.js >= 22.19 |
 | typescript | 7.0.2 | |
 | vitest | 5.1.2 | peer `vite ^6.4 \|\| ^7 \|\| ^8` |
+| @cloudflare/vitest-plugin | 1.11.1 | Workers Vitest integration (I-02). See below |
 | @types/node | 26.6.11 | |
 | @types/react / @types/react-dom | 19.3.3 / 19.3.0 | |
 | @biomejs/biome | 2.6.10 | Lint + format (I-04); see below |
+| zod | 4.6.7 | Added in I-03 for the shared protocol schemas (`src/shared/schemas`); runs in both the SPA and the Worker, no install scripts |
 | tailwindcss / @tailwindcss/vite | 4.3.5 | I-05. Styling mapped to the CSS custom properties; `@tailwindcss/vite` peer `vite ^5.2 \|\| ^6 \|\| ^7 \|\| ^8`, verified with `pnpm build` on Vite 8.4.2 |
 | @fontsource/nunito | 5.3.1 | I-05. Self-hosted Nunito 800 (Latin subset), SIL OFL 1.1; avoids external font requests. See `docs/design-tokens.md` |
 | @testing-library/react / dom / user-event | 16.3.3 / 10.4.2 / 14.6.14 | I-05. Component tests (render, keyboard, focus) |
@@ -57,3 +59,17 @@ the delivered brand assets in `public/assets`, and Markdown (left as authored to
 `.github/workflows/ci.yml` pins third-party actions to full commit SHAs (version in a comment);
 Dependabot (`.github/dependabot.yml`) proposes weekly grouped updates for npm and GitHub Actions
 with a 7-day cooldown. Major versions arrive as separate PRs; record the reason here when accepting one.
+
+## Decision: Workers Vitest integration uses `@cloudflare/vitest-plugin` (I-02)
+
+Checked on 2026-12-11. `@cloudflare/vitest-pool-workers` (latest 0.23.0) only supports `vitest ^4.1`
+and bundles an older Wrangler, so it cannot run with vitest 5.1.2.
+Its successor `@cloudflare/vitest-plugin` declares peer `vitest ^4.1.0 || ^5.0.0` and reads `wrangler.jsonc`.
+1.11.1 is pinned because it depends on `miniflare` 5.20261207.1, the same version as `wrangler` 4.172.1,
+so tests and `pnpm dev` / `pnpm preview` run the same workerd (1.20261207.1).
+
+The Workers Vitest integration dispatches requests to the Worker directly and bypasses the
+Static Assets router, so the SPA / API routing on one origin is tested separately in Node with
+Wrangler's `createTestHarness` (bundled with `wrangler`, no extra dependency).
+That test also uses `experimental_readRawConfig`. Both are experimental Wrangler APIs:
+when upgrading `wrangler`, check their changelog and re-run `pnpm test:integration`.

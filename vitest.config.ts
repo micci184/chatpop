@@ -1,13 +1,55 @@
+import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
-// Unit tests run in Node. Component tests opt into a DOM with a
-// `// @vitest-environment happy-dom` docblock at the top of the file.
-// Worker / Durable Object integration tests (Cloudflare Workers Vitest integration) are introduced in I-02.
 export default defineConfig({
-  plugins: [react()],
   test: {
-    include: ["tests/unit/**/*.test.{ts,tsx}"],
-    environment: "node",
+    projects: [
+      {
+        // Pure logic tests run in Node.
+        test: {
+          name: "unit",
+          include: ["tests/unit/**/*.test.ts"],
+          exclude: ["tests/unit/client/**"],
+          environment: "node",
+        },
+      },
+      {
+        // React component tests (render, keyboard, focus) run in happy-dom.
+        plugins: [react()],
+        test: {
+          name: "client",
+          include: ["tests/unit/client/**/*.test.{ts,tsx}"],
+          environment: "happy-dom",
+        },
+      },
+      {
+        // Request routing through the real Workers Static Assets router (SPA fallback vs. Worker-first
+        // paths). Runs in Node and drives a local workerd via Wrangler's test harness, because the
+        // Workers Vitest integration dispatches to the Worker directly and bypasses asset routing.
+        test: {
+          name: "integration:routing",
+          include: ["tests/integration/routing/**/*.test.ts"],
+          environment: "node",
+          testTimeout: 30_000,
+          hookTimeout: 60_000,
+        },
+      },
+      {
+        // Worker and Durable Object tests run inside workerd (Cloudflare Workers Vitest integration),
+        // using the bindings and migrations declared in wrangler.jsonc. The built SPA is replaced by a
+        // small fixture so the tests do not depend on a prior `pnpm build`.
+        plugins: [
+          cloudflareTest({
+            wrangler: { configPath: "./wrangler.jsonc" },
+            miniflare: { assets: { directory: "./tests/integration/fixtures/assets" } },
+          }),
+        ],
+        test: {
+          name: "integration:workers",
+          include: ["tests/integration/workerd/**/*.test.ts"],
+        },
+      },
+    ],
   },
 });

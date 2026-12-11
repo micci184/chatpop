@@ -1,0 +1,56 @@
+# chatpop threat model
+
+Status: initial version (I-03), from plan §7.1 and §7.2. Updated by I-19–I-22 and verified in I-24.
+Vulnerabilities are reported privately (SECURITY.md / GitHub Private Vulnerability Reporting), never in public issues.
+
+## Assets
+
+- Who is talking to whom (pairing) and the content of live conversations.
+- Session tokens (cookie) and Turnstile tokens.
+- Service availability and the operator's Cloudflare usage / cost.
+- Explicit reports (I-21) and block records.
+
+## Trust boundaries
+
+- **Browser ↔ Worker.** Everything from the client is untrusted: HTTP bodies, headers, every WebSocket frame,
+  `matchId`, `clientMsgId`, `text`, timing.
+- **Worker ↔ Coordinator DO.** The Worker passes an already validated internal `sessionId`; the DO still validates
+  every frame and authorizes every event against its own state.
+- **Worker ↔ Turnstile Siteverify.** Trusted for the verification result only.
+
+## Threats and mitigations
+
+| Threat | Mitigation | Where |
+|---|---|---|
+| Cross-Site WebSocket Hijacking | Origin allow list on `/api/ws` and `POST /api/session`; `SameSite=Strict`, `HttpOnly`, `Secure` cookie; session validated before upgrade | protocol §2, I-06/I-07/I-22 |
+| Cross-site session creation (login CSRF) | `POST` only, JSON content type, Origin check, Turnstile per session | protocol §2, I-19 |
+| Sending to another pair | No client-supplied destination exists; the server routes by its pair index; `matchId` must equal the sender's current match | protocol §5, I-09 |
+| Double match / race | Single Coordinator DO; synchronous state transitions without `await` in between; race rules defined; concurrency tests | ADR-001/003, I-08 |
+| Replay of stale events | `matchId` dies when a chat ends (`stale_match`); events checked against state (`invalid_state`) and session expiry; heartbeat cannot change state | protocol §5, §8 |
+| Bots / spam | Turnstile Siteverify on session creation (one-time tokens); per-session message, typing, requeue and report limits in the DO, not only per-location Worker limits | I-19/I-20 |
+| Resource exhaustion | `LIMITS.frameMaxBytes` checked before parsing; message length; `maxConnections`; connection cap (`server_busy`); queue cap `LIMITS.queueMaxLength` (`queue_full`); queue and session expiry; repeated violations close with `4008`; emergency stop | `src/config/limits.ts`, I-20 |
+| XSS via chat text | Text is rendered as plain text only; no HTML/Markdown; CSP restricted to self and Turnstile | protocol §3, I-15/I-22 |
+| Text spoofing and invisible messages (bidi overrides such as RLO, control characters, separators, deprecated format characters, noncharacters, hidden ASCII in tag characters, messages made only of invisible characters, line-break flooding) | Rejected by `MessageTextSchema` / `findTextProblem` (visible-character requirement, line-break cap); bubbles use `dir="auto"` + `unicode-bidi: plaintext` | protocol §3 |
+| Inconsistent state after hibernation | Attachments restored and validated; inconsistent connections are ended (`partner_disconnected`) | ADR-003, I-07/I-12 |
+| Multi-tab confusion / session sharing | One active connection per session, newest wins, old one closed with `session_replaced` | protocol §7 |
+| Abuse of reporting | Reports allowed only for the current or last match of the reporting session; rate-limited; restricted storage, TTL and access; operator review | I-21/I-33 |
+| Retaliation against blockers | The blocked side sees `partner_left`, indistinguishable from a normal leave | protocol §5 |
+| Partner identification | No partner identifier, IP, location or session id is ever sent; `matchId` is random per chat; the partner's internal `sessionId` stays server-side | protocol §3 |
+| Limit evasion by reconnecting / opening tabs | Rate counters and requeue cooldown are keyed by `sessionId`, not by connection | architecture.md, I-20 |
+| Reconnect storms during an emergency stop or overload | Upgrade rejections are sent as fatal `error` + 4xxx close (browsers hide handshake statuses); `GET /api/session` preflight returns 503 during a stop; no reconnect loops | protocol §2, §6 |
+| Leakage through logs / storage | No message bodies, tokens, cookies, secrets or raw IPs in logs, DO storage or attachments; error bodies carry codes only | ADR-002, I-22/I-24 |
+| Version confusion | Strict schemas plus `v` on every frame and on the upgrade URL; mismatch is fatal | protocol §10 |
+| Cost increase | Usage monitoring, application limits, Free plan as baseline; application limits are not a billing hard cap | I-34 |
+
+## Residual risks (accepted)
+
+- Blocking is tied to anonymous sessions; clearing cookies or a new Turnstile pass evades it.
+- Infrastructure providers may process IP addresses; chatpop does not claim absolute anonymity or end-to-end encryption.
+- A user can copy or screenshot a conversation; "not stored" refers to chatpop's servers only.
+- Reports reflect what the reporter submits; their authenticity is not overstated.
+- A single Coordinator DO is a throughput limit and a single point of failure (ADR-001).
+- Block and report are only possible for the current or last match on the same connection. After a reload, reconnect
+  or second tab (ADR-004/005) the previous partner can no longer be blocked or reported, because nothing about past
+  matches is kept beyond the connection.
+- Default-ignorable and combining characters are still allowed next to visible text (needed for real scripts and
+  emoji); zalgo-style stacking is bounded only by the code point limit.
