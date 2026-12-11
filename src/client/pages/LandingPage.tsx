@@ -3,6 +3,7 @@ import { BRANDING } from "../../config/branding";
 import { Button, Card, Logo } from "../components";
 import { LANDING_COPY } from "../features/landing/copy";
 import { TwoBubbles } from "../features/landing/TwoBubbles";
+import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { cx } from "../lib/cx";
 
 export interface LandingPageProps {
@@ -24,17 +25,23 @@ export function LandingPage({ onStart }: LandingPageProps) {
   const [agreed, setAgreed] = useState(false);
   const consentId = useId();
   const hintId = useId();
+  useDocumentTitle(BRANDING.name);
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-content flex-col px-4 pt-[max(2rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-      <main className="flex flex-1 flex-col items-center gap-6 text-center">
-        <header className="flex flex-col items-center gap-4">
+    <div className="mx-auto flex min-h-dvh w-full max-w-content flex-col px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pt-[max(2rem,env(safe-area-inset-top))]">
+      <main className="flex flex-1 flex-col items-center gap-4 text-center sm:gap-6">
+        <header className="flex flex-col items-center gap-2 sm:gap-4">
           <h1 className="m-0">
-            <Logo width={240} />
+            {/* Smaller on narrow phones so the CTA stays above the fold at 375×667. */}
+            <Logo width={240} className="w-48 sm:w-60" />
           </h1>
-          <TwoBubbles width={160} />
-          <p className="font-display text-title font-extrabold text-primary">{BRANDING.tagline}</p>
-          <p className="text-lead text-text">{BRANDING.taglineJa}</p>
+          <TwoBubbles width={160} className="w-24 sm:w-40" />
+          <p lang="en" className="font-display text-title font-extrabold text-primary">
+            {BRANDING.tagline}
+          </p>
+          <p className="text-lead text-balance text-text [word-break:auto-phrase]">
+            {BRANDING.taglineJa}
+          </p>
         </header>
 
         <Card as="section" aria-labelledby={`${consentId}-title`} className="w-full text-left">
@@ -44,7 +51,7 @@ export function LandingPage({ onStart }: LandingPageProps) {
           >
             {LANDING_COPY.noticeTitle}
           </h2>
-          <ul className="mt-3 flex list-disc flex-col gap-2 pl-6 text-body text-text marker:text-primary">
+          <ul className="mt-2 flex list-disc flex-col gap-1 pl-6 text-body text-pretty text-text marker:text-primary [word-break:auto-phrase]">
             {LANDING_COPY.notices.map((notice) => (
               <li key={notice}>{notice}</li>
             ))}
@@ -52,12 +59,13 @@ export function LandingPage({ onStart }: LandingPageProps) {
 
           <label
             htmlFor={consentId}
-            className="mt-6 flex min-h-(--tap-target) cursor-pointer items-center gap-3 rounded-control bg-background/40 px-3 py-2 font-bold text-text"
+            className="mt-4 flex min-h-(--tap-target) cursor-pointer items-center gap-3 rounded-control bg-background/40 px-3 py-2 font-bold text-text"
           >
             <input
               id={consentId}
               type="checkbox"
               checked={agreed}
+              aria-describedby={agreed ? undefined : hintId}
               onChange={(event) => setAgreed(event.target.checked)}
               className="size-6 shrink-0 cursor-pointer accent-primary"
             />
@@ -67,7 +75,7 @@ export function LandingPage({ onStart }: LandingPageProps) {
           <Button
             size="lg"
             block
-            className="mt-4"
+            className="mt-3"
             disabled={!agreed}
             aria-describedby={agreed ? undefined : hintId}
             onClick={onStart}
@@ -75,14 +83,17 @@ export function LandingPage({ onStart }: LandingPageProps) {
             {LANDING_COPY.cta}
           </Button>
           {!agreed && (
-            <p id={hintId} className="mt-2 text-center text-body text-muted">
+            <p
+              id={hintId}
+              className="mt-2 text-center text-body text-balance text-muted [word-break:auto-phrase]"
+            >
               {LANDING_COPY.consentRequiredHint}
             </p>
           )}
         </Card>
       </main>
 
-      <footer className="mt-8">
+      <footer className="mt-6 sm:mt-8">
         <nav aria-label="サイト情報">
           <ul className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
             <li>

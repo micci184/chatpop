@@ -3,6 +3,9 @@
  * and the copy is fixed; change it here only, after review.
  *
  * Runtime-agnostic (no DOM APIs) so the Worker can reuse it later.
+ *
+ * Not everything reads from here yet: index.html (title, description) and the Logo alt text still
+ * hard-code the name and copy. Centralising those is I-25's job.
  */
 export const BRANDING = {
   name: "chatpop",

@@ -8,7 +8,7 @@ export interface TwoBubblesProps {
 
 /**
  * Decorative two-speech-bubble motif for the landing page, drawn from the favicon's bubble
- * (purple bubble, surface-colored dots, accent sparkle) plus a mirrored accent bubble for the
+ * (purple bubble, surface-colored dots, accent sparkle as in favicon.svg) plus a mirrored accent bubble for the
  * partner. It is not a character (plan §17: the character is undecided). Colors come only from
  * the brand tokens via `fill-*` utilities. Static by design: no looping animation.
  */
@@ -44,7 +44,7 @@ export function TwoBubbles({ width = 160, className }: TwoBubblesProps) {
       </g>
       {/* Sparkle from the favicon. */}
       <path
-        className="fill-surface"
+        className="fill-accent"
         d="M146 4c1.2 6.4 3.1 8.3 9 9.2-5.9 1.1-7.8 3-9 9.1-.9-6.1-2.8-8-9-9.1 6.2-.8 8.1-2.7 9-9.2Z"
       />
     </svg>

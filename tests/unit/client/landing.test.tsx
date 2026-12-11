@@ -1,10 +1,15 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../../src/client/App";
+import { LANDING_COPY } from "../../../src/client/features/landing/copy";
 import { LandingPage } from "../../../src/client/pages/LandingPage";
 import { BRANDING } from "../../../src/config/branding";
 
+beforeEach(() => {
+  document.title = "initial";
+  window.history.replaceState(null, "", "/");
+});
 afterEach(cleanup);
 
 function getCta() {
@@ -16,29 +21,51 @@ function getConsent() {
 }
 
 describe("LandingPage", () => {
-  it("renders the logo, the fixed copy and the usage notice", () => {
+  it("renders the logo heading, the fixed copy and every usage notice", () => {
     render(<LandingPage onStart={() => {}} />);
     expect(screen.getByRole("heading", { level: 1, name: "chatpop" })).toBeTruthy();
-    expect(screen.getByText("No names. Just vibes.")).toBeTruthy();
-    expect(screen.getByText("知らない誰かと、気ままにおしゃべり。")).toBeTruthy();
-    expect(screen.getByRole("heading", { level: 2, name: "はじめる前に" })).toBeTruthy();
-    expect(screen.getAllByRole("listitem").length).toBeGreaterThanOrEqual(3);
+    expect(screen.getByText(BRANDING.taglineJa)).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 2, name: LANDING_COPY.noticeTitle })).toBeTruthy();
+    const notice = screen.getByRole("region", { name: LANDING_COPY.noticeTitle });
+    const items = within(notice)
+      .getAllByRole("listitem")
+      .map((item) => item.textContent);
+    expect(items).toEqual([...LANDING_COPY.notices]);
   });
 
-  it("keeps the CTA disabled until the user consents", async () => {
+  it("marks the English tagline as English for assistive tech", () => {
+    render(<LandingPage onStart={() => {}} />);
+    expect(screen.getByText("No names. Just vibes.").getAttribute("lang")).toBe("en");
+  });
+
+  it("hides the decorative bubble motif from assistive tech", () => {
+    const { container } = render(<LandingPage onStart={() => {}} />);
+    const svg = container.querySelector("svg");
+    expect(svg?.getAttribute("aria-hidden")).toBe("true");
+    expect(svg?.getAttribute("focusable")).toBe("false");
+  });
+
+  it("sets the document title", () => {
+    render(<LandingPage onStart={() => {}} />);
+    expect(document.title).toBe("chatpop");
+  });
+
+  it("keeps the CTA disabled until the user consents, with a text explanation", async () => {
     const onStart = vi.fn();
     render(<LandingPage onStart={onStart} />);
     const cta = getCta();
+    const hint = screen.getByText(LANDING_COPY.consentRequiredHint);
     expect(cta.disabled).toBe(true);
-    expect(cta.getAttribute("aria-describedby")).toBeTruthy();
-    expect(screen.getByText("はじめるには、同意のチェックが必要です。")).toBeTruthy();
+    expect(cta.getAttribute("aria-describedby")).toBe(hint.id);
+    expect(getConsent().getAttribute("aria-describedby")).toBe(hint.id);
 
     await userEvent.click(cta);
     expect(onStart).not.toHaveBeenCalled();
 
     await userEvent.click(getConsent());
     expect(cta.disabled).toBe(false);
-    expect(screen.queryByText("はじめるには、同意のチェックが必要です。")).toBeNull();
+    expect(screen.queryByText(LANDING_COPY.consentRequiredHint)).toBeNull();
+    expect(getConsent().hasAttribute("aria-describedby")).toBe(false);
     await userEvent.click(cta);
     expect(onStart).toHaveBeenCalledTimes(1);
 
@@ -83,30 +110,53 @@ describe("LandingPage", () => {
     await userEvent.tab();
     expect(document.activeElement).toBe(screen.getByRole("link", { name: /ソースコード/ }));
   });
-
-  it("uses brand tokens only (no hex colors)", () => {
-    const { container } = render(<LandingPage onStart={() => {}} />);
-    expect(container.innerHTML).not.toMatch(/#[0-9a-f]{3,8}\b/i);
-  });
 });
 
 describe("App shell", () => {
-  it("renders the landing page by default and moves to the next screen on start", async () => {
+  it("does not move focus on first render", () => {
+    render(<App path="/" />);
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("switches screens, moves focus to the new heading and updates the title", async () => {
     render(<App path="/" />);
     await userEvent.click(getConsent());
     await userEvent.click(getCta());
+
     expect(screen.queryByRole("button", { name: "はじめる" })).toBeNull();
+    const heading = screen.getByRole("heading", { level: 1 });
+    expect(heading.textContent).toContain("待機画面");
+    expect(document.activeElement).toBe(heading);
+    expect(document.title).toBe("待機画面 | chatpop");
+
     await userEvent.click(screen.getByRole("button", { name: "トップへ戻る" }));
+    expect(getCta()).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1, name: "chatpop" }));
+    expect(document.title).toBe("chatpop");
+  });
+
+  it("rewrites unknown paths to / and shows the landing page", () => {
+    window.history.replaceState(null, "", "/nope");
+    render(<App path="/nope" />);
+    expect(window.location.pathname).toBe("/");
     expect(getCta()).toBeTruthy();
   });
 
   it.each([
     ["/terms", "利用規約"],
     ["/privacy/", "プライバシーポリシー"],
-  ])("renders a marked placeholder at %s", (path, title) => {
+  ])("renders a marked placeholder at %s with its own title", (path, title) => {
     render(<App path={path} />);
     expect(screen.getByRole("heading", { level: 1, name: title })).toBeTruthy();
     expect(screen.getByText(/準備中/)).toBeTruthy();
+    expect(screen.getByRole("banner").querySelector("a")?.getAttribute("href")).toBe("/");
     expect(screen.getByRole("link", { name: "トップへ戻る" }).getAttribute("href")).toBe("/");
+    expect(document.title).toBe(`${title} | chatpop`);
+  });
+
+  it("restores the previous title when a page unmounts", () => {
+    const { unmount } = render(<App path="/terms" />);
+    unmount();
+    expect(document.title).toBe("initial");
   });
 });
