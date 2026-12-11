@@ -1,0 +1,107 @@
+import { Hono } from "hono";
+import { LIMITS } from "../../config/limits";
+import { PROTOCOL_VERSION } from "../../shared/protocol";
+import { CreateSessionRequestSchema } from "../../shared/schemas";
+import type { HttpErrorBody, SessionInfoResponse } from "../../shared/types";
+import type { AppBindings } from "../env";
+import { resolveVerifyHuman } from "../security/human-verification";
+import { isAllowedOrigin } from "../security/origin";
+import {
+  assertSessionSecret,
+  createSessionToken,
+  requireSession,
+  type Session,
+  serializeSessionCookie,
+} from "../session";
+
+/** Upper bound on the `POST /api/session` body; a valid body is far smaller (token ≤ 2,048 chars). */
+const MAX_BODY_BYTES = 4 * 1024;
+
+function sessionInfo(session: Session): SessionInfoResponse {
+  return { v: PROTOCOL_VERSION, sessionExpiresAt: session.expiresAt };
+}
+
+function errorBody(error: HttpErrorBody["error"]): HttpErrorBody {
+  return { error };
+}
+
+function isJsonContentType(value: string | undefined): boolean {
+  return value?.split(";")[0]?.trim().toLowerCase() === "application/json";
+}
+
+/** Reads at most `maxBytes` of the body as UTF-8; `null` if it is larger or not valid UTF-8. */
+async function readBoundedText(request: Request, maxBytes: number): Promise<string | null> {
+  const declared = request.headers.get("Content-Length");
+  if (declared !== null && !(Number(declared) <= maxBytes)) return null;
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > maxBytes) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  try {
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * `POST /api/session` and `GET /api/session` (docs/protocol.md §2). Responses are never cached.
+ * Emergency stop (503) and session-creation rate limits (429) are added by I-20.
+ */
+export const sessionRoutes = new Hono<{ Bindings: AppBindings }>();
+
+sessionRoutes.use(async (c, next) => {
+  await next();
+  c.header("Cache-Control", "no-store");
+});
+
+sessionRoutes.post("/", async (c) => {
+  // CSRF / login-CSRF: only the app's own origin may create sessions.
+  if (!isAllowedOrigin(c.req.raw)) return c.json(errorBody("forbidden_origin"), 403);
+  if (!isJsonContentType(c.req.header("Content-Type"))) {
+    return c.json(errorBody("unsupported_media_type"), 415);
+  }
+
+  const text = await readBoundedText(c.req.raw, MAX_BODY_BYTES);
+  if (text === null) return c.json(errorBody("invalid_request"), 400);
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    return c.json(errorBody("invalid_request"), 400);
+  }
+  const body = CreateSessionRequestSchema.safeParse(json);
+  if (!body.success) return c.json(errorBody("invalid_request"), 400);
+
+  await assertSessionSecret(c.env.SESSION_SECRET);
+  const verifyHuman = resolveVerifyHuman(c.env, c.req.url);
+  if (!(await verifyHuman(body.data.turnstileToken))) {
+    return c.json(errorBody("turnstile_failed"), 403);
+  }
+
+  const { token, session } = await createSessionToken(
+    c.env.SESSION_SECRET,
+    Date.now(),
+    LIMITS.sessionTtlMs,
+  );
+  c.header("Set-Cookie", serializeSessionCookie(token));
+  return c.json(sessionInfo(session), 201);
+});
+
+sessionRoutes.get("/", requireSession, (c) => c.json(sessionInfo(c.var.session), 200));

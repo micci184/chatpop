@@ -54,7 +54,7 @@ imports from it, never the other way round.
 |---|---|---|
 | Per-connection state (below) | WebSocket attachment | Connection |
 | Queue order, pair index | In-memory, rebuilt from attachments | Until hibernation / eviction |
-| Session records (if not stateless, I-06) | DO SQLite or signed cookie | `LIMITS.sessionTtlMs` |
+| Session: `sessionId` + expiry, HMAC-signed (ADR-007) | The browser's cookie only; no server-side record | `LIMITS.sessionTtlMs` |
 | Block records: pair of `sessionId`s | DO SQLite (I-21) | Lifetime of the blocking session |
 | Explicit reports | Defined by I-21 (content, TTL, access) | I-21 |
 | Per-session limit state: message / typing / report counters, requeue cooldown (`lastQueueExitAt`) | DO, keyed by `sessionId` (in memory, persisted to DO SQLite so it survives hibernation; mechanism: I-20) | Session; deleted at `sessionExpiresAt` |
@@ -144,3 +144,29 @@ tab creates a new connection (ADR-005) that must not reset counters or the reque
   echoed `matchId` only to reject stale events.
 - **Consequences.** Any wire change bumps `PROTOCOL_VERSION`. The SPA and Worker ship together, so a stale tab is told
   to reload.
+
+### ADR-007: Stateless, HMAC-signed session cookies
+
+- **Context.** Plan §7 needs anonymous sessions that are unguessable, expire after `LIMITS.sessionTtlMs` and are
+  verified on the server, without accounts and without a server round trip to storage on every upgrade.
+- **Decision.** `POST /api/session` creates a 256-bit `sessionId` from the CSPRNG and returns the cookie value
+  `v1.<sessionId>.<expiresAt>.<tag>`, where `tag` is HMAC-SHA-256 over the rest with the `SESSION_SECRET` Worker
+  secret (`src/server/session/token.ts`). Verification is strict parsing, a constant-time `crypto.subtle.verify`,
+  and `now < expiresAt <= now + sessionTtlMs`. Nothing is stored server-side. `readSession()` in
+  `src/server/session` is the only check, used by `GET /api/session` and by the WebSocket upgrade (I-07).
+  The `sessionId` is the internal id forwarded to the DO: without the tag it is not a credential.
+- **Cookie.** `__Host-chatpop_session`, `Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=<ttl seconds>`.
+  The `__Host-` prefix makes browsers enforce `Secure`, `Path=/` and no `Domain`, so another subdomain cannot plant
+  or shadow the cookie (cookie tossing / session fixation). `Path=/` is required by the prefix; paths are not a
+  security boundary within an origin anyway, and it covers the WebSocket endpoint wherever it lives.
+  `SameSite=Strict` keeps the cookie off every cross-site request, including cross-site WebSocket handshakes, in
+  addition to the Origin checks. A cookie sent more than once is treated as missing.
+- **Origin.** The allow list is the request's own origin (ADR-001: SPA and API share one origin), compared exactly;
+  a missing or `null` Origin is rejected (`src/server/security/origin.ts`).
+- **Human verification.** `POST /api/session` calls a `VerifyHuman` function. Until I-19 implements Siteverify the
+  deployed verifier rejects every token (fail closed). A development stub accepts any token only when
+  `DEV_TURNSTILE_STUB` is exactly `"true"` (a `.dev.vars`-only variable; tests assert wrangler.jsonc never sets it)
+  **and** the request targets a loopback host.
+- **Consequences.** A session cannot be revoked before it expires; logout is "drop the cookie", and the emergency
+  stop (I-20) still blocks everything. Rotating `SESSION_SECRET` invalidates every session (clients re-verify).
+  A missing or short secret makes the session endpoints fail closed with `500 internal_error`.
