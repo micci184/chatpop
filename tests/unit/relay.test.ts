@@ -1,0 +1,144 @@
+import { describe, expect, it } from "vitest";
+import {
+  addConnection,
+  type ChatSendEvent,
+  emptyMatchingState,
+  type JoinContext,
+  join,
+  type MatchingState,
+  noCooldown,
+  noExclusion,
+  type RelayContext,
+  relay,
+  removeConnection,
+  type Transition,
+} from "../../src/server/matching";
+import { ServerEventSchema } from "../../src/shared/schemas";
+
+type Key = string;
+
+const NOW = 1_000_000;
+const MATCH_1 = "00000000-0000-4000-8000-000000000001";
+const MATCH_2 = "00000000-0000-4000-8000-000000000002";
+const OTHER_MATCH = "6f1c1e4e-8f0e-4b8e-9a51-1f2d3c4b5a69";
+
+function joinContext(): JoinContext<Key> {
+  let n = 0;
+  return {
+    now: NOW,
+    queueTimeoutMs: 300_000,
+    queueMaxLength: 100,
+    queueFullRetryAfterMs: 10_000,
+    randomIndex: () => 0,
+    newMatchId: () => `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`,
+    isExcluded: noExclusion,
+    requeueCooldownMs: noCooldown,
+    isAvailable: () => true,
+  };
+}
+
+function ok(transition: Transition<Key>): MatchingState<Key> {
+  if (!transition.ok) throw new Error(`rejected: ${transition.code}`);
+  return transition.state;
+}
+
+/** a+b paired in MATCH_1, c+d paired in MATCH_2, e IDLE. */
+function twoPairs(): MatchingState<Key> {
+  let state = ["a", "b", "c", "d", "e"].reduce(
+    (s, key) => addConnection(s, key, `session-${key}`),
+    emptyMatchingState<Key>(),
+  );
+  const ctx = joinContext();
+  for (const key of ["a", "b", "c", "d"]) state = ok(join(state, key, ctx));
+  return state;
+}
+
+function send(matchId: string, text = "hello", clientMsgId = "m-1"): ChatSendEvent {
+  return { v: 1, type: "chat.send", matchId, clientMsgId, text };
+}
+
+const ctx: RelayContext<Key> = { now: NOW + 5, isAvailable: () => true };
+
+describe("relay", () => {
+  it("delivers chat.message to the partner and chat.ack to the sender with one sentAt", () => {
+    const state = twoPairs();
+    const result = relay(state, "a", send(MATCH_1, "hi 👋", "c-9"), ctx);
+    expect(result).toEqual({
+      ok: true,
+      send: [
+        {
+          to: "b",
+          event: { v: 1, type: "chat.message", matchId: MATCH_1, text: "hi 👋", sentAt: NOW + 5 },
+        },
+        {
+          to: "a",
+          event: { v: 1, type: "chat.ack", matchId: MATCH_1, clientMsgId: "c-9", sentAt: NOW + 5 },
+        },
+      ],
+    });
+    // Both events satisfy the shared server schema; clientMsgId never reaches the partner.
+    if (!result.ok) throw new Error("rejected");
+    for (const { event } of result.send) expect(ServerEventSchema.parse(event)).toEqual(event);
+    expect(JSON.stringify(result.send[0])).not.toContain("c-9");
+  });
+
+  it("works in both directions and keeps pairs isolated", () => {
+    const state = twoPairs();
+    const fromB = relay(state, "b", send(MATCH_1), ctx);
+    expect(fromB.ok && fromB.send.map((o) => o.to)).toEqual(["a", "b"]);
+    const fromD = relay(state, "d", send(MATCH_2), ctx);
+    expect(fromD.ok && fromD.send.map((o) => o.to)).toEqual(["c", "d"]);
+  });
+
+  it("never changes the matching state", () => {
+    const state = twoPairs();
+    const before = JSON.stringify([...state.records]);
+    relay(state, "a", send(MATCH_1), ctx);
+    expect(JSON.stringify([...state.records])).toBe(before);
+  });
+
+  it.each([
+    ["another pair's matchId", "a", MATCH_2],
+    ["an unknown matchId", "a", OTHER_MATCH],
+    ["an IDLE sender", "e", MATCH_1],
+    ["an unknown sender", "z", MATCH_1],
+  ])("answers stale_match for %s", (_name, from, matchId) => {
+    expect(relay(twoPairs(), from, send(matchId), ctx)).toEqual({ ok: false, code: "stale_match" });
+  });
+
+  it("answers stale_match for a WAITING sender", () => {
+    const state = ok(join(twoPairs(), "e", joinContext()));
+    expect(relay(state, "e", send(MATCH_1), ctx)).toEqual({ ok: false, code: "stale_match" });
+  });
+
+  it("answers stale_match after the partner's connection ended (ENDED sender)", () => {
+    const removed = removeConnection(twoPairs(), "b");
+    expect(relay(removed.state, "a", send(MATCH_1), ctx)).toEqual({
+      ok: false,
+      code: "stale_match",
+    });
+  });
+
+  it("delivers nothing to a partner that is no longer available", () => {
+    const state = twoPairs();
+    const result = relay(state, "a", send(MATCH_1), { ...ctx, isAvailable: (k) => k !== "b" });
+    expect(result).toEqual({ ok: false, code: "stale_match" });
+  });
+
+  it("refuses to route through an inconsistent pair index", () => {
+    const state = twoPairs();
+    // The pair index names a connection of another pair: the records do not agree, nothing is sent.
+    const pairs = new Map(state.pairs);
+    pairs.set(MATCH_1, ["a", "c"]);
+    expect(relay({ ...state, pairs }, "a", send(MATCH_1), ctx)).toEqual({
+      ok: false,
+      code: "stale_match",
+    });
+    // A pair entry that does not contain the sender cannot be used by it.
+    pairs.set(MATCH_1, ["b", "c"]);
+    expect(relay({ ...state, pairs }, "a", send(MATCH_1), ctx)).toEqual({
+      ok: false,
+      code: "stale_match",
+    });
+  });
+});

@@ -22,6 +22,7 @@ import {
   newMatchId,
   noCooldown,
   noExclusion,
+  relay,
   removeConnection,
   restore,
   secureRandomIndex,
@@ -57,7 +58,8 @@ export type ConnectionEndCause = "closed" | "error" | "replaced" | "expired" | "
  * I-07 implements the transport: Hibernation API accept, heartbeat auto-response, per-socket
  * attachments restored after hibernation, the one-connection-per-session policy, frame validation
  * and connection cleanup. I-08 adds matchmaking: the pure engine in `src/server/matching` owns the
- * queue and pair logic; this class only feeds it events and applies its results (`apply`).
+ * queue and pair logic; this class only feeds it events and applies its results (`apply`). I-09 relays
+ * `chat.send` to the partner resolved from the pair index (`relay`); relaying changes no state.
  *
  * Atomicity invariant (ADR-003): every matching transition — join, cancel, pairing, ending a pair on
  * disconnect, restore — reads `this.matching`, computes the next state, writes the attachments of every
@@ -292,8 +294,22 @@ export class MatchingCoordinator extends DurableObject<Env> {
           this.send(ws, errorEvent("stale_match", details));
           return;
         }
-        // TODO(I-09 relay, I-10 leave, I-11 typing, I-21 block / report): handle the event for the
-        // target match. Until then it is refused without changing state.
+        if (event.type === "chat.send") {
+          // Hook for I-20: `LIMITS.messageRate` per sessionId → `rate_limited` + `retryAfterMs`
+          // (rule 3, after the match check). I-09 relays without a message rate limit.
+          const result = relay(this.matching, ws, event, {
+            now: Date.now(),
+            isAvailable: (key) => this.liveAttachment(key) !== null,
+          });
+          if (result.ok) {
+            for (const { to, event: out } of result.send) this.send(to, out);
+          } else {
+            this.send(ws, errorEvent(result.code, details));
+          }
+          return;
+        }
+        // TODO(I-10 leave, I-11 typing, I-21 block / report): handle the event for the target match.
+        // Until then it is refused without changing state.
         this.send(ws, errorEvent("internal_error", details));
         return;
       }
