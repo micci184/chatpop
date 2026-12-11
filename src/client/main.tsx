@@ -1,12 +1,26 @@
-import { StrictMode } from "react";
+import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import "./styles/index.css";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Root element #root not found");
 
+// Dev-only component gallery at `/?gallery`. `import.meta.env.DEV` is statically false in
+// production builds, so the gallery module is never bundled.
+const Gallery =
+  import.meta.env.DEV && new URLSearchParams(window.location.search).has("gallery")
+    ? lazy(() => import("./dev/Gallery").then((m) => ({ default: m.Gallery })))
+    : null;
+
 createRoot(root).render(
   <StrictMode>
-    <App />
+    {Gallery ? (
+      <Suspense>
+        <Gallery />
+      </Suspense>
+    ) : (
+      <App />
+    )}
   </StrictMode>,
 );

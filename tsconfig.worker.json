@@ -7,5 +7,6 @@
     "lib": ["ES2023"],
     "types": []
   },
-  "include": ["src/server", "src/shared", "src/config", "tests/unit"]
+  "include": ["src/server", "src/shared", "src/config", "tests/unit"],
+  "exclude": ["tests/unit/client"]
 }

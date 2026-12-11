@@ -19,6 +19,13 @@ Checked on 2026-12-11 (I-01) with Node.js 22.20.0 and pnpm 11.9.0.
 | @types/react / @types/react-dom | 19.3.3 / 19.3.0 | |
 | @biomejs/biome | 2.6.10 | Lint + format (I-04); see below |
 | zod | 4.6.7 | Added in I-03 for the shared protocol schemas (`src/shared/schemas`); runs in both the SPA and the Worker, no install scripts |
+| tailwindcss / @tailwindcss/vite | 4.3.5 | I-05. Styling mapped to the CSS custom properties; `@tailwindcss/vite` peer `vite ^5.2 \|\| ^6 \|\| ^7 \|\| ^8`, verified with `pnpm build` on Vite 8.4.2 |
+| @fontsource/nunito | 5.3.1 | I-05. Self-hosted Nunito 800 (Latin subset), SIL OFL 1.1; avoids external font requests. See `docs/design-tokens.md` |
+| @testing-library/react / dom / user-event | 16.3.3 / 10.4.2 / 14.6.14 | I-05. Component tests (render, keyboard, focus) |
+| happy-dom | 21.0.4 | I-05. DOM environment for component tests; implements `HTMLDialogElement.showModal` |
+
+Motion and Lucide (plan §3) are not installed yet: no current component needs them.
+They are added with the screens that use them.
 
 Worker runtime types are generated from `wrangler.jsonc` into `src/server/worker-configuration.d.ts`
 (`pnpm cf-typegen`, workerd 1.20261207.1, `compatibility_date` 2026-12-07) instead of using `@cloudflare/workers-types`.

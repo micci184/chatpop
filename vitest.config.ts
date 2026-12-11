@@ -1,4 +1,5 @@
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
+import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
@@ -9,7 +10,17 @@ export default defineConfig({
         test: {
           name: "unit",
           include: ["tests/unit/**/*.test.ts"],
+          exclude: ["tests/unit/client/**"],
           environment: "node",
+        },
+      },
+      {
+        // React component tests (render, keyboard, focus) run in happy-dom.
+        plugins: [react()],
+        test: {
+          name: "client",
+          include: ["tests/unit/client/**/*.test.{ts,tsx}"],
+          environment: "happy-dom",
         },
       },
       {

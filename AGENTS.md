@@ -17,8 +17,9 @@ WebSocket Hibernation) with a React / TypeScript / Vite client. Nonprofit, no ad
 | Build | `pnpm build` |
 | Preview build in workerd | `pnpm preview` |
 | Type check | `pnpm typecheck` |
-| All tests (unit + Workers integration) | `pnpm test` |
+| All tests (unit + components + Workers integration) | `pnpm test` |
 | Unit tests only (Node) | `pnpm test:unit` |
+| Component tests only (happy-dom) | `pnpm test:client` |
 | Integration tests only (workerd: routing, Worker, Durable Objects) | `pnpm test:integration` |
 | Lint (Biome; `pnpm lint:fix` to apply safe fixes) | `pnpm lint` |
 | Format / check formatting | `pnpm format` / `pnpm format:check` |
@@ -30,13 +31,14 @@ Requirements: Node.js >= 22.19 (see `.nvmrc`), pnpm 11 (via Corepack, pinned in 
 
 ## Layout
 
-- `src/client` — React SPA
+- `src/client` — React SPA (`components/` base UI; dev-only gallery at `/?gallery`, tokens in `docs/design-tokens.md`)
 - `src/server` — Worker (Hono API under `/api`, Durable Objects)
 - `src/shared` — protocol / Zod schemas / types shared by client and server
 - `src/config` — branding, theme, limits
 - `public/assets` — brand assets (logo, favicons, `theme.css`); do not replace the logo without review
 - `tests/{unit,integration,e2e}` — `tests/integration/workerd` runs inside workerd (Workers Vitest integration),
-  `tests/integration/routing` drives the Static Assets router through Wrangler's test harness
+  `tests/integration/routing` drives the Static Assets router through Wrangler's test harness,
+  `tests/unit/client` holds React component tests (happy-dom)
 
 ## Rules
 
