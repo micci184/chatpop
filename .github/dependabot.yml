@@ -4,7 +4,7 @@ updates:
     directory: /
     schedule:
       interval: weekly
-    # Supply-chain hardening, in line with pnpm's minimum release age: skip brand-new releases.
+    # Supply-chain hardening: only propose releases that have been public for at least 7 days.
     cooldown:
       default-days: 7
     versioning-strategy: increase
@@ -25,3 +25,4 @@ updates:
     groups:
       github-actions:
         patterns: ["*"]
+        update-types: [minor, patch]

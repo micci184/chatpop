@@ -15,7 +15,7 @@
     "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.worker.json --noEmit && tsc -p tsconfig.node.json --noEmit",
     "test": "vitest run",
     "cf-typegen": "wrangler types src/server/worker-configuration.d.ts",
-    "lint": "biome check --formatter-enabled=false .",
+    "lint": "biome check --formatter-enabled=false --error-on-warnings .",
     "lint:fix": "biome check --formatter-enabled=false --write .",
     "format": "biome format --write .",
     "format:check": "biome format ."

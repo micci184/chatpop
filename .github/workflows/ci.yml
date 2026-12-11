@@ -9,10 +9,10 @@ on:
 permissions:
   contents: read
 
-# Cancel superseded runs for the same PR or branch.
+# Cancel superseded runs on the same PR; pushes to main always run to completion.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   quality:
