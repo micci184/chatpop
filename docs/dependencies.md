@@ -63,3 +63,5 @@ so tests and `pnpm dev` / `pnpm preview` run the same workerd (1.20261207.1).
 The Workers Vitest integration dispatches requests to the Worker directly and bypasses the
 Static Assets router, so the SPA / API routing on one origin is tested separately in Node with
 Wrangler's `createTestHarness` (bundled with `wrangler`, no extra dependency).
+That test also uses `experimental_readRawConfig`. Both are experimental Wrangler APIs:
+when upgrading `wrangler`, check their changelog and re-run `pnpm test:integration`.

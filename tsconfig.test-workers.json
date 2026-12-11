@@ -1,4 +1,5 @@
 {
+  // Tests that run inside workerd (Workers Vitest integration); adds the `cloudflare:test` types.
   "extends": "./tsconfig.worker.json",
   "compilerOptions": {
     "types": [

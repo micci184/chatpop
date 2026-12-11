@@ -11,8 +11,9 @@
 
   // Workers Static Assets serve the SPA from the same origin as the API.
   // Routing priority (plan §4.1):
-  //   1. `/api/*` and `/ws` always run the Worker first (API and the future WebSocket endpoint),
-  //      so an unknown API path returns a JSON 404 instead of the SPA shell.
+  //   1. `/api`, `/api/*` and `/ws` always run the Worker first (API and the future WebSocket endpoint,
+  //      which clients must reach at exactly `/ws`), so an unknown API path returns a JSON 404 instead
+  //      of the SPA shell. Keep in sync with WORKER_ROUTES in src/server/routing.ts (checked by tests).
   //   2. Any other path that matches a built asset is served as that asset.
   //   3. Any other unmatched path falls back to `index.html` (client-side routing). If the asset router
   //      hands such a request to the Worker (e.g. non-navigation requests, or `vite dev`), the Worker
@@ -21,7 +22,7 @@
   "assets": {
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/ws"]
+    "run_worker_first": ["/api", "/api/*", "/ws"]
   },
 
   // Single Matching Coordinator Durable Object for the MVP (plan §4.1).

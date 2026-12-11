@@ -6,7 +6,7 @@ describe("isWorkerPath", () => {
     expect(isWorkerPath(path)).toBe(true);
   });
 
-  it.each(["/", "/chat", "/apix", "/api-docs", "/wss", "/ws/x", "/assets/index.js"])(
+  it.each(["/", "/chat", "/apix", "/api-docs", "/wss", "/ws/", "/ws/x", "/assets/index.js"])(
     "leaves %s to the SPA",
     (path) => {
       expect(isWorkerPath(path)).toBe(false);

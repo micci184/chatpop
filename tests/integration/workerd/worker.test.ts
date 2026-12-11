@@ -17,7 +17,7 @@ describe("Worker entrypoint", () => {
   });
 
   it("answers unknown /api/* and /ws paths with a JSON 404", async () => {
-    for (const path of ["/api/does-not-exist", "/ws"]) {
+    for (const path of ["/api", "/api/does-not-exist", "/ws"]) {
       const res = await fetchWorker(path);
       expect(res.status).toBe(404);
       expect(await res.json()).toEqual({ error: "not_found" });

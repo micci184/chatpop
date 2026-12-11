@@ -17,7 +17,9 @@ WebSocket Hibernation) with a React / TypeScript / Vite client. Nonprofit, no ad
 | Build | `pnpm build` |
 | Preview build in workerd | `pnpm preview` |
 | Type check | `pnpm typecheck` |
-| Unit tests | `pnpm test` |
+| All tests (unit + Workers integration) | `pnpm test` |
+| Unit tests only (Node) | `pnpm test:unit` |
+| Integration tests only (workerd: routing, Worker, Durable Objects) | `pnpm test:integration` |
 | Lint (Biome; `pnpm lint:fix` to apply safe fixes) | `pnpm lint` |
 | Format / check formatting | `pnpm format` / `pnpm format:check` |
 | Regenerate Worker types after editing `wrangler.jsonc` | `pnpm cf-typegen` |
@@ -33,7 +35,8 @@ Requirements: Node.js >= 22.19 (see `.nvmrc`), pnpm 11 (via Corepack, pinned in 
 - `src/shared` — protocol / Zod schemas / types shared by client and server
 - `src/config` — branding, theme, limits
 - `public/assets` — brand assets (logo, favicons, `theme.css`); do not replace the logo without review
-- `tests/{unit,integration,e2e}`
+- `tests/{unit,integration,e2e}` — `tests/integration/workerd` runs inside workerd (Workers Vitest integration),
+  `tests/integration/routing` drives the Static Assets router through Wrangler's test harness
 
 ## Rules
 
