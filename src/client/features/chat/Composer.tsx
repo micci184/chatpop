@@ -1,0 +1,146 @@
+import { type KeyboardEvent, useId, useRef, useState } from "react";
+import { LIMITS } from "../../../config/limits";
+import { Button } from "../../components";
+import { cx } from "../../lib/cx";
+import { checkDraft, normalizeDraft } from "./draft";
+import { SendIcon } from "./icons";
+
+export interface ComposerProps {
+  /** Called with normalized text that passed the shared rules. */
+  onSend: (text: string) => void;
+  /** Local typing state (true while a non-blank draft is being edited). */
+  onTyping: (typing: boolean) => void;
+}
+
+/** The counter appears once a draft uses this share of the length limit. */
+const COUNTER_FROM = Math.floor(LIMITS.messageMaxCodePoints * 0.8);
+
+function isCoarsePointer(): boolean {
+  return window.matchMedia?.("(pointer: coarse)").matches ?? false;
+}
+
+/**
+ * Whether this Enter keydown belongs to an IME (Japanese input confirming a conversion).
+ * `isComposing` covers Chrome / Firefox; Safari fires the confirming keydown *after*
+ * `compositionend` with `isComposing === false` but `keyCode === 229`; the ref covers
+ * browsers that report neither while a composition session is open.
+ */
+function isImeEnter(event: KeyboardEvent<HTMLTextAreaElement>, composing: boolean): boolean {
+  return event.nativeEvent.isComposing || event.keyCode === 229 || composing;
+}
+
+/**
+ * Bottom composer. Keys (also in docs/chat-ui.md):
+ * - Enter sends; Shift+Enter inserts a line break.
+ * - On touch devices (coarse pointer) Enter inserts a line break and the send button sends.
+ * - Ctrl/Cmd+Enter always sends.
+ * - Enter never sends while an IME composition is active.
+ */
+export function Composer({ onSend, onTyping }: ComposerProps) {
+  const [value, setValue] = useState("");
+  const [enterSends] = useState(() => !isCoarsePointer());
+  const composing = useRef(false);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const id = useId();
+  const hintId = `${id}-hint`;
+  const errorId = `${id}-error`;
+  const counterId = `${id}-counter`;
+
+  const check = checkDraft(value);
+  const showCounter = check.length >= COUNTER_FROM;
+
+  const submit = () => {
+    if (!check.sendable) return;
+    onSend(check.text);
+    setValue("");
+    inputRef.current?.focus();
+  };
+
+  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key !== "Enter" || isImeEnter(event, composing.current)) return;
+    const modifierSend = event.ctrlKey || event.metaKey;
+    if (event.shiftKey || (!enterSends && !modifierSend)) return; // line break
+    event.preventDefault();
+    submit();
+  };
+
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        submit();
+      }}
+      className="flex flex-col gap-2 border-t-2 border-accent bg-surface px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+    >
+      {/* Always mounted, so screen readers register the live region before an error appears. */}
+      <p
+        id={errorId}
+        aria-live="polite"
+        className={cx("font-bold text-danger", !check.error && "sr-only")}
+      >
+        {check.error}
+      </p>
+      <div className="flex items-end gap-2">
+        <label htmlFor={id} className="sr-only">
+          メッセージ
+        </label>
+        <textarea
+          id={id}
+          ref={inputRef}
+          rows={1}
+          value={value}
+          placeholder="メッセージを入力"
+          enterKeyHint={enterSends ? "send" : "enter"}
+          autoComplete="off"
+          aria-invalid={check.error ? true : undefined}
+          aria-describedby={cx(hintId, check.error && errorId, showCounter && counterId)}
+          onChange={(event) => {
+            setValue(event.target.value);
+            onTyping(normalizeDraft(event.target.value) !== "");
+          }}
+          onBlur={() => onTyping(false)}
+          onCompositionStart={() => {
+            composing.current = true;
+          }}
+          onCompositionEnd={() => {
+            composing.current = false;
+          }}
+          onKeyDown={onKeyDown}
+          className={cx(
+            "max-h-40 min-h-(--tap-target) min-w-0 flex-1 resize-none [field-sizing:content]",
+            "rounded-control border-2 border-border bg-surface px-4 py-2 text-body text-text",
+            "placeholder:text-muted transition-colors ease-standard duration-fast",
+            "focus-visible:border-primary focus-visible:outline-offset-0 aria-invalid:border-danger",
+          )}
+        />
+        <Button
+          type="submit"
+          disabled={!check.sendable}
+          className="shrink-0 px-4"
+          // Keep focus (and the soft keyboard) in the textarea: no blur, so no extra
+          // `typing: false` before `chat.send`, and no keyboard flicker on iOS.
+          onPointerDown={(event) => event.preventDefault()}
+        >
+          <SendIcon className="size-5" />
+          送信
+        </Button>
+      </div>
+      <p id={hintId} className="sr-only">
+        {enterSends
+          ? "Enterで送信、Shift+Enterで改行します。"
+          : "改行キーで改行、送信ボタンで送信します。"}
+      </p>
+      {showCounter && (
+        <p
+          id={counterId}
+          className={cx(
+            "self-end text-body",
+            check.length > LIMITS.messageMaxCodePoints ? "font-bold text-danger" : "text-muted",
+          )}
+        >
+          {check.length}/{LIMITS.messageMaxCodePoints}
+        </p>
+      )}
+    </form>
+  );
+}

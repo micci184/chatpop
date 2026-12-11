@@ -93,6 +93,7 @@ large/bold-large text and UI component boundaries 3:1.
 | muted | accent | 4.19 | — | **Fails for body text: do not use** |
 | danger | background | 4.47 | — | **Fails for body text: do not use** |
 | danger | accent | 4.39 | — | **Fails for body text: do not use** |
+| danger (icon) | accent | 4.39 | Report icon in the chat end menu on hover (non-text, needs 3:1); the label stays `text` (9.82) | AA (non-text) |
 
 Rule: `muted` and `danger` text appears only on `surface`. On `background` or `accent`, place it
 inside a surface card or use `text` / `primary` instead. Disabled controls (50% opacity) are

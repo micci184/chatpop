@@ -1,0 +1,143 @@
+import { useEffect, useId, useRef, useState } from "react";
+import { Button, Dialog } from "../../components";
+import { cx } from "../../lib/cx";
+import { FlagIcon, MoreIcon, PartnerIcon } from "./icons";
+
+export interface ChatHeaderProps {
+  /** Confirmed "end chat" (sends `chat.leave`). */
+  onLeave: () => void;
+  /** Block entry; the real flow is I-21. */
+  onBlock: () => void;
+  /** Report entry; the real flow is I-21. */
+  onReport: () => void;
+}
+
+const itemClass = cx(
+  "tap-target flex w-full items-center rounded-control px-4 text-left text-body font-bold",
+  "cursor-pointer transition-colors ease-standard duration-fast hover:bg-accent",
+);
+
+/**
+ * Top bar: the anonymous partner and the end menu. The menu is a disclosure (button +
+ * list of buttons) rather than an ARIA `menu`, so Tab / Enter / Escape work without extra roles.
+ */
+export function ChatHeader({ onLeave, onBlock, onReport }: ChatHeaderProps) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const menuId = useId();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    menuRef.current?.querySelector("button")?.focus();
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (!menuRef.current?.contains(target) && !triggerRef.current?.contains(target)) {
+        setMenuOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setMenuOpen(false);
+      triggerRef.current?.focus();
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [menuOpen]);
+
+  const choose = (action: () => void) => {
+    setMenuOpen(false);
+    action();
+  };
+
+  return (
+    <header className="relative z-10 flex items-center gap-3 bg-surface px-4 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 shadow-soft">
+      <span className="grid size-11 shrink-0 place-items-center rounded-pill bg-accent text-primary">
+        <PartnerIcon className="size-7" />
+      </span>
+      <h1 className="min-w-0 flex-1 truncate text-lead font-bold text-text">匿名の相手</h1>
+
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-label="メニュー"
+        aria-expanded={menuOpen}
+        aria-controls={menuId}
+        onClick={() => setMenuOpen((open) => !open)}
+        className={cx(
+          "tap-target grid place-items-center rounded-pill text-primary",
+          "cursor-pointer transition-colors ease-standard duration-fast hover:bg-accent",
+          menuOpen && "bg-accent",
+        )}
+      >
+        <MoreIcon className="size-6" />
+      </button>
+
+      <div
+        ref={menuRef}
+        id={menuId}
+        hidden={!menuOpen}
+        className="absolute top-full right-4 mt-2 w-60 rounded-card bg-surface p-2 shadow-raised"
+      >
+        <ul className="flex flex-col gap-1">
+          <li>
+            <button
+              type="button"
+              className={cx(itemClass, "text-primary")}
+              onClick={() => choose(() => setConfirmLeave(true))}
+            >
+              会話を終了する
+            </button>
+          </li>
+          <li>
+            <button
+              type="button"
+              className={cx(itemClass, "text-text")}
+              onClick={() => choose(onBlock)}
+            >
+              この相手をブロック
+            </button>
+          </li>
+          <li>
+            <button
+              type="button"
+              className={cx(itemClass, "gap-2 text-text")}
+              onClick={() => choose(onReport)}
+            >
+              {/* Danger stays on the icon only: danger text on the accent hover fails AA (4.39:1). */}
+              <FlagIcon className="size-5 shrink-0 text-danger" />
+              通報する
+            </button>
+          </li>
+        </ul>
+      </div>
+
+      <Dialog
+        open={confirmLeave}
+        onClose={() => setConfirmLeave(false)}
+        title="会話を終了しますか？"
+        description="終了すると、この会話には戻れません。"
+        actions={
+          <>
+            <Button variant="ghost" onClick={() => setConfirmLeave(false)}>
+              キャンセル
+            </Button>
+            <Button
+              onClick={() => {
+                setConfirmLeave(false);
+                onLeave();
+              }}
+            >
+              終了する
+            </Button>
+          </>
+        }
+      />
+    </header>
+  );
+}

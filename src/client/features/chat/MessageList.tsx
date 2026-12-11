@@ -1,0 +1,227 @@
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Bubble, Button } from "../../components";
+import { useReducedMotion } from "../../hooks/useReducedMotion";
+import type { ChatMessage, OwnChatMessage, SendFailure } from "./chatState";
+import { AlertIcon, ArrowDownIcon } from "./icons";
+
+export interface MessageListProps {
+  messages: readonly ChatMessage[];
+  partnerTyping: boolean;
+  onRetry: (key: string) => void;
+}
+
+/** Within this distance of the bottom the list counts as "at the bottom" and follows new messages. */
+export const NEAR_BOTTOM_PX = 48;
+
+const failureText: Record<SendFailure, string> = {
+  rate_limited: "送信が続いたため送れませんでした。少し待つと再送信できます。",
+  ended: "会話が終了したため送信できませんでした。",
+  invalid: "送信できない内容のため送信できませんでした。",
+  error: "送信できませんでした。",
+  disconnected: "接続が切れたため送信できませんでした。",
+};
+
+/** Fallback end of a programmatic smooth scroll where `scrollend` is not supported. */
+const SMOOTH_SCROLL_MAX_MS = 1_000;
+
+function OwnStatus({
+  message,
+  showSent,
+  onRetry,
+}: {
+  message: OwnChatMessage;
+  showSent: boolean;
+  onRetry: (key: string) => void;
+}) {
+  if (message.status === "sending") {
+    return <p className="px-2 text-body text-muted">送信中…</p>;
+  }
+  if (message.status === "sent") {
+    // `chat.ack` = the server accepted it. Never worded as delivered or read.
+    return showSent ? <p className="px-2 text-body text-muted">送信済み</p> : null;
+  }
+  const failure = message.failure ?? "error";
+  const retryable = failure === "error" || failure === "rate_limited";
+  return (
+    <div className="flex max-w-[80%] flex-col items-end gap-1 px-2 text-right">
+      <p className="text-body font-bold text-danger">
+        <AlertIcon className="mr-1 inline size-4 align-[-0.125em]" />
+        {failureText[failure]}
+      </p>
+      {retryable && (
+        <Button
+          variant="secondary"
+          shape="rounded"
+          disabled={!message.canRetry}
+          onClick={() => onRetry(message.key)}
+        >
+          再送信
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * One message row. Memoized: the reducer keeps unchanged messages by identity, so only rows whose
+ * message (or "latest sent" flag) changed re-render.
+ */
+const MessageRow = memo(function MessageRow({
+  message,
+  showSent,
+  onRetry,
+}: {
+  message: ChatMessage;
+  showSent: boolean;
+  onRetry: (key: string) => void;
+}) {
+  return (
+    <li className={message.author === "own" ? "flex flex-col items-end gap-1" : "flex flex-col"}>
+      <Bubble author={message.author} text={message.text} />
+      {message.author === "own" && (
+        <OwnStatus message={message} showSent={showSent} onRetry={onRetry} />
+      )}
+    </li>
+  );
+});
+
+/**
+ * The conversation. Follows new messages only while the user is at the bottom; when they are
+ * reading history, the position is kept and a "new messages" button appears instead.
+ */
+export function MessageList({ messages, partnerTyping, onRetry }: MessageListProps) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const atBottom = useRef(true);
+  const lastKey = useRef<string | undefined>(undefined);
+  // While a programmatic smooth scroll runs, its intermediate scroll events are not the user
+  // leaving the bottom; they must not reset `atBottom`.
+  const smoothScroll = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [unread, setUnread] = useState(0);
+  const reducedMotion = useReducedMotion();
+
+  const endSmoothScroll = useCallback(() => {
+    if (smoothScroll.current !== null) clearTimeout(smoothScroll.current);
+    smoothScroll.current = null;
+  }, []);
+  useEffect(() => endSmoothScroll, [endSmoothScroll]);
+
+  const scrollToBottom = useCallback(
+    (smooth: boolean) => {
+      const el = scrollRef.current;
+      if (!el) return;
+      atBottom.current = true;
+      endSmoothScroll();
+      if (smooth && !reducedMotion && typeof el.scrollTo === "function") {
+        smoothScroll.current = setTimeout(endSmoothScroll, SMOOTH_SCROLL_MAX_MS);
+        el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+      } else {
+        el.scrollTop = el.scrollHeight;
+      }
+    },
+    [endSmoothScroll, reducedMotion],
+  );
+
+  useLayoutEffect(() => {
+    const last = messages.at(-1);
+    const previousKey = lastKey.current;
+    lastKey.current = last?.key;
+    const appended = last !== undefined && last.key !== previousKey;
+
+    // The user's own new message, or the user is already following: stay at the bottom.
+    if (atBottom.current || (appended && last.author === "own")) {
+      scrollToBottom(false);
+      setUnread(0);
+      return;
+    }
+    if (appended) {
+      const from = messages.findIndex((m) => m.key === previousKey) + 1;
+      const fresh = messages.slice(from).filter((m) => m.author === "partner").length;
+      if (fresh > 0) setUnread((n) => n + fresh);
+    }
+  }, [messages, scrollToBottom]);
+
+  // The typing indicator grows the content; keep following if the user was at the bottom.
+  useLayoutEffect(() => {
+    if (partnerTyping && atBottom.current) scrollToBottom(false);
+  }, [partnerTyping, scrollToBottom]);
+
+  // Keep the bottom in view when the list shrinks (soft keyboard, composer growing).
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (atBottom.current) el.scrollTop = el.scrollHeight;
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const lastSentKey = messages.findLast((m) => m.author === "own" && m.status === "sent")?.key;
+
+  return (
+    <div className="relative min-h-0 flex-1">
+      <section
+        ref={scrollRef}
+        aria-label="会話"
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must be keyboard reachable
+        tabIndex={0}
+        onScroll={(event) => {
+          const el = event.currentTarget;
+          const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight <= NEAR_BOTTOM_PX;
+          if (smoothScroll.current !== null) {
+            if (nearBottom) endSmoothScroll();
+            return;
+          }
+          atBottom.current = nearBottom;
+          if (nearBottom) setUnread(0);
+        }}
+        // The user taking over (wheel, touch) or the browser finishing ends the programmatic scroll.
+        onWheel={endSmoothScroll}
+        onTouchStart={endSmoothScroll}
+        onScrollEnd={endSmoothScroll}
+        className="h-full overflow-y-auto overscroll-contain px-4 py-4"
+      >
+        {messages.length === 0 && (
+          <p className="py-8 text-center text-body text-muted">
+            マッチしました。気軽にあいさつしてみよう。
+          </p>
+        )}
+        <ol className="flex flex-col gap-3">
+          {messages.map((m) => (
+            <MessageRow
+              key={m.key}
+              message={m}
+              showSent={m.key === lastSentKey}
+              onRetry={onRetry}
+            />
+          ))}
+        </ol>
+        {partnerTyping && (
+          <p className="mt-3 inline-flex items-center gap-2 rounded-bubble rounded-bl-bubble-tail bg-accent px-4 py-2 text-body text-text">
+            <span aria-hidden="true" className="flex gap-1">
+              <span className="size-2 rounded-pill bg-primary" />
+              <span className="size-2 rounded-pill bg-primary opacity-70" />
+              <span className="size-2 rounded-pill bg-primary opacity-40" />
+            </span>
+            相手が入力中…
+          </p>
+        )}
+      </section>
+
+      {unread > 0 && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
+          <Button
+            className="pointer-events-auto shadow-raised"
+            onClick={() => {
+              scrollToBottom(true);
+              setUnread(0);
+            }}
+          >
+            <ArrowDownIcon className="size-5" />
+            新しいメッセージ {unread}件
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
