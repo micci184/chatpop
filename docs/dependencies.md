@@ -1,0 +1,32 @@
+# Dependencies
+
+All dependencies are pinned to exact versions (`saveExact` in `pnpm-workspace.yaml`).
+Only `esbuild` and `workerd` may run install scripts (`allowBuilds`).
+Checked on 2026-12-11 (I-01) with Node.js 22.20.0 and pnpm 11.9.0.
+
+| Package | Version | Notes |
+|---|---|---|
+| react / react-dom | 19.3.1 | |
+| hono | 5.0.0 | `Hono#request` / `basePath` verified by unit tests |
+| vite | 8.4.2 | |
+| @vitejs/plugin-react | 6.3.1 | peer `vite ^8` |
+| @cloudflare/vite-plugin | 1.72.1 | See below |
+| wrangler | 4.172.1 | Requires Node.js >= 22.19 |
+| typescript | 7.0.2 | |
+| vitest | 5.1.2 | peer `vite ^6.4 \|\| ^7 \|\| ^8` |
+| @types/node | 26.6.11 | |
+| @types/react / @types/react-dom | 19.3.3 / 19.3.0 | |
+
+Worker runtime types are generated from `wrangler.jsonc` into `src/server/worker-configuration.d.ts`
+(`pnpm cf-typegen`, workerd 1.20261207.1, `compatibility_date` 2026-12-07) instead of using `@cloudflare/workers-types`.
+
+pnpm resolved some packages one patch behind the latest release (e.g. hono 5.0.0 vs 5.0.1);
+this is pnpm 11's default minimum release age and is intentional supply-chain hardening.
+
+## Decision: `@cloudflare/vite-plugin` stays on 1.x
+
+`@cloudflare/vite-plugin` 2.0.0 (released 2026-12-08) no longer reads `wrangler.jsonc`.
+It requires a `cloudflare.config.ts` that imports from the new `cf` CLI package,
+and `cf` requires Node.js `^22.23 || ^24.22 || ^26.12`.
+Version 1.72.1 supports Vite 8 and Wrangler 4.171+ and keeps `wrangler.jsonc` as planned in §9.
+Revisit the migration to 2.x (and the required Node.js upgrade) once it has matured.

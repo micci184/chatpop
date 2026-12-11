@@ -1,0 +1,44 @@
+# AGENTS.md
+
+Guidance for AI coding agents (Claude Code and others) working in this repository.
+The full plan lives in `docs/chatpop-implementation-plan.md`; GitHub Issues `[I-xx]` are the unit of work.
+
+## Project
+
+chatpop — anonymous 1:1 random text chat on Cloudflare (Workers + Hono, SQLite-backed Durable Objects,
+WebSocket Hibernation) with a React / TypeScript / Vite client. Nonprofit, no ads, OSS.
+
+## Commands
+
+| Task | Command |
+|---|---|
+| Install | `pnpm install` |
+| Local dev (SPA + Worker on one origin) | `pnpm dev` |
+| Build | `pnpm build` |
+| Preview build in workerd | `pnpm preview` |
+| Type check | `pnpm typecheck` |
+| Unit tests | `pnpm test` |
+| Regenerate Worker types after editing `wrangler.jsonc` | `pnpm cf-typegen` |
+
+Requirements: Node.js >= 22.19 (see `.nvmrc`), pnpm 11 (via Corepack, pinned in `package.json`).
+
+## Layout
+
+- `src/client` — React SPA
+- `src/server` — Worker (Hono API under `/api`, Durable Objects)
+- `src/shared` — protocol / Zod schemas / types shared by client and server
+- `src/config` — branding, theme, limits
+- `public/assets` — brand assets (logo, favicons, `theme.css`); do not replace the logo without review
+- `tests/{unit,integration,e2e}`
+
+## Rules
+
+- One issue per PR. Do not start an issue before its dependencies are closed. Keep out-of-scope changes out.
+- Never log, store or persist chat message bodies, tokens, cookies, secrets or raw IPs.
+- Render chat text as plain text; never interpret HTML.
+- The server is the source of truth for matching state; never trust client-supplied destinations.
+- Secrets go in `.dev.vars` locally (git-ignored) and `wrangler secret` when deployed — never in `wrangler.jsonc` or commits.
+- Do not deploy, change Cloudflare plans, or make anything public without explicit operator approval.
+- This repository is public: no secrets, environment identifiers or vulnerability details in issues, PRs or commits.
+- Dependencies are pinned to exact versions; record the reason when adding or upgrading one (`docs/dependencies.md`).
+- Design: follow plan §8 (Soft Pop). No black outlines, italics, hard shadows or neo-brutalism; colors only via CSS custom properties.

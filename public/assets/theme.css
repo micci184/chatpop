@@ -1,0 +1,18 @@
+/* chatpop — Soft Pop brand tokens */
+:root {
+  --color-primary: #4620B5;
+  --color-background: #FFBDE1;
+  --color-accent: #D8C5FF;
+  --color-surface: #FFF7FB;
+  --color-text: #292039;
+  --color-muted: #655777;
+  --color-danger: #A92350;
+  --radius-card: 24px;
+  --radius-control: 16px;
+  --motion-fast: 120ms;
+  --motion-normal: 220ms;
+  --content-max: 560px;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --motion-fast: 0ms; --motion-normal: 0ms; }
+}

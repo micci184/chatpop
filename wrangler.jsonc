@@ -1,0 +1,12 @@
+{
+  // Minimal Worker config for local development (I-01).
+  // Static Assets SPA routing, Durable Objects and SQLite migrations are added in I-02.
+  // Never put secrets here: use `.dev.vars` locally and `wrangler secret` for deployed environments.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "chatpop",
+  "main": "src/server/index.ts",
+  "compatibility_date": "2026-12-07",
+  "observability": {
+    "enabled": true
+  }
+}
