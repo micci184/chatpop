@@ -140,6 +140,58 @@ describe("checkDeployConfig", () => {
     );
   });
 
+  it("warns when an environment opts in to workers.dev, but not when it leaves it unset", () => {
+    const env = (block: Record<string, unknown>) => ({
+      env: { staging: { vars: { EMERGENCY_STOP: "on" }, ...block } },
+    });
+    const findings = checkDeployConfig(
+      input({ wranglerText: withWrangler(env({ workers_dev: true })) }),
+    );
+    expect(findings).toEqual([
+      expect.objectContaining({
+        id: "workers-dev-public",
+        severity: "warning",
+        message: expect.stringContaining('env "staging"'),
+      }),
+    ]);
+    expect(ids({ wranglerText: withWrangler(env({})) })).toEqual([]);
+    expect(ids({ wranglerText: withWrangler(env({ workers_dev: false })) })).toEqual([]);
+  });
+
+  it("ignores trailing comments after an empty value in .dev.vars.example", () => {
+    expect(ids({ devVarsExampleText: "SESSION_SECRET= # fill me\nOTHER=   #note\n" })).toEqual([]);
+    // A value followed by a comment still counts, and so does a quoted value containing #.
+    expect(ids({ devVarsExampleText: "SESSION_SECRET=zqDistinctiveValue # fill me\n" })).toEqual([
+      "example-has-value",
+    ]);
+    expect(ids({ devVarsExampleText: 'SESSION_SECRET="# zqDistinctive"\n' })).toEqual([
+      "example-has-value",
+    ]);
+  });
+
+  it("checks commented-out assignments in .dev.vars.example", () => {
+    const findings = checkDeployConfig(
+      input({ devVarsExampleText: "#SESSION_SECRET=zqDistinctiveCommentedValue\n" }),
+    );
+    expect(findings).toEqual([
+      expect.objectContaining({
+        id: "example-has-value",
+        message: expect.stringContaining("SESSION_SECRET"),
+      }),
+    ]);
+    expect(JSON.stringify(findings)).not.toContain("zqDistinctiveCommentedValue");
+    expect(
+      ids({
+        devVarsExampleText: [
+          `# TURNSTILE_SECRET_KEY=${TURNSTILE_TEST_SECRET_KEYS.fail}`,
+          "#SESSION_SECRET=",
+          "# Generate one with: openssl rand -base64 32 (a = sign in prose is fine)",
+          `#   ${TURNSTILE_TEST_SECRET_KEYS.spent}  always fails`,
+        ].join("\n"),
+      }),
+    ).toEqual([]);
+  });
+
   it("warns when .dev.vars.example is missing", () => {
     expect(ids({ devVarsExampleText: null })).toEqual(["example-missing"]);
   });

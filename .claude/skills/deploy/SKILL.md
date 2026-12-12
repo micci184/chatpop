@@ -63,11 +63,11 @@ without printing any value:
 | `secret-not-required` | `secrets.required` misses `SESSION_SECRET` or `TURNSTILE_SECRET_KEY` | error |
 | `emergency-stop-invalid` | `vars.EMERGENCY_STOP` is not exactly `on` / `off` in some scope (vars are not inherited by `env.*`) | error |
 | `account-id-committed` | `account_id` is in the committed config | error |
-| `example-has-value` | `.dev.vars.example` holds a value other than Cloudflare's published Turnstile test keys | error |
+| `example-has-value` | `.dev.vars.example` holds a value other than Cloudflare's published Turnstile test keys, also in a commented-out `NAME=value` line (a trailing ` # comment` is not a value) | error |
 | `secret-file-tracked` | `.dev.vars`, `.env*`, key files or `.wrangler/` are tracked by git | error |
 | `wrangler-unreadable` | `wrangler.jsonc` does not parse | error |
 | `routes-committed` | A route or custom domain is committed; confirm it may be public | warning |
-| `workers-dev-public` | `workers_dev` is not `false`, so the Worker gets a public `workers.dev` URL | warning |
+| `workers-dev-public` | `workers_dev` is not `false` at the top level, or is `true` in an `env.*` scope, so a deploy gets a public `workers.dev` URL | warning |
 | `example-missing` | `.dev.vars.example` is missing | warning |
 
 Errors block the deploy. Each warning goes into the approval request (rule 2) for the operator to accept or fix.
@@ -163,6 +163,15 @@ curl -sSI "$BASE/api/session" | grep -iE 'cache-control|content-security-policy'
 - **Roll back** to an earlier version: `pnpm wrangler deployments list`, then
   `pnpm wrangler rollback <version-id>` (approval gate). Code rolls back; Durable Object data and applied
   migrations do not.
+  - **A rollback also restores that version's vars, including `EMERGENCY_STOP`.** Rolling back to a version
+    built with the committed `"off"` silently re-opens a service that was stopped with
+    `--var EMERGENCY_STOP:on`.
+  - Before asking, read the target version's value with `pnpm wrangler versions view <version-id>`
+    (read-only) and put it in the approval request's **Exposure** field.
+  - If the target's `EMERGENCY_STOP` is `off`, the rollback re-opens the service: it needs the rule-6
+    publication approval, not only the rollback approval.
+  - While the emergency stop is on, prefer fixing forward with `pnpm wrangler deploy --var EMERGENCY_STOP:on`
+    over a rollback.
 - **Remove** a test deployment: `pnpm wrangler delete` (approval gate, say it is irreversible and deletes the
   Durable Object data). Also ask the operator to remove the Turnstile widget, Access application and
   custom-domain records they created for it. Never delete the production Worker without an explicit,

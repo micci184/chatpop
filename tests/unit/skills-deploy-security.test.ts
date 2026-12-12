@@ -40,7 +40,7 @@ describe.each(skills)("$dir skill", ({ dir, text }) => {
   });
 
   it("points to private vulnerability reporting instead of public issues", () => {
-    expect(text).toMatch(/Private Vulnerability Reporting|security-review/);
+    expect(text).toMatch(/private reporting, never a public issue|Private Vulnerability Reporting/);
   });
 });
 
@@ -73,6 +73,18 @@ describe("deploy skill", () => {
     expect(deploySkill).toContain(
       "openssl rand -base64 32 | pnpm wrangler secret put SESSION_SECRET",
     );
+  });
+
+  it("keeps an explicit private-reporting statement", () => {
+    expect(deploySkill).toContain("private reporting, never a public issue");
+  });
+
+  it("checks the emergency stop a rollback restores", () => {
+    expect(deploySkill).toContain(
+      "**A rollback also restores that version's vars, including `EMERGENCY_STOP`.**",
+    );
+    expect(deploySkill).toContain("pnpm wrangler versions view <version-id>");
+    expect(deploySkill).toContain("it needs the rule-6\n    publication approval");
   });
 
   it("deploys with the emergency stop on until publication is approved", () => {

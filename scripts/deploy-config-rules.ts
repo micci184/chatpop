@@ -135,6 +135,19 @@ function checkWrangler(config: Json): Finding[] {
         );
       }
     }
+    // The top level defaults to a public workers.dev URL; an environment does so when it opts in.
+    const publicWorkersDev =
+      label === "top level" ? block.workers_dev !== false : block.workers_dev === true;
+    if (publicWorkersDev) {
+      add(
+        "workers-dev-public",
+        "warning",
+        `workers_dev is ${label === "top level" ? "not false" : "true"} (${label}): a deploy is ` +
+          "reachable on a public workers.dev URL. Confirm the exposure with the operator, or " +
+          "restrict access (I-32), before deploying.",
+      );
+    }
+
     const stop = vars.EMERGENCY_STOP;
     if (typeof stop !== "string" || !EMERGENCY_STOP_VALUES.has(stop)) {
       add(
@@ -159,36 +172,48 @@ function checkWrangler(config: Json): Finding[] {
     }
   }
 
-  if (config.workers_dev !== false) {
-    add(
-      "workers-dev-public",
-      "warning",
-      "workers_dev is not false: a deploy is reachable on a public workers.dev URL. Confirm the " +
-        "exposure with the operator, or restrict access (I-32), before deploying.",
-    );
-  }
   return findings;
+}
+
+/**
+ * The value of a `NAME=value` line: quotes removed, or else a trailing ` # comment` removed, so
+ * `SESSION_SECRET= # fill me` counts as empty.
+ */
+function assignedValue(rest: string): string {
+  const value = rest.trim();
+  const quoted = /^(["'])(.*?)\1/.exec(value);
+  if (quoted) return quoted[2] ?? "";
+  return value.replace(/(^|\s)#.*$/, "").trim();
 }
 
 function checkDevVarsExample(text: string): Finding[] {
   const findings: Finding[] = [];
   for (const raw of text.split("\n")) {
     const line = raw.trim();
-    if (line === "" || line.startsWith("#")) continue;
-    const eq = line.indexOf("=");
-    if (eq === -1) continue;
-    const name = line.slice(0, eq).trim();
-    const value = line
-      .slice(eq + 1)
-      .trim()
-      .replace(/^["']|["']$/g, "");
+    if (line === "") continue;
+    // Commented-out assignments (`#SESSION_SECRET=...`) are committed too, so they get the same check.
+    // Other comment lines are prose and are skipped.
+    const commented = /^#\s*([A-Z][A-Z0-9_]*)\s*=(.*)$/.exec(line);
+    let name: string;
+    let rest: string;
+    if (commented) {
+      name = commented[1] ?? "";
+      rest = commented[2] ?? "";
+    } else {
+      if (line.startsWith("#")) continue;
+      const eq = line.indexOf("=");
+      if (eq === -1) continue;
+      name = line.slice(0, eq).trim();
+      rest = line.slice(eq + 1);
+    }
+    const value = assignedValue(rest);
     if (value !== "" && !looksLikeTurnstileTestKey(value)) {
       findings.push({
         id: "example-has-value",
         severity: "error",
         message:
-          `.dev.vars.example gives ${name} a value. The example is committed: leave secrets empty ` +
-          "(only Cloudflare's published Turnstile test keys are allowed).",
+          `.dev.vars.example gives ${name} a value${commented ? " (in a comment)" : ""}. The example ` +
+          "is committed: leave secrets empty (only Cloudflare's published Turnstile test keys are allowed).",
       });
     }
   }
