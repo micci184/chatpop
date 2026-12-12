@@ -22,6 +22,7 @@ WebSocket Hibernation) with a React / TypeScript / Vite client. Nonprofit, no ad
 | Component tests only (happy-dom) | `pnpm test:client` |
 | Integration tests only (workerd: routing, Worker, Durable Objects) | `pnpm test:integration` |
 | End-to-end tests (Playwright, real browsers against `vite` dev; once: `pnpm exec playwright install chromium`) | `pnpm test:e2e` |
+| Local load run (opt-in, loopback only, not in CI; see `docs/operations.md`) | `pnpm test:load` |
 | Lint (Biome; `pnpm lint:fix` to apply safe fixes) | `pnpm lint` |
 | Format / check formatting | `pnpm format` / `pnpm format:check` |
 | Regenerate Worker types after editing `wrangler.jsonc` | `pnpm cf-typegen` |
@@ -73,18 +74,21 @@ rule fires.
 - `.claude/skills` — Agent Skills (`setup`, `customize`, `deploy`, `security-review`)
 - `examples/themes` — example alternative themes (not shipped)
 - `public/assets` — brand assets (logo, favicons, `theme.css`); do not replace the logo without review
-- `tests/{unit,integration,e2e}` — `tests/integration/workerd` runs inside workerd (Workers Vitest integration),
+- `tests/{unit,integration,e2e,load}` — `tests/integration/workerd` runs inside workerd (Workers Vitest integration),
   `tests/integration/routing` drives the Static Assets router through Wrangler's test harness,
-  `tests/unit/client` holds React component tests (happy-dom), `tests/unit/skills.test.ts` checks the Agent Skills
+  `tests/unit/client` holds React component tests (happy-dom), `tests/unit/skills.test.ts` checks the Agent Skills,
+  `tests/load` the opt-in local load run
 
 ## Rules
 
 - One issue per PR. Do not start an issue before its dependencies are closed. Keep out-of-scope changes out.
-- Never log, store or persist chat message bodies, tokens, cookies, secrets or raw IPs.
+- Never log, store or persist chat message bodies, tokens, cookies, secrets or raw IPs. Worker log lines are only
+  `console.<level>(JSON.stringify({ event, category }))` with a fixed category; `tests/unit/log-audit.test.ts` enforces it.
 - Render chat text as plain text; never interpret HTML.
 - The server is the source of truth for matching state; never trust client-supplied destinations.
 - Secrets go in `.dev.vars` locally (git-ignored) and `wrangler secret` when deployed — never in `wrangler.jsonc` or commits.
-- Do not deploy, change Cloudflare plans, or make anything public without explicit operator approval.
+- Do not deploy, change Cloudflare plans, or make anything public without explicit operator approval. Never generate
+  load against a deployed environment; operations and the emergency stop: `docs/operations.md`.
 - This repository is public: no secrets, environment identifiers or vulnerability details in issues, PRs or commits.
 - Dependencies are pinned to exact versions; record the reason when adding or upgrading one (`docs/dependencies.md`).
 - Design: follow plan §8 (Soft Pop). No black outlines, italics, hard shadows or neo-brutalism; colors only via CSS custom properties.

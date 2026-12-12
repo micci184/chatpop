@@ -583,7 +583,7 @@ describe("ended connections", () => {
 });
 
 // Hibernation is emulated here by constructing a new instance over the same sockets; the runtime's real
-// eviction and wake-up are verified on Cloudflare (I-24 / I-35), not by these local tests.
+// eviction and wake-up are verified on Cloudflare (I-35, docs/operations.md §7), not by these local tests.
 describe("hibernation restore", () => {
   it("fits a fully populated attachment into the 2,048-byte limit", async () => {
     const id = "A".repeat(43);

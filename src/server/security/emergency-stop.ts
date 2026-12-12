@@ -15,6 +15,16 @@ export interface EmergencyStopBindings {
 /** The misconfiguration is logged once per isolate, not on every request. */
 let misconfigurationLogged = false;
 
+/**
+ * Forget that the misconfiguration was logged, so the next misconfigured read logs again.
+ *
+ * @internal Test seam only: lets a log audit assert the line deterministically in an isolate where an
+ * earlier test already triggered it.
+ */
+export function resetEmergencyStopLogForTests(): void {
+  misconfigurationLogged = false;
+}
+
 export function isEmergencyStopOn(env: EmergencyStopBindings): boolean {
   const value = env.EMERGENCY_STOP;
   if (value === undefined || value === "off") return false;

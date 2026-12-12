@@ -65,7 +65,8 @@ async function readBoundedText(request: Request, maxBytes: number): Promise<stri
  * `POST /api/session` and `GET /api/session` (docs/protocol.md §2). Responses are never cached.
  * During an emergency stop both answer `503 service_unavailable` before anything else (protocol §9).
  * Session creation has no rate limit of its own yet (`429` is reserved): every session needs a fresh,
- * single-use Turnstile token, and a per-client limit would need a client key such as the IP (I-24).
+ * single-use Turnstile token, and a per-client limit would need a client key such as the IP, which is
+ * not read (decided in I-24: docs/operations.md §3).
  */
 export const sessionRoutes = new Hono<{ Bindings: AppBindings }>();
 

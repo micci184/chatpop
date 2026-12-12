@@ -94,5 +94,5 @@ changing it means adding a pinned font package (docs/dependencies.md).
   per-session report cap cannot exceed the total cap. Retention is a policy decision as well (privacy
   policy, I-31).
 
-The exact bounds are in `src/config/limits.ts`. Values marked provisional are finalized by load testing
-(I-24); changing a limit can change the protocol's behaviour for clients (docs/protocol.md §8).
+The exact bounds are in `src/config/limits.ts`; the rationale for the shipped values and how they were validated is in
+docs/operations.md §3 (I-24). Changing a limit can change the protocol's behaviour for clients (docs/protocol.md §8).

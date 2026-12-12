@@ -5,13 +5,15 @@ How chatpop is tested, and what each suite is responsible for (I-23). All suites
 
 | Suite | Command | Runs in | Covers |
 |---|---|---|---|
-| Unit | `pnpm test:unit` | Node | Pure logic: protocol schemas, matching engine, relay, expiry, rate limits, session tokens, Turnstile Siteverify (mocked `fetch`) |
+| Unit | `pnpm test:unit` | Node | Pure logic: protocol schemas, matching engine, relay, expiry, rate limits, session tokens, Turnstile Siteverify (mocked `fetch`); static log audit of the server sources |
 | Components | `pnpm test:client` | happy-dom | React screens and the client state machine with a fake WebSocket; accessibility (axe-core) |
-| Integration: Workers | `pnpm test:integration` | workerd (Workers Vitest integration) | Worker routes and the Coordinator Durable Object over real WebSockets: matching races, relay isolation, malformed frames, lifecycle, expiry via `runDurableObjectAlarm`, rate limits, block / report, hibernation restore, nothing stored or logged |
+| Integration: Workers | `pnpm test:integration` | workerd (Workers Vitest integration) | Worker routes and the Coordinator Durable Object over real WebSockets: matching races, relay isolation, malformed frames, lifecycle, expiry via `runDurableObjectAlarm`, rate limits, block / report, hibernation restore, capacity at `maxConnections`, full-lifecycle privacy and log audit (I-24) |
 | Integration: routing | `pnpm test:integration` | Node + local workerd | The Static Assets router (SPA fallback vs. Worker-first paths), headers of a production build |
 | End-to-end | `pnpm test:e2e` | Playwright + Chromium against `vite` dev | Real browsers through the real SPA, Worker and Durable Object |
+| Local load (opt-in) | `pnpm test:load` | Playwright runner + Node WebSockets against `vite` dev | Capacity, pairing and relay with latency percentiles; loopback only, never in CI (docs/operations.md §2) |
 
-`pnpm test` runs every Vitest suite; the E2E suite is separate because it needs a browser.
+`pnpm test` runs every Vitest suite; the E2E suite is separate because it needs a browser, and the load run is
+opt-in because it measures rather than checks a single behaviour.
 
 ## End-to-end tests (Playwright)
 

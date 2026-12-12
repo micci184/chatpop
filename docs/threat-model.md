@@ -1,6 +1,6 @@
 # chatpop threat model
 
-Status: initial version (I-03), from plan §7.1 and §7.2. Updated by I-19–I-22 (rate limits and emergency stop: I-20) (security headers: docs/security-headers.md) and verified in I-24.
+Status: initial version (I-03), from plan §7.1 and §7.2. Updated by I-19–I-22 (rate limits and emergency stop: I-20) (security headers: docs/security-headers.md) and verified in I-24 (docs/operations.md).
 Vulnerabilities are reported privately (SECURITY.md / GitHub Private Vulnerability Reporting), never in public issues.
 
 ## Assets
@@ -66,10 +66,11 @@ Vulnerabilities are reported privately (SECURITY.md / GitHub Private Vulnerabili
   matches is kept beyond the connection.
 - `Strict-Transport-Security` has no `includeSubDomains` / `preload` until the operator decides for the production
   domain (I-32). The platform's own request logs (Workers observability) are outside the application's log rules
-  and are reviewed with the deployment (I-24/I-32).
+  and are reviewed with the deployment (operator follow-up, docs/operations.md §7; I-32/I-34).
 - Rate limits are tied to anonymous sessions, like blocking, and chatpop deliberately keeps no IP-based state. Their
   effectiveness against determined automation therefore rests on Turnstile and on platform-level protections, which
-  are reviewed in I-24. Application limits are not a hard cap on the Cloudflare bill.
+  the operator configures with the deployment (docs/operations.md §7). Application limits are not a hard cap on the
+  Cloudflare bill.
 - The emergency stop takes effect through a configuration deploy; it is not instantaneous, and is operated only by
   someone with deploy rights (there is deliberately no HTTP switch).
 - Default-ignorable and combining characters are still allowed next to visible text (needed for real scripts and
