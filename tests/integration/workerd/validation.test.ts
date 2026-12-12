@@ -11,6 +11,7 @@ import { buildConnectRequest } from "../../../src/server/durable-objects/connect
 import type { MatchingCoordinator } from "../../../src/server/durable-objects/matching-coordinator";
 import type { AppBindings } from "../../../src/server/env";
 import worker from "../../../src/server/index";
+import { resetEmergencyStopLogForTests } from "../../../src/server/security/emergency-stop";
 import { createSessionToken } from "../../../src/server/session";
 import { CloseCode, decodeServerEvent, websocketUrl } from "../../../src/shared/protocol";
 import { TURNSTILE_TEST_SECRET_KEYS } from "../../../src/shared/turnstile";
@@ -150,7 +151,10 @@ function pairsOf(all: TestClient[], matchIds: string[]): [TestClient, TestClient
 }
 
 describe("capacity at LIMITS.maxConnections (I-24)", () => {
-  it("keeps every pair apart across a wake-up, refuses one more, admits again once a slot frees", async () => {
+  // 100 sockets through the real handshake: well past the default 5 s on a loaded CI runner.
+  it("keeps every pair apart across a wake-up, refuses one more, admits again once a slot frees", {
+    timeout: 30_000,
+  }, async () => {
     const stub = freshCoordinator();
     const all = await Promise.all(
       Array.from({ length: LIMITS.maxConnections }, () => connect(stub)),
@@ -201,14 +205,16 @@ describe("capacity at LIMITS.maxConnections (I-24)", () => {
     });
     expect(await busy.closed).toEqual({ code: CloseCode.serverBusy, reason: "server_busy" });
 
-    // Ending one pair frees two slots: the partner is told, and a new client gets in.
+    // One client leaving frees its slot: the partner is told, and a new client gets in.
     const [leaver, partner, matchId] = pairs[0] as [TestClient, TestClient, string];
     await leaver.close();
     expect(await partner.next()).toMatchObject({ type: "chat.ended", matchId });
     await connect(stub);
   });
 
-  it("ends every connection with service_unavailable / 4503 at full capacity (emergency stop)", async () => {
+  it("ends every connection with service_unavailable / 4503 at full capacity (emergency stop)", {
+    timeout: 30_000,
+  }, async () => {
     const stub = freshCoordinator();
     const all = await Promise.all(
       Array.from({ length: LIMITS.maxConnections }, () => connect(stub)),
@@ -375,7 +381,9 @@ describe("privacy and log audit over a full session lifecycle (I-24)", () => {
     await a.untilPong();
     await b.untilPong();
 
-    // A misconfigured emergency stop logs its category, never the value.
+    // A misconfigured emergency stop logs its category, never the value. The line is logged once per
+    // isolate, so forget an earlier one: the audit below then sees it for certain.
+    resetEmergencyStopLogForTests();
     const stopped = await call(
       new Request(`${LOCAL}/api/session`, {
         headers: { ...clientHeaders, Cookie: cookies[0] ?? "" },
@@ -465,6 +473,9 @@ describe("privacy and log audit over a full session lifecycle (I-24)", () => {
     const calls = logs.flatMap((spy) => spy.mock.calls);
     expect(calls).toContainEqual([
       JSON.stringify({ event: "turnstile_siteverify", category: "unavailable" }),
+    ]);
+    expect(calls).toContainEqual([
+      JSON.stringify({ event: "emergency_stop_misconfigured", category: "unknown_value" }),
     ]);
     for (const args of calls) expectAllowedLogLine(args);
     const logged = JSON.stringify(calls);

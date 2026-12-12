@@ -75,7 +75,7 @@ rule fires.
 ## Rules
 
 - One issue per PR. Do not start an issue before its dependencies are closed. Keep out-of-scope changes out.
-- Never log, store or persist chat message bodies, tokens, cookies, secrets or raw IPs. Server log lines are only
+- Never log, store or persist chat message bodies, tokens, cookies, secrets or raw IPs. Worker log lines are only
   `console.<level>(JSON.stringify({ event, category }))` with a fixed category; `tests/unit/log-audit.test.ts` enforces it.
 - Render chat text as plain text; never interpret HTML.
 - The server is the source of truth for matching state; never trust client-supplied destinations.

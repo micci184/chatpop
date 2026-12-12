@@ -14,19 +14,45 @@ Use it when the service must stop at once: abuse that the limits do not contain,
 unexpected bill, or a legal request. It refuses new sessions and connections and ends every open one; nothing is
 deleted. Mechanism and wire behaviour: [protocol.md §9](protocol.md#9-emergency-stop).
 
-**Who:** only someone with deploy rights on the Cloudflare account. There is deliberately no HTTP switch.
+**Who:** only the operator, or someone acting with the operator's explicit approval for that step, with deploy
+rights on the Cloudflare account. AI agents never run these steps themselves (AGENTS.md); they may propose a stop
+and prepare the commands, and the deploy skill (`.claude/skills/deploy`) asks for approval of each one. There is
+deliberately no HTTP switch.
+
+**Why the stop is fragile until it is committed.** `wrangler.jsonc` commits `"EMERGENCY_STOP": "off"` (the
+local-development value) and does not set `keep_vars`. Every ordinary deploy therefore resets the variable to the
+committed `off`: a value set in the dashboard or with `--var EMERGENCY_STOP:on` is silently reverted by the next
+manual or CI deploy (I-28), and the service resumes in the middle of the incident. A rollback likewise restores the
+target version's variables, so rolling back to a version deployed with `off` re-opens the service. Hence the
+deploy freeze and the commit below.
 
 ### Turn it on
 
-1. Set the Worker variable `EMERGENCY_STOP` to `on` for the deployed Worker, either in the Cloudflare dashboard
-   (the Worker's variables settings), or from a checkout of the deployed commit:
-   `pnpm exec wrangler deploy --var EMERGENCY_STOP:on`. Do not change any other setting in the same step.
-2. A configuration change deploys a new version, which restarts the Coordinator Durable Object. Open sockets are
-   dropped by that restart; clients see a lost connection, and their next `GET /api/session` gets the `503`.
-3. Verify from outside (any machine):
+1. **Stop now** (approval gate). Redeploy the currently deployed commit with the variable overridden. The
+   Cloudflare Vite plugin fixes the target environment at build time, so build for the target and deploy that
+   build:
+
+   ```bash
+   git switch --detach <deployed commit>
+   CLOUDFLARE_ENV=<target env> pnpm build   # omit CLOUDFLARE_ENV while there is only the top-level Worker (until I-32)
+   pnpm wrangler deploy --var EMERGENCY_STOP:on
+   ```
+
+   Setting the variable to `on` in the Cloudflare dashboard has the same effect and the same fragility. Change no
+   other setting in the same step. Prefer this redeploy over a rollback while the stop is on (see above).
+2. **Freeze every other deploy** while the stop is on: pause the CI deploy workflow (I-28) and do not run manual
+   deploys or rollbacks, until step 4 has landed or the stop is lifted. Any of them would reset the value to `off`.
+3. **Verify** from outside (any machine):
    - `GET /api/session` and `POST /api/session` answer `503` with `{"error":"service_unavailable"}`;
    - the landing page shows the "service unavailable" screen when starting (docs/end-and-error-screens.md).
-4. Record when and why it was turned on (the incident record of I-35; never message bodies or personal data).
+
+   The deploy restarts the Coordinator Durable Object: open sockets are dropped by that restart, clients see a lost
+   connection, and their next `GET /api/session` gets the `503`.
+4. **Make it durable**: merge a commit that sets `"EMERGENCY_STOP": "on"` in `wrangler.jsonc` for the target
+   (`vars` are not inherited by `env.*` scopes, so set it in the target's own scope once I-32 adds them). From then on
+   an ordinary deploy keeps the service stopped, and the freeze can be lifted for fixes. Whether to set `keep_vars`
+   instead, so that dashboard values survive deploys, is an operator decision (§7); it is not set today.
+5. Record when and why it was turned on (the incident record of I-35; never message bodies or personal data).
 
 Any value other than `off` also stops the service (fail closed), with one log line
 `{"event":"emergency_stop_misconfigured","category":"unknown_value"}`. So a typo never leaves the service running,
@@ -34,7 +60,11 @@ but it should be corrected to exactly `on`.
 
 ### Turn it off
 
-1. Set `EMERGENCY_STOP` back to `off` (or `pnpm exec wrangler deploy --var EMERGENCY_STOP:off`).
+Re-opening the service needs the operator's publication approval (the deploy skill's publication gate), not only a
+deploy approval.
+
+1. Merge a commit that sets `EMERGENCY_STOP` back to `"off"` for the target (reverting step 4), then deploy it the
+   usual way (approval gate). Lift the deploy freeze.
 2. Verify: `POST /api/session` no longer answers `503`, and a test chat between two browsers works.
 3. Clients do not reconnect automatically; users start again from the landing page.
 
@@ -119,7 +149,7 @@ behaviour (protocol §8).
 |---|---|---|
 | Message length | 500 code points, ≤ 20 line breaks | Room for a chat-length message; bounded so one message cannot fill a screen. 500 code points of 4-byte UTF-8 plus the JSON envelope stay well below the frame limit. |
 | Frame size | 8 KiB | Above the largest valid frame (a full message), so a valid client is never cut; anything larger is malformed by construction. |
-| Message rate | 10 per 10 s per session | Above a person's typing pace; the load run's closed-loop clients (8 messages as fast as acks return) never reach it. |
+| Message rate | 10 per 10 s per session | A message per second, sustained over ten seconds, is faster than people type and send chat messages, so conversation is never limited; it bounds what one session can push to its partner. |
 | Frame rate | 40 per 10 s per session | Covers the worst case a well-behaved client can send in one window (messages + throttled typing + controls); enforced at start-up by `LimitsSchema`. |
 | Error replies / violations | 10 per 10 s / 30 per 60 s | A buggy client gets feedback; a hostile one cannot turn rejections into traffic or keep a socket by misbehaving. |
 | Requeue cooldown | 3 s | Product decision: enough to stop rapid partner-cycling, short enough not to be noticed. |
@@ -135,9 +165,8 @@ behaviour (protocol §8).
 | Blocks | 100 per session, for the session's lifetime | Bounded; a session needs that many matches to reach it (I-21). |
 
 Session creation has no rate limit of its own, and none keyed by IP: chatpop deliberately reads no client IP (ADR-002,
-threat model). Every session costs a fresh, single-use Turnstile pass, and further protection against automated
-traffic belongs to platform-level controls that the operator configures with the deployment (§7), not to application
-state.
+threat model). Every session needs a fresh, single-use Turnstile pass; platform-level protection is reviewed and
+decided by the operator with the deployment (§7), not kept as application state.
 
 ## 4. Privacy validation (message bodies and identifiers)
 
@@ -156,10 +185,14 @@ Verified by tests that run on every `pnpm test`:
   a report row has exactly its documented columns; reports and blocks are gone after the retention alarm; and
   Siteverify is never sent the client IP.
 - **Log audit, runtime**: every log line of that lifecycle is a single JSON string with exactly `event` and
-  `category`, and none contains a marker, token, session id or match id.
-- **Log audit, static** (`tests/unit/log-audit.test.ts`): every `console.*` statement in `src/server` has the one
-  allowed shape `console.<level>(JSON.stringify({ event: "<literal>", category: <fixed label> }))`, so a new log
-  statement that could carry data fails the suite.
+  `category`, and none contains a marker, token, session id or match id. The lifecycle provably logs (the Siteverify
+  outage and the misconfigured emergency stop lines are asserted present), so the audit cannot pass vacuously.
+- **Log audit, static** (`tests/unit/log-audit.test.ts`): in everything bundled into the Worker (`src/server`,
+  `src/shared`, `src/config`), every use of `console` is a direct call of the one allowed shape
+  `console.<level>(JSON.stringify({ event: "<literal>", category: <fixed label> }))`. A fixed label is a string
+  literal, `errorCategory(err)`, `outcome.kind`, or a variable category reviewed and listed in the test with the
+  reason all its values are fixed. Indirect access (`console["log"]`, destructuring, aliasing, `globalThis.console`)
+  fails too, so a new log statement that could carry data fails the suite.
 - Narrower checks next to the features: relay and connection tests (`relay.test.ts`, `websocket.test.ts`), reports
   (`safety.test.ts`), sessions and Turnstile (`session.test.ts`).
 
@@ -203,18 +236,19 @@ not a cap on the bill (threat model).
 ## 7. Operator follow-ups
 
 These need a deployed environment, Cloudflare account access or an operator decision. They are not done by I-24 and
-belong to the production issues:
+belong to the production issues. Each is done only by the operator or with the operator's explicit approval for that
+step; AI agents do not run them on their own (AGENTS.md), and nothing here is run from CI or by default:
 
 1. **Load on Cloudflare (I-35, staging from I-32).** Repeat a capacity run against the restricted staging environment,
    with the operator's approval and only there, to measure the single Coordinator's throughput and latency on the
-   platform and to decide whether `maxConnections` can be raised. Generating load against any deployed environment
-   is never done from CI or by default.
+   platform and to decide whether `maxConnections` can be raised.
 2. **Real hibernation (I-35).** Observe on staging that an idle Coordinator is evicted and woken with connected
    clients, and that heartbeats do not keep it awake.
 3. **Free-tier usage (I-34).** Measure requests, Durable Object usage and storage per chat on staging with the
    dashboard analytics, compare with the current allowances (§5), and configure usage notifications.
-4. **Emergency stop drill (I-35).** Turn the stop on and off on staging following §1, and record how long the
-   configuration deploy takes to take effect.
-5. **Platform-level protection and logs (I-32 / I-34).** Decide on platform rate limiting or bot rules for
-   `/api/session` and `/api/ws`, and review what the platform's request logs and analytics retain (IPs) against the
-   privacy policy (I-31).
+4. **Emergency stop drill (I-35).** Turn the stop on and off on staging following §1, including the deploy freeze,
+   and record how long the configuration deploy takes to take effect.
+5. **Emergency stop durability (I-28 / I-32).** Decide whether to set `keep_vars`, and how the CI deploy workflow is
+   paused during a stop (§1).
+6. **Platform-level protection and logs (I-32 / I-34).** Review and decide platform-level protection for the
+   service, and review what the platform's request logs and analytics retain (IPs) against the privacy policy (I-31).

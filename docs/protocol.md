@@ -414,7 +414,8 @@ When the operator turns the emergency stop on:
 Mechanism: the Worker variable `EMERGENCY_STOP` (`wrangler.jsonc` `vars`, default `"off"`; unset or `"off"` runs the
 service, any other value stops it, fail closed). Only someone with deploy rights on the Cloudflare account can change it: set it to
 `"on"` for the deployed Worker (dashboard variables, or `wrangler deploy --var EMERGENCY_STOP:on`) and back to `"off"`
-to resume. No HTTP endpoint reads or changes it. A configuration change deploys a new version, which restarts the
+to resume. An ordinary deploy resets it to the committed value, so a stop is made durable by a commit and other deploys
+are frozen meanwhile: the procedure is docs/operations.md §1. No HTTP endpoint reads or changes it. A configuration change deploys a new version, which restarts the
 Coordinator: its open sockets are dropped by that restart (clients see a non-4xxx close and, on their preflight, the
 `503`), and any socket still open is ended with `service_unavailable` / `4503` the next time the Coordinator runs.
 
