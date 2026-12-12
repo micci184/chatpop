@@ -29,6 +29,20 @@ not sold on its own, and the license must accompany it (it is in `THIRD_PARTY_LI
 Development tools (Vite, Wrangler, Vitest, Playwright, Biome, TypeScript and others in `devDependencies`) are not
 redistributed in a build.
 
+### Data
+
+The country and subdivision dataset (`src/shared/geo/generated/`, GEO-01) is generated at development time from
+the sources below and shipped in the build; `THIRD_PARTY_LICENSES.txt` carries their notices too. Sources, versions
+and the update procedure: [geo-data.md](geo-data.md).
+
+| Data | License | Used for |
+|---|---|---|
+| Unicode CLDR 49.0.0 (cldr-core, cldr-subdivisions-full) | Unicode-3.0 | Country and subdivision codes and English subdivision names |
+| Wikidata | CC0-1.0 | Subdivision names in Japanese, Korean and Chinese |
+
+The CLDR packages themselves are `devDependencies` (the generator reads them); the Unicode-3.0 license permits
+redistributing the data with its copyright and permission notice, which is why the notice ships with the build.
+
 **Adding or upgrading a dependency:** record its version, reason and license in [dependencies.md](dependencies.md)
 (every dependency); if it is a production dependency, also add it, and any new production dependency it brings, to
 the table above. The test fails until the table matches.

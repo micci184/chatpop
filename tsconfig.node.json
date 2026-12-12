@@ -13,6 +13,7 @@
     "tests/unit/skills.test.ts",
     "tests/unit/log-audit.test.ts",
     "tests/unit/oss-docs.test.ts",
+    "tests/unit/geo.test.ts",
     "scripts"
   ]
 }

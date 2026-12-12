@@ -4,7 +4,11 @@ import { cloudflare } from "@cloudflare/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
-import { productionPackages, renderThirdPartyNotices } from "./scripts/third-party-licenses.ts";
+import {
+  bundledData,
+  productionPackages,
+  renderThirdPartyNotices,
+} from "./scripts/third-party-licenses.ts";
 import { BRANDING } from "./src/config/branding";
 import { injectBrandHead } from "./src/config/document-head";
 import { THEME } from "./src/config/theme";
@@ -38,7 +42,7 @@ function securityHeaders(): Plugin {
 /**
  * Third-party license notices (I-29, docs/licenses.md): the build emits `THIRD_PARTY_LICENSES.txt` into the
  * client output, with the license text of every production dependency, because minification drops the
- * packages' own notices. It is served with the SPA like any static asset.
+ * packages' own notices, and the notices of the data generated from CLDR and Wikidata (GEO-01). It is served with the SPA like any static asset.
  */
 function thirdPartyNotices(): Plugin {
   return {
@@ -49,7 +53,7 @@ function thirdPartyNotices(): Plugin {
       this.emitFile({
         type: "asset",
         fileName: "THIRD_PARTY_LICENSES.txt",
-        source: renderThirdPartyNotices(productionPackages(root)),
+        source: renderThirdPartyNotices(productionPackages(root), bundledData(root)),
       });
     },
   };

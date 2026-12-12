@@ -7,7 +7,14 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**", "!src/server/worker-configuration.d.ts", "!public/assets", "!**/*.md"]
+    "includes": [
+      "**",
+      "!src/server/worker-configuration.d.ts",
+      "!public/assets",
+      "!**/*.md",
+      "!src/shared/geo/generated",
+      "!data/geo"
+    ]
   },
   "formatter": {
     "enabled": true,
