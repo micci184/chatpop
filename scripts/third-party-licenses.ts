@@ -75,8 +75,43 @@ export function productionPackages(root: string): ThirdPartyPackage[] {
   return [...found.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** Data generated from a third-party source and shipped in the build (not an npm dependency of it). */
+export interface ThirdPartyData {
+  readonly name: string;
+  readonly license: string;
+  readonly usedFor: string;
+  readonly licenseText: string;
+}
+
+/**
+ * The data the build ships (GEO-01, docs/geo-data.md): country and subdivision codes and English names
+ * generated from Unicode CLDR (Unicode-3.0, whose notice must accompany the data), and names from a
+ * Wikidata snapshot (CC0, no notice required; credited anyway).
+ */
+export function bundledData(root: string): ThirdPartyData[] {
+  const cldr = readPackage(join(root, "node_modules/cldr-core"));
+  return [
+    {
+      name: `Unicode CLDR ${cldr.version} (cldr-core, cldr-subdivisions-full)`,
+      license: "Unicode-3.0",
+      usedFor: "Country and subdivision codes and English subdivision names",
+      licenseText: licenseText(realpathSync(join(root, "node_modules/cldr-core"))),
+    },
+    {
+      name: "Wikidata",
+      license: "CC0-1.0",
+      usedFor: "Subdivision names in Japanese, Korean and Chinese",
+      licenseText:
+        "Wikidata structured data is published under the Creative Commons CC0 1.0 Universal Public Domain Dedication: https://creativecommons.org/publicdomain/zero/1.0/",
+    },
+  ];
+}
+
 /** The notices file: every package, its version and license, and the license text it ships. */
-export function renderThirdPartyNotices(packages: readonly ThirdPartyPackage[]): string {
+export function renderThirdPartyNotices(
+  packages: readonly ThirdPartyPackage[],
+  data: readonly ThirdPartyData[] = [],
+): string {
   const sections = packages.map((pkg) =>
     [
       `${pkg.name} ${pkg.version} (${pkg.license})`,
@@ -89,5 +124,12 @@ export function renderThirdPartyNotices(packages: readonly ThirdPartyPackage[]):
     "chatpop itself is released under the MIT License (see LICENSE in the source repository).",
     "",
     ...sections.flatMap((section) => ["=".repeat(80), section, ""]),
+    ...data.flatMap((item) => [
+      "=".repeat(80),
+      `${item.name} (${item.license}): data. ${item.usedFor}.`,
+      "",
+      item.licenseText,
+      "",
+    ]),
   ].join("\n");
 }

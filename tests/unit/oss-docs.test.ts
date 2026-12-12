@@ -1,7 +1,11 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
-import { productionPackages, renderThirdPartyNotices } from "../../scripts/third-party-licenses.ts";
+import {
+  bundledData,
+  productionPackages,
+  renderThirdPartyNotices,
+} from "../../scripts/third-party-licenses.ts";
 import { BRANDING } from "../../src/config/branding";
 
 // OSS documentation and repository policies (I-29): the license, the links and commands the docs name, the
@@ -111,6 +115,18 @@ describe("license (I-29)", () => {
       expect(notices).toContain(p.licenseText);
     }
     expect(read("vite.config.ts")).toContain("THIRD_PARTY_LICENSES.txt");
+  });
+
+  it("ships the notices of the bundled CLDR and Wikidata data, and lists them", () => {
+    const data = bundledData(ROOT);
+    const notices = renderThirdPartyNotices(productionPackages(ROOT), data);
+    const doc = read("docs/licenses.md");
+    for (const item of data) {
+      expect(item.licenseText, item.name).not.toBe("");
+      expect(notices).toContain(item.licenseText);
+      expect(doc).toContain(`| ${item.name} | ${item.license} |`);
+    }
+    expect(notices).toContain("Copyright © 2001–2026 Unicode, Inc.");
   });
 });
 

@@ -27,6 +27,7 @@ WebSocket Hibernation) with a React / TypeScript / Vite client. Nonprofit, no ad
 | Format / check formatting | `pnpm format` / `pnpm format:check` |
 | Regenerate Worker types after editing `wrangler.jsonc` | `pnpm cf-typegen` |
 | Check deployment config for misconfiguration (no values printed) | `pnpm check:deploy` |
+| Regenerate the country / subdivision data (`pnpm geo:fetch` refreshes the Wikidata snapshot first; see `docs/geo-data.md`) | `pnpm geo:build` |
 | Deploy (operator only, approval required; see `docs/deployment.md`) | Actions → Deploy (`.github/workflows/deploy.yml`, manual dispatch) |
 
 CI (`.github/workflows/ci.yml`) runs lint, format check, typecheck, the deploy config check, test and build on every PR and push to `main`,
@@ -70,7 +71,8 @@ rule fires.
 
 - `src/client` — React SPA (`components/` base UI; dev-only gallery at `/?gallery`, tokens in `docs/design-tokens.md`)
 - `src/server` — Worker (Hono API under `/api`, Durable Objects)
-- `src/shared` — protocol / Zod schemas / types shared by client and server
+- `src/shared` — protocol / Zod schemas / types shared by client and server; `src/shared/geo` the generated country /
+  subdivision dataset (from `scripts/geo` and `data/geo`, `docs/geo-data.md`)
 - `src/client/features/legal` — terms, privacy and contact page texts: drafts with `TODO(operator)` placeholders (`docs/legal-review.md`)
 - `src/config` — branding, theme, limits, all validated (how to rebrand: `docs/customization.md`, `customize` skill)
 - `.claude/skills` — Agent Skills (`setup`, `customize`, `deploy`, `security-review`)
