@@ -1,0 +1,69 @@
+/* Example alternative theme ("mint") — NOT used by chatpop.
+ *
+ * Shows that a rebrand is a stylesheet swap: the same tokens as public/assets/theme.css with another
+ * palette that still passes every WCAG 2.2 AA pair the screens use (checked by `checkTheme`,
+ * src/config/theme.ts, and by tests/unit/client/theme.test.ts). To try it, copy it to
+ * public/assets/themes/mint.css and set THEME.stylesheet to "/assets/themes/mint.css"
+ * (docs/customization.md).
+ */
+:root {
+  /* Color — example palette */
+  --color-primary: #0b5c55;
+  --color-background: #b9eedb;
+  --color-accent: #cfe6ff;
+  --color-surface: #f5fffb;
+  --color-text: #1c2b29;
+  --color-muted: #4d605d;
+  --color-danger: #a3243b;
+
+  /* Color — derived roles */
+  --color-on-primary: #ffffff; /* text/icons on primary or danger fills */
+  --color-border: var(--color-muted); /* control boundaries on surface (non-text contrast >= 3:1) */
+  --color-focus: var(--color-primary);
+  --color-scrim: color-mix(in srgb, var(--color-text) 45%, transparent);
+
+  /* Spacing — one 4px step (0.25rem); Tailwind's spacing utilities are multiples of it
+     (p-1=4, p-2=8, p-3=12, p-4=16, p-6=24, p-8=32, p-12=48px). Use only those steps. */
+  --space-1: 0.25rem;
+
+  /* Shape */
+  --radius-card: 24px;
+  --radius-control: 16px;
+  --radius-pill: 999px;
+  --radius-bubble: 20px;
+  --radius-bubble-tail: 6px;
+
+  /* Elevation — soft, blurred and tinted; never hard offset shadows */
+  --shadow-soft: 0 8px 24px color-mix(in srgb, var(--color-primary) 14%, transparent);
+  --shadow-raised: 0 16px 40px color-mix(in srgb, var(--color-primary) 20%, transparent);
+
+  /* Typography — no external font requests (see docs/design-tokens.md) */
+  --font-body:
+    system-ui, -apple-system, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP",
+    "Yu Gothic UI", "Meiryo", sans-serif;
+  --font-display: "Nunito", var(--font-body);
+  /* Sizes in rem so the user's browser font-size setting is respected (1rem = 16px by default). */
+  --font-size-body: 1rem;
+  --font-size-lead: 1.125rem;
+  --font-size-title: 1.5rem;
+  --font-size-display: 2rem;
+  --line-height-body: 1.6;
+
+  /* Motion (plan §8.4) */
+  --motion-fast: 120ms; /* button press */
+  --motion-normal: 220ms; /* screen transition, 180–240ms */
+  --motion-match: 320ms; /* match established, 250–400ms */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-pop: cubic-bezier(0.34, 1.4, 0.64, 1);
+
+  /* Layout */
+  --tap-target: 44px;
+  --content-max: 560px;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-fast: 0ms;
+    --motion-normal: 0ms;
+    --motion-match: 0ms;
+  }
+}

@@ -6,8 +6,9 @@ the font decision and the contrast checks for the color pairs actually used.
 ## Single source of truth
 
 - **`public/assets/theme.css`** defines every token as a CSS custom property on `:root`.
-  It is linked from `index.html`, so a token can be changed (or overridden at runtime, e.g. by
-  the later user theme feature, I-25) without rebuilding components.
+  It is linked from the page head (generated from `src/config/theme.ts`), so a token can be changed
+  without touching components. Another theme is another stylesheet with the same tokens; the build
+  checks it, including the contrast pairs below (`checkTheme`, I-25, [customization.md](customization.md)).
 - **`src/client/styles/index.css`** maps those properties to Tailwind CSS utilities with
   `@theme inline reference`: `bg-primary` compiles to `background-color: var(--color-primary)`,
   and Tailwind emits no copies of the values. Tailwind's default palette, fonts, radii, shadows

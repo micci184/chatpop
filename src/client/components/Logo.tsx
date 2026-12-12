@@ -1,3 +1,4 @@
+import { BRANDING } from "../../config/branding";
 import { cx } from "../lib/cx";
 
 export interface LogoProps {
@@ -6,14 +7,17 @@ export interface LogoProps {
   className?: string;
 }
 
-/** The approved chatpop wordmark (public/assets/logo.svg). Do not restyle or replace without review. */
+/**
+ * The brand wordmark (`BRANDING.logo`; by default the approved chatpop logo, public/assets/logo.svg).
+ * Do not restyle or replace it without review.
+ */
 export function Logo({ width = 240, className }: LogoProps) {
   return (
     <img
-      src="/assets/logo.svg"
-      alt="chatpop"
+      src={BRANDING.logo.src}
+      alt={BRANDING.name}
       width={width}
-      height={Math.round((width * 105) / 382)}
+      height={Math.round((width * BRANDING.logo.height) / BRANDING.logo.width)}
       className={cx("block h-auto max-w-full", className)}
     />
   );

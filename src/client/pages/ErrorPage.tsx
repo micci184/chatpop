@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { documentTitle } from "../../config/branding";
 import { Button, Card } from "../components";
 import { AlertIcon } from "../features/chat/icons";
 import {
@@ -38,7 +39,7 @@ export interface ErrorPageProps {
  */
 export function ErrorPage({ kind, onRetry, onHome, retryAvailable = true }: ErrorPageProps) {
   const copy = APP_ERROR_COPY[kind];
-  useDocumentTitle(`${copy.title} | chatpop`);
+  useDocumentTitle(documentTitle(copy.title));
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
 

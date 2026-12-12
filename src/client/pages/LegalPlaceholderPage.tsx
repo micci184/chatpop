@@ -1,4 +1,4 @@
-import { BRANDING } from "../../config/branding";
+import { documentTitle } from "../../config/branding";
 import { Card, Logo } from "../components";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 
@@ -12,7 +12,7 @@ export interface LegalPlaceholderPageProps {
  * yet. Do not add invented legal text here.
  */
 export function LegalPlaceholderPage({ title }: LegalPlaceholderPageProps) {
-  useDocumentTitle(`${title} | ${BRANDING.name}`);
+  useDocumentTitle(documentTitle(title));
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-content flex-col items-center gap-6 safe-px pt-[max(2rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
       <header>

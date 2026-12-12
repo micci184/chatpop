@@ -1,0 +1,81 @@
+# Branding, theme and limits (I-25)
+
+A fork can become another service by changing settings only: the name, copy, logo, icons, palette and
+limits. Components never hard-code any of them. Every setting is validated, and an invalid one stops the
+dev server and the build (and, for limits, the Worker) with a message naming the bad field.
+
+The default is chatpop with its approved palette and logo. Changing them for chatpop itself needs review
+(plan §8); forks may change them freely.
+
+| What | Where | Checked by |
+|---|---|---|
+| Name, taglines, description, repository link, logo, icons | `src/config/branding.ts` (`BRANDING`) | `BrandingSchema` (Zod) when the module loads |
+| Colors and all other design tokens | the theme stylesheet, `public/assets/theme.css` by default | `checkTheme` (`src/config/theme.ts`) in the build |
+| Which stylesheet, theme color for the browser UI | `src/config/theme.ts` (`THEME`) | the build |
+| Numeric limits | `src/config/limits.ts` (`LIMITS`) | `LimitsSchema` (Zod) when the module loads |
+| Product copy (screen texts) | `src/client/features/*/copy.ts`, `errors/errorView.ts`, `ended/endedView.ts` | — (they use `BRANDING.name` where the service is named) |
+
+## Branding
+
+`BRANDING` feeds:
+
+- the page head, generated at build time by the `chatpop:brand-head` Vite plugin (`vite.config.ts`,
+  `src/config/document-head.ts`), which replaces the `<!-- chatpop:brand-head -->` marker in `index.html`
+  with the title, description, theme color, icons and theme stylesheet (values HTML-escaped). `index.html`
+  itself names no brand;
+- the logo (`Logo`: `src`, alt text = name, aspect ratio from `logo.width` / `logo.height`, the image's
+  intrinsic size such as the SVG viewBox);
+- document titles through `documentTitle(screen)` → `"<screen> | <name>"` (the landing page uses the bare name);
+- copy that names the service, the landing page taglines and the source code link.
+
+Rules (`BrandingSchema`): name ≤ 32, taglines ≤ 80, description ≤ 160 characters, all plain text without
+`<`, `>` or control characters; `repositoryUrl` must be `https:`; logo and icons must be files under
+`public/assets` (`/assets/<file>.svg|png|ico|webp`, no `..`), so nothing loads from another origin (the CSP
+allows only self-hosted images anyway, docs/security-headers.md).
+
+To rebrand: put the new logo and icons in `public/assets/`, then edit `BRANDING`. Keep the logo a plain
+image file; text is always rendered as plain text.
+
+## Theme
+
+The stylesheet is the **only** place colors are defined (plan §8.2). Components use Tailwind utilities
+mapped to the custom properties (`src/client/styles/index.css`), so a different stylesheet restyles everything.
+
+A theme must define (on `:root`):
+
+- palette tokens as `#rrggbb`: `--color-primary`, `-background`, `-accent`, `-surface`, `-text`, `-muted`,
+  `-danger`, `-on-primary`;
+- role tokens `--color-border`, `--color-focus`, `--color-scrim` (may reference the palette with `var()`);
+- the spacing, radius, shadow, type, motion and layout tokens listed in `LAYOUT_TOKENS`;
+- WCAG 2.2 AA for every pair the screens use (`TEXT_CONTRAST_PAIRS` at 4.5:1, `NON_TEXT_CONTRAST_PAIRS` at
+  3:1, with where each pair appears). This is the "warning" the plan asked for: a theme that fails is
+  refused by the build with the failing pairs and ratios, rather than shipped.
+
+`examples/themes/mint.css` is a complete alternative theme that passes the check. To use it (or your own):
+
+1. copy it to `public/assets/themes/mint.css`;
+2. set `THEME.stylesheet` to `"/assets/themes/mint.css"` in `src/config/theme.ts`;
+3. run `pnpm dev` or `pnpm build`; problems are listed if the theme breaks the contract.
+
+`THEME.themeColorToken` picks the token used for `<meta name="theme-color">` (default `background`).
+
+Keep the Soft Pop rules when designing a theme: no black outlines, italics, hard offset shadows or
+neo-brutalism; soft tinted shadows only; motion only through the motion tokens (Reduced Motion sets them to
+0ms). The display font (Nunito, self-hosted via `@fontsource`) is imported in `src/client/styles/index.css`;
+changing it means adding a pinned font package (docs/dependencies.md).
+
+## Limits
+
+`LIMITS` is shared by the SPA and the Worker. `LimitsSchema` checks every value when the module loads:
+
+- each value is a finite integer within a range (`Infinity`, `NaN`, fractions, negatives, zero rates and
+  "practically unlimited" values are rejected; e.g. `maxConnections` 2–32,768, the Durable Object WebSocket
+  limit; rate windows 1 s–1 h; `sessionTtlMs` 1 min–7 days);
+- unknown keys (typos) are rejected;
+- combinations must make sense: a frame fits the longest message (`frameMaxBytes ≥ 4 × messageMaxCodePoints
+  + 256`), `typingIntervalToleranceMs < typingMinIntervalMs < typingTtlMs`, `pongTimeoutMs < pingIntervalMs`,
+  `queueTimeoutMs < sessionTtlMs`, `queueMaxLength ≤ maxConnections`, `messageMaxLineBreaks <
+  messageMaxCodePoints`.
+
+The exact bounds are in `src/config/limits.ts`. Values marked provisional are finalized by load testing
+(I-24); changing a limit can change the protocol's behaviour for clients (docs/protocol.md §8).

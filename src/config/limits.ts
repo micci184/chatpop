@@ -1,5 +1,91 @@
+import { z } from "zod";
+import { describeIssues } from "./validation";
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+
+/** A finite integer in `[min, max]`; `Infinity`, `NaN` and fractions are rejected by `z.int()`. */
+const int = (min: number, max: number) => z.int().min(min).max(max);
+
+/** `count` events per `windowMs`; never unlimited, never a window so long that it stops mattering. */
+const rate = (maxCount: number) =>
+  z.strictObject({ count: int(1, maxCount), windowMs: int(1_000, HOUR) });
+
 /**
- * Single source of truth for chatpop's numeric limits.
+ * Accepted range of every limit. Lower bounds stop values that would break the service or turn a
+ * protection off (0 rates, sub-second windows, a frame too small for a message); upper bounds stop
+ * "practically unlimited" values. Cross-field rules follow in `superRefine`.
+ */
+export const LimitsSchema = z
+  .strictObject({
+    messageMaxCodePoints: int(1, 2_000),
+    messageMaxLineBreaks: int(0, 200),
+    frameMaxBytes: int(1_024, 64 * 1_024),
+    messageRate: rate(100),
+    requeueCooldownMs: int(0, MINUTE),
+    frameRate: rate(1_000),
+    errorReplyRate: rate(100),
+    violationRate: rate(1_000),
+    connectRate: rate(100),
+    queueTimeoutMs: int(10_000, HOUR),
+    sessionTtlMs: int(MINUTE, 7 * 24 * HOUR),
+    /** A Durable Object accepts at most 32,768 WebSockets. */
+    maxConnections: int(2, 32_768),
+    serverBusyRetryAfterMs: int(1_000, 10 * MINUTE),
+    queueMaxLength: int(1, 32_768),
+    queueFullRetryAfterMs: int(1_000, 10 * MINUTE),
+    typingTtlMs: int(1_000, MINUTE),
+    typingMinIntervalMs: int(250, 30_000),
+    typingIntervalToleranceMs: int(0, 10_000),
+    pingIntervalMs: int(5_000, 2 * MINUTE),
+    pongTimeoutMs: int(1_000, MINUTE),
+    /** Turnstile tokens are up to 2,048 characters; a smaller cap would reject real tokens. */
+    turnstileTokenMaxLength: int(2_048, 8_192),
+  })
+  .superRefine((l, ctx) => {
+    const issue = (path: string, message: string) =>
+      ctx.addIssue({ code: "custom", path: [path], message });
+    // A `chat.send` / `chat.message` frame of the longest message (≤ 4 UTF-8 bytes per code point)
+    // plus its JSON envelope must fit in one frame, or valid messages would be rejected.
+    if (l.frameMaxBytes < l.messageMaxCodePoints * 4 + 256) {
+      issue("frameMaxBytes", "too small for a message of messageMaxCodePoints code points");
+    }
+    if (l.messageMaxLineBreaks >= l.messageMaxCodePoints) {
+      issue("messageMaxLineBreaks", "must be smaller than messageMaxCodePoints");
+    }
+    if (l.typingIntervalToleranceMs >= l.typingMinIntervalMs) {
+      issue("typingIntervalToleranceMs", "must be smaller than typingMinIntervalMs");
+    }
+    if (l.typingTtlMs <= l.typingMinIntervalMs) {
+      issue("typingTtlMs", "must be longer than typingMinIntervalMs, or the indicator flickers");
+    }
+    if (l.pongTimeoutMs >= l.pingIntervalMs) {
+      issue("pongTimeoutMs", "must be shorter than pingIntervalMs");
+    }
+    if (l.queueTimeoutMs >= l.sessionTtlMs) {
+      issue("queueTimeoutMs", "must be shorter than sessionTtlMs");
+    }
+    if (l.queueMaxLength > l.maxConnections) {
+      issue("queueMaxLength", "cannot exceed maxConnections");
+    }
+  });
+
+export type LimitsInput = z.input<typeof LimitsSchema>;
+
+/**
+ * Validates a limits object and returns it unchanged (keeping its literal types), or throws.
+ * Exported so tests and forks can check an alternative set before using it.
+ */
+export function defineLimits<const T extends LimitsInput>(limits: T): T {
+  const result = LimitsSchema.safeParse(limits);
+  if (!result.success) {
+    throw new Error(`Invalid LIMITS (src/config/limits.ts): ${describeIssues(result.error)}`);
+  }
+  return limits;
+}
+
+/**
+ * Single source of truth for the service's numeric limits.
  *
  * Shared by the client (pre-validation, UI hints) and the Worker / Durable Object
  * (enforcement). Values marked "provisional" are initial proposals from plan §7 and
@@ -8,8 +94,13 @@
  *
  * This module must stay runtime-agnostic (no DOM or Workers-only APIs) because it
  * is compiled into both the SPA and the Worker.
+ *
+ * Every value is checked against `LimitsSchema` when the module loads (I-25): a missing,
+ * non-integer, unlimited (`Infinity`) or extreme value, or an inconsistent combination, throws, so a
+ * misconfigured instance fails at build / start-up instead of running without protection.
+ * The bounds and why they exist: docs/customization.md.
  */
-export const LIMITS = {
+export const LIMITS = defineLimits({
   /** Maximum chat message length in Unicode code points (plan §7, provisional). */
   messageMaxCodePoints: 500,
   /** Maximum number of line breaks (LF) in one message, against vertical flooding (provisional). */
@@ -74,6 +165,6 @@ export const LIMITS = {
   pongTimeoutMs: 10_000,
   /** Upper bound on a Turnstile response token accepted by `POST /api/session`. */
   turnstileTokenMaxLength: 2_048,
-} as const;
+} as const);
 
 export type Limits = typeof LIMITS;

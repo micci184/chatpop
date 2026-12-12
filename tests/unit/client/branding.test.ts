@@ -1,0 +1,229 @@
+import { describe, expect, it } from "vitest";
+import mintTheme from "../../../examples/themes/mint.css?raw";
+import indexHtml from "../../../index.html?raw";
+import logoSvg from "../../../public/assets/logo.svg?raw";
+import defaultTheme from "../../../public/assets/theme.css?raw";
+import {
+  BRANDING,
+  type BrandingInput,
+  BrandingSchema,
+  defineBranding,
+  documentTitle,
+} from "../../../src/config/branding";
+import {
+  BRAND_HEAD_MARKER,
+  injectBrandHead,
+  renderBrandHead,
+} from "../../../src/config/document-head";
+import { defineLimits, LIMITS, type LimitsInput, LimitsSchema } from "../../../src/config/limits";
+import { checkTheme, THEME } from "../../../src/config/theme";
+
+describe("limits", () => {
+  it("the shipped limits pass the schema", () => {
+    expect(LimitsSchema.safeParse(LIMITS).success).toBe(true);
+  });
+
+  const withChange = (change: Partial<Record<keyof LimitsInput, unknown>>) =>
+    ({ ...LIMITS, ...change }) as unknown as LimitsInput;
+
+  it.each([
+    ["unlimited (Infinity)", { maxConnections: Number.POSITIVE_INFINITY }, "maxConnections"],
+    ["not a number", { queueMaxLength: Number.NaN }, "queueMaxLength"],
+    ["a fraction", { requeueCooldownMs: 1.5 }, "requeueCooldownMs"],
+    ["negative", { requeueCooldownMs: -1 }, "requeueCooldownMs"],
+    ["a zero rate", { messageRate: { count: 0, windowMs: 10_000 } }, "messageRate.count"],
+    ["an extreme rate", { frameRate: { count: 1_000_000, windowMs: 1_000 } }, "frameRate.count"],
+    ["a 1 ms window", { connectRate: { count: 10, windowMs: 1 } }, "connectRate.windowMs"],
+    ["an extreme session TTL", { sessionTtlMs: 365 * 24 * 3_600_000 }, "sessionTtlMs"],
+    ["over the DO socket limit", { maxConnections: 100_000 }, "maxConnections"],
+    ["a token cap below real tokens", { turnstileTokenMaxLength: 100 }, "turnstileTokenMaxLength"],
+    ["a string", { messageMaxCodePoints: "500" }, "messageMaxCodePoints"],
+    ["a missing value", { pingIntervalMs: undefined }, "pingIntervalMs"],
+  ])("rejects %s", (_name, change, path) => {
+    const result = LimitsSchema.safeParse(withChange(change));
+    expect(result.success).toBe(false);
+    expect(result.error?.issues.map((i) => i.path.join("."))).toContain(path);
+  });
+
+  it("rejects unknown keys (typos)", () => {
+    expect(LimitsSchema.safeParse({ ...LIMITS, maxConnection: 5 }).success).toBe(false);
+  });
+
+  it.each([
+    ["a frame too small for the longest message", { frameMaxBytes: 1_024 }, "frameMaxBytes"],
+    [
+      "a typing tolerance ≥ the interval",
+      { typingIntervalToleranceMs: 2_000 },
+      "typingIntervalToleranceMs",
+    ],
+    ["a typing TTL ≤ the interval", { typingTtlMs: 2_000 }, "typingTtlMs"],
+    ["a pong timeout ≥ the ping interval", { pongTimeoutMs: 25_000 }, "pongTimeoutMs"],
+    ["a queue longer than connections allow", { queueMaxLength: 101 }, "queueMaxLength"],
+    [
+      "a queue timeout ≥ the session",
+      { queueTimeoutMs: 3_600_000, sessionTtlMs: 3_600_000 },
+      "queueTimeoutMs",
+    ],
+  ])("rejects inconsistent limits: %s", (_name, change, path) => {
+    const result = LimitsSchema.safeParse(withChange(change));
+    expect(result.error?.issues.map((i) => i.path.join("."))).toEqual([path]);
+  });
+
+  it("defineLimits throws a readable error and returns valid limits unchanged", () => {
+    expect(() => defineLimits(withChange({ maxConnections: 0 }))).toThrow(
+      /Invalid LIMITS .*maxConnections/,
+    );
+    const custom = withChange({ maxConnections: 500, queueMaxLength: 200 });
+    expect(defineLimits(custom)).toBe(custom);
+  });
+});
+
+describe("branding", () => {
+  it("keeps chatpop and its approved logo as the default", () => {
+    expect(BRANDING.name).toBe("chatpop");
+    expect(BRANDING.tagline).toBe("No names. Just vibes.");
+    expect(BRANDING.taglineJa).toBe("知らない誰かと、気ままにおしゃべり。");
+    expect(BRANDING.logo).toEqual({ src: "/assets/logo.svg", width: 382, height: 105 });
+    // The intrinsic size matches the approved SVG's viewBox.
+    expect(logoSvg).toMatch(/viewBox="-8 -3 382 105"/);
+  });
+
+  it("titles screens as '<screen> | <name>'", () => {
+    expect(documentTitle()).toBe("chatpop");
+    expect(documentTitle("チャット中")).toBe("チャット中 | chatpop");
+  });
+
+  const other: BrandingInput = {
+    name: "hushline",
+    tagline: "Say hi.",
+    taglineJa: "ひとことから、はじめよう。",
+    description: "Say hi. ひとことから、はじめよう。",
+    repositoryUrl: "https://example.com/hushline",
+    logo: { src: "/assets/hushline/logo.svg", width: 300, height: 80 },
+    icons: {
+      svg: "/assets/hushline/icon.svg",
+      ico: "/assets/favicon.ico",
+      png: "/assets/icon.png",
+    },
+  };
+
+  it("accepts another brand", () => {
+    expect(defineBranding(other)).toBe(other);
+  });
+
+  it.each([
+    ["an empty name", { name: "  " }, "name"],
+    ["markup in the name", { name: "<b>x</b>" }, "name"],
+    ["a control character in copy", { tagline: "hi\u0007" }, "tagline"],
+    ["an overlong description", { description: "x".repeat(161) }, "description"],
+    ["a non-https repository", { repositoryUrl: "http://example.com/x" }, "repositoryUrl"],
+    ["a javascript: URL", { repositoryUrl: "javascript:alert(1)" }, "repositoryUrl"],
+    [
+      "a logo outside /assets",
+      { logo: { ...other.logo, src: "https://evil.example/logo.svg" } },
+      "logo.src",
+    ],
+    [
+      "a path escaping /assets",
+      { icons: { ...other.icons, svg: "/assets/../secret.svg" } },
+      "icons.svg",
+    ],
+    ["a zero-size logo", { logo: { ...other.logo, width: 0 } }, "logo.width"],
+  ])("rejects %s", (_name, change, path) => {
+    const result = BrandingSchema.safeParse({ ...other, ...change });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues.map((i) => i.path.join("."))).toContain(path);
+    expect(() => defineBranding({ ...other, ...change } as BrandingInput)).toThrow(
+      /Invalid BRANDING/,
+    );
+  });
+});
+
+describe("theme", () => {
+  it("the default theme keeps the approved chatpop palette and passes the contract", () => {
+    const report = checkTheme(defaultTheme);
+    expect(report.problems).toEqual([]);
+    expect(report.colors).toMatchObject({
+      primary: "#4620B5",
+      background: "#FFBDE1",
+      accent: "#D8C5FF",
+      surface: "#FFF7FB",
+      text: "#292039",
+      muted: "#655777",
+      danger: "#A92350",
+      border: "#655777",
+      focus: "#4620B5",
+    });
+    expect(THEME.stylesheet).toBe("/assets/theme.css");
+  });
+
+  it("the example mint theme passes the contract", () => {
+    expect(checkTheme(mintTheme).problems).toEqual([]);
+  });
+
+  it("reports missing tokens, non-hex palette colors and failing contrast", () => {
+    const broken = defaultTheme
+      .replace(/--color-accent:[^;]+;/, "")
+      .replace(/--color-surface:[^;]+;/, "--color-surface: rebeccapurple;")
+      .replace(/--color-muted:[^;]+;/, "--color-muted: #F0E0F0;")
+      .replace(/--tap-target:[^;]+;/, "");
+    const { problems } = checkTheme(broken);
+    expect(problems).toContain("--color-accent is missing");
+    expect(problems).toContain("--color-surface must be a #rrggbb color");
+    expect(problems).toContain("--tap-target is missing");
+    const lowContrast = checkTheme(
+      defaultTheme.replace(/--color-muted:[^;]+;/, "--color-muted: #E0C8DC;"),
+    );
+    expect(lowContrast.problems).toEqual([
+      expect.stringMatching(/^muted on surface: contrast [\d.]+ < 4\.5/),
+      expect.stringMatching(/^border on surface: contrast [\d.]+ < 3/),
+    ]);
+  });
+});
+
+describe("page head", () => {
+  it("index.html has no hard-coded brand, only the marker", () => {
+    expect(indexHtml).toContain(BRAND_HEAD_MARKER);
+    expect(indexHtml).not.toMatch(/<title>|theme-color|rel="icon"|name="description"/);
+  });
+
+  it("renders the default brand head", () => {
+    const html = injectBrandHead(indexHtml, {
+      branding: BRANDING,
+      theme: THEME,
+      themeCss: defaultTheme,
+    });
+    expect(html).not.toContain(BRAND_HEAD_MARKER);
+    expect(html).toContain("<title>chatpop</title>");
+    expect(html).toContain('<meta name="theme-color" content="#FFBDE1" />');
+    expect(html).toContain('<link rel="stylesheet" href="/assets/theme.css" />');
+    expect(html).toContain('<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />');
+  });
+
+  it("switches brand and theme from settings alone", () => {
+    const head = renderBrandHead({
+      branding: { ...BRANDING, name: "hushline", description: "Say hi & more" },
+      theme: { stylesheet: "/assets/themes/mint.css", themeColorToken: "background" },
+      themeCss: mintTheme,
+    });
+    expect(head).toContain("<title>hushline</title>");
+    expect(head).toContain('content="Say hi &amp; more"');
+    expect(head).toContain('<meta name="theme-color" content="#B9EEDB" />');
+    expect(head).toContain('href="/assets/themes/mint.css"');
+    expect(head).not.toContain("chatpop");
+  });
+
+  it("refuses a theme that breaks the contract or a stylesheet outside /assets", () => {
+    const input = { branding: BRANDING, theme: THEME, themeCss: defaultTheme };
+    expect(() =>
+      renderBrandHead({ ...input, themeCss: defaultTheme.replace(/--color-primary:[^;]+;/, "") }),
+    ).toThrow(/--color-primary is missing/);
+    expect(() =>
+      renderBrandHead({ ...input, theme: { ...THEME, stylesheet: "https://cdn.example/t.css" } }),
+    ).toThrow(/THEME.stylesheet/);
+    expect(() =>
+      renderBrandHead({ ...input, theme: { ...THEME, themeColorToken: "nope" } }),
+    ).toThrow(/themeColorToken/);
+    expect(() => injectBrandHead("<head></head>", input)).toThrow(/must contain/);
+  });
+});
