@@ -61,10 +61,6 @@ function getCta() {
   return screen.getByRole("button", { name: "はじめる" }) as HTMLButtonElement;
 }
 
-function getConsent() {
-  return screen.getByRole("checkbox", { name: /同意します/ }) as HTMLInputElement;
-}
-
 describe("LandingPage", () => {
   it("renders the logo heading, the fixed copy and every usage notice", () => {
     render(<LandingPage onStart={() => {}} />);
@@ -95,32 +91,19 @@ describe("LandingPage", () => {
     expect(document.title).toBe("chatpop");
   });
 
-  it("keeps the CTA disabled until the user consents, with a text explanation", async () => {
+  it("treats starting as consent: no checkbox, the CTA is described by the consent line", async () => {
     const onStart = vi.fn();
     render(<LandingPage onStart={onStart} />);
+    expect(screen.queryByRole("checkbox")).toBeNull();
     const cta = getCta();
-    const hint = screen.getByText(LANDING_COPY.consentRequiredHint);
-    expect(cta.disabled).toBe(true);
-    expect(cta.getAttribute("aria-describedby")).toBe(hint.id);
-    expect(getConsent().getAttribute("aria-describedby")).toBe(hint.id);
-
-    await userEvent.click(cta);
-    expect(onStart).not.toHaveBeenCalled();
-
-    await userEvent.click(getConsent());
-    expect(cta.disabled).toBe(false);
-    expect(screen.queryByText(LANDING_COPY.consentRequiredHint)).toBeNull();
-    expect(getConsent().hasAttribute("aria-describedby")).toBe(false);
+    const line = document.getElementById(cta.getAttribute("aria-describedby") ?? "");
+    expect(line?.textContent).toBe(LANDING_COPY.consent);
     await userEvent.click(cta);
     await passTurnstile();
     expect(onStart).toHaveBeenCalledTimes(1);
-
-    // Withdrawing consent disables the CTA again.
-    await userEvent.click(getConsent());
-    expect(cta.disabled).toBe(true);
   });
 
-  it("links to Terms, Privacy, Contact and the OSS repository", () => {
+  it("links to Terms, Privacy and Contact, not to the repository", () => {
     render(<LandingPage onStart={() => {}} />);
     expect(screen.getByRole("link", { name: "利用規約" }).getAttribute("href")).toBe("/terms");
     expect(screen.getByRole("link", { name: "プライバシーポリシー" }).getAttribute("href")).toBe(
@@ -129,24 +112,14 @@ describe("LandingPage", () => {
     expect(screen.getByRole("link", { name: "お問い合わせ" }).getAttribute("href")).toBe(
       "/contact",
     );
-    const repo = screen.getByRole("link", { name: /ソースコード/ });
-    expect(repo.getAttribute("href")).toBe(BRANDING.repositoryUrl);
-    expect(repo.getAttribute("rel")).toBe("noopener noreferrer");
+    // The repository is for developers; the service pages do not link to it.
+    expect(screen.queryByRole("link", { name: /ソースコード|GitHub/ })).toBeNull();
   });
 
   it("can be completed with the keyboard alone", async () => {
     const onStart = vi.fn();
     render(<LandingPage onStart={onStart} />);
 
-    // The disabled CTA is skipped: Tab goes from the checkbox straight to the footer links.
-    await userEvent.tab();
-    expect(document.activeElement).toBe(getConsent());
-    await userEvent.tab();
-    expect(document.activeElement).toBe(screen.getByRole("link", { name: "利用規約" }));
-
-    await userEvent.tab({ shift: true });
-    await userEvent.keyboard(" ");
-    expect(getConsent().checked).toBe(true);
     await userEvent.tab();
     expect(document.activeElement).toBe(getCta());
     await userEvent.keyboard("{Enter}");
@@ -157,13 +130,11 @@ describe("LandingPage", () => {
     expect(onStart).toHaveBeenCalledTimes(1);
 
     await userEvent.tab();
-    expect(document.activeElement).toBe(screen.getByRole("link", { name: "利用規約" }));
+    expect(document.activeElement?.textContent).toBe("利用規約");
     await userEvent.tab();
-    expect(document.activeElement).toBe(screen.getByRole("link", { name: "プライバシーポリシー" }));
+    expect(document.activeElement?.textContent).toBe("プライバシーポリシー");
     await userEvent.tab();
     expect(document.activeElement).toBe(screen.getByRole("link", { name: "お問い合わせ" }));
-    await userEvent.tab();
-    expect(document.activeElement).toBe(screen.getByRole("link", { name: /ソースコード/ }));
   });
 });
 
@@ -175,7 +146,6 @@ describe("App shell", () => {
 
   it("switches screens, moves focus to the new heading and updates the title", async () => {
     render(<App path="/" />);
-    await userEvent.click(getConsent());
     await userEvent.click(getCta());
     await passTurnstile();
 

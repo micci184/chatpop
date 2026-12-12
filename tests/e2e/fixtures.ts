@@ -109,12 +109,11 @@ export class User {
     return this.page.getByRole("heading", { level: 1 });
   }
 
-  /** Landing → consent → CTA → (stubbed) human check → waiting or chat. */
+  /** Landing → CTA (starting is the consent) → (stubbed) human check → waiting or chat. */
   async start(): Promise<void> {
     await this.page.goto("/");
-    await this.page.getByRole("checkbox").check();
     await this.page.getByRole("button", { name: "はじめる" }).click();
-    await expect(this.page.getByRole("checkbox")).toBeHidden();
+    await expect(this.page.getByRole("button", { name: "はじめる" })).toBeHidden();
   }
 
   async expectInChat(): Promise<void> {

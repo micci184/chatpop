@@ -9,10 +9,10 @@ export const LANDING_COPY = {
   noticeTitle: "はじめる前に",
   notices: [
     "名前や連絡先は送らないでください。",
+    "出会い・交際を目的とした利用は禁止です。",
     "嫌がらせ・勧誘はやめましょう。",
-    "会話はいつでも終了できます。",
   ],
-  consentLabel: "利用規約・プライバシーポリシーと上の注意に同意します",
-  consentRequiredHint: "はじめるには、同意のチェックが必要です。",
+  // Starting is the consent (no checkbox, as in comparable services); the footer links both pages.
+  consent: "はじめると、利用規約・プライバシーポリシーと上の注意に同意したものとみなします。",
   cta: "はじめる",
 } as const;

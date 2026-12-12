@@ -116,7 +116,7 @@ export function ChatPage({
           : undefined
       }
     >
-      <main className="flex h-full w-full max-w-content flex-col bg-surface pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] sm:shadow-raised">
+      <main className="flex h-full w-full max-w-content flex-col bg-surface pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] sm:my-6 sm:h-[calc(100%-3rem)] sm:overflow-hidden sm:rounded-card sm:shadow-raised">
         <ChatHeader
           onLeave={onLeave}
           onBlock={() => setBlockOpen(true)}
