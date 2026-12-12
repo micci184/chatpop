@@ -104,9 +104,6 @@ async function newSession(issuedAt = Date.now()): Promise<Session> {
   return (await createSessionToken(TEST_SECRET, issuedAt, LIMITS.sessionTtlMs)).session;
 }
 
-/** A session that expires `ms` from now. */
-const expiringSession = (ms: number) => newSession(Date.now() - LIMITS.sessionTtlMs + ms);
-
 async function connect(stub: Stub, session?: Session): Promise<TestClient> {
   const s = session ?? (await newSession());
   const res = await stub.fetch(buildConnectRequest(s));
@@ -142,8 +139,21 @@ const ended = (matchId: string, reason: string) => ({ v: 1, type: "chat.ended", 
 const blocked = (matchId: string) => ({ v: 1, type: "chat.blocked", matchId });
 const reported = (matchId: string) => ({ v: 1, type: "chat.reported", matchId });
 
-/** Give the DO a moment to deliver anything it might (wrongly) still send. */
-const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
+/**
+ * Everything `client` receives before the answer to a ping that reaches the DO (not byte-identical to
+ * the auto-responded heartbeat). The DO handles frames one at a time and each socket delivers in order,
+ * so anything caused by earlier frames arrives before the pong: an empty result proves nothing else was
+ * sent, without depending on timing.
+ */
+async function framesUntilPong(client: TestClient): Promise<ServerEvent[]> {
+  client.send('{"type":"ping","v":1}');
+  const before: ServerEvent[] = [];
+  for (;;) {
+    const event = await client.next();
+    if (event.type === "pong") return before;
+    before.push(event);
+  }
+}
 
 interface BlockRow {
   blocker_session_id: string;
@@ -240,8 +250,7 @@ describe("chat.block", () => {
     // Both are ENDED; the chat is over for good.
     a.send(JSON.stringify({ v: 1, type: "chat.send", matchId, clientMsgId: "x1", text: "hi" }));
     expect(await a.next()).toMatchObject({ type: "error", code: "stale_match" });
-    await settle();
-    expect(b.frames).toEqual([]);
+    expect(await framesUntilPong(b)).toEqual([]);
   });
 
   it("after the chat ended: blocks the last partner without sending the partner anything", async () => {
@@ -256,8 +265,7 @@ describe("chat.block", () => {
     // A repeated block is idempotent: acked again, stored once.
     a.block(matchId);
     expect(await a.next()).toEqual(blocked(matchId));
-    await settle();
-    expect(b.frames).toEqual([]);
+    expect(await framesUntilPong(b)).toEqual([]);
     expect(await rows<BlockRow>(stub, "blocks")).toHaveLength(1);
   });
 
@@ -277,9 +285,8 @@ describe("chat.block", () => {
       expect((await first.next()).type).toBe("queue.waiting");
       second.send(JOIN);
       expect((await second.next()).type).toBe("queue.waiting");
-      await settle();
-      expect(first.frames).toEqual([]);
-      expect(second.frames).toEqual([]);
+      expect(await framesUntilPong(first)).toEqual([]);
+      expect(await framesUntilPong(second)).toEqual([]);
 
       // A third session pairs with one of them (random); the other keeps waiting.
       const c = await connect(stub);
@@ -287,9 +294,8 @@ describe("chat.block", () => {
       expect((await c.next()).type).toBe("queue.waiting");
       const found = await c.next();
       expect(found.type).toBe("match.found");
-      await settle();
-      const matched = [a, b].filter((x) => x.frames.length > 0);
-      expect(matched).toHaveLength(1);
+      const received = [await framesUntilPong(a), await framesUntilPong(b)];
+      expect(received.filter((events) => events.length > 0)).toEqual([[found]]);
     });
   }
 
@@ -308,9 +314,8 @@ describe("chat.block", () => {
     expect((await b2.next()).type).toBe("queue.waiting");
     a.send(JOIN);
     expect((await a.next()).type).toBe("queue.waiting");
-    await settle();
-    expect(a.frames).toEqual([]);
-    expect(b2.frames).toEqual([]);
+    expect(await framesUntilPong(a)).toEqual([]);
+    expect(await framesUntilPong(b2)).toEqual([]);
   });
 
   it("keeps at most blockMaxPerSession blocks per session, replacing the oldest", async () => {
@@ -355,8 +360,7 @@ describe("chat.report", () => {
     const before = Date.now();
     a.report(matchId, "spam");
     expect(await a.next()).toEqual(reported(matchId));
-    await settle();
-    expect(b.frames).toEqual([]);
+    expect(await framesUntilPong(b)).toEqual([]);
 
     const stored = await rows<ReportRow>(stub, "reports");
     expect(stored).toHaveLength(1);
@@ -444,25 +448,47 @@ describe("chat.report", () => {
     expect(await c.next()).toEqual(reported(second));
   });
 
-  it("refuses reports while the store is full and logs only a category", async () => {
+  it("keeps at most reportMaxPerSession reports per reporter, replacing its own oldest", async () => {
+    const stub = await freshCoordinator();
+    await setLimits(stub, { reportMaxPerSession: 1 });
+    const a = await connect(stub);
+    const b = await connect(stub);
+    const c = await connect(stub);
+    const first = await pair(a, b);
+    a.report(first, "spam");
+    expect(await a.next()).toEqual(reported(first));
+    b.report(first, "other");
+    expect(await b.next()).toEqual(reported(first));
+    await leave(a, b, first);
+    const second = await pair(a, c);
+    a.report(second, "harassment");
+    expect(await a.next()).toEqual(reported(second));
+
+    const stored = await rows<ReportRow>(stub, "reports");
+    // a's older report made room for its newer one; b's report is untouched.
+    expect(stored.map((row) => [row.reporter_session_id, row.match_id])).toEqual([
+      [b.session.sessionId, first],
+      [a.session.sessionId, second],
+    ]);
+  });
+
+  it("at the total bound replaces the oldest report instead of refusing, logging only a category", async () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     const stub = await freshCoordinator();
-    await setLimits(stub, { reportMaxStored: 0 });
+    await setLimits(stub, { reportMaxStored: 1 });
     const a = await connect(stub);
     const b = await connect(stub);
     const matchId = await pair(a, b);
     a.report(matchId);
-    expect(await a.next()).toEqual({
-      v: 1,
-      type: "error",
-      code: "rate_limited",
-      fatal: false,
-      rejected: "chat.report",
-      retryAfterMs: LIMITS.reportStoreFullRetryAfterMs,
-    });
-    expect(await rows<ReportRow>(stub, "reports")).toEqual([]);
+    expect(await a.next()).toEqual(reported(matchId));
+    expect(JSON.stringify(logged.mock.calls)).not.toContain("report_evicted");
+    b.report(matchId);
+    expect(await b.next()).toEqual(reported(matchId));
+
+    const stored = await rows<ReportRow>(stub, "reports");
+    expect(stored.map((row) => row.reporter_session_id)).toEqual([b.session.sessionId]);
     const logs = JSON.stringify(logged.mock.calls);
-    expect(logs).toContain("store_full");
+    expect(logs).toContain("report_evicted");
     expect(logs).not.toContain(a.session.sessionId);
     expect(logs).not.toContain(b.session.sessionId);
     expect(logs).not.toContain(matchId);
@@ -519,10 +545,19 @@ describe("authorization", () => {
   });
 });
 
+/** Move every row of `table` to `expires_at` = now - 1, so it is due without waiting for real time. */
+function expireRows(stub: Stub, table: "blocks" | "reports"): Promise<void> {
+  return runInDurableObject<MatchingCoordinator, void>(stub, (_instance, state) => {
+    state.storage.sql.exec(`UPDATE ${table} SET expires_at = ?`, Date.now() - 1);
+  });
+}
+
 describe("retention", () => {
-  it("deletes reports at expires_at through the single expiry alarm", async () => {
+  // Clock-independent: rows are made due directly and the alarm is run with `runDurableObjectAlarm`.
+  it("arms the alarm for a report's expires_at and deletes the report when it is due", async () => {
     const stub = await freshCoordinator();
-    await setLimits(stub, { reportTtlMs: 300 });
+    // Shorter than the session TTL, so the report is the earliest deadline; far from any test timing.
+    await setLimits(stub, { reportTtlMs: 60 * 60_000 });
     const a = await connect(stub);
     const b = await connect(stub);
     const matchId = await pair(a, b);
@@ -530,29 +565,30 @@ describe("retention", () => {
     expect(await a.next()).toEqual(reported(matchId));
 
     const [row] = await rows<ReportRow>(stub, "reports");
+    expect(row?.expires_at).toBe((row?.created_at ?? 0) + 60 * 60_000);
     expect(await scheduledAlarm(stub)).toBe(row?.expires_at);
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    await runDurableObjectAlarm(stub);
+
+    await expireRows(stub, "reports");
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
     expect(await rows<ReportRow>(stub, "reports")).toEqual([]);
     // Re-armed for the next deadline (the sessions), never for the purged report.
     expect(await scheduledAlarm(stub)).toBe(Math.min(a.session.expiresAt, b.session.expiresAt));
   });
 
-  it("deletes a block when the blocking session expires", async () => {
+  it("deletes a block once it is due (expires_at is the blocking session's expiry)", async () => {
     const stub = await freshCoordinator();
-    const a = await connect(stub, await expiringSession(800));
+    const a = await connect(stub);
     const b = await connect(stub);
     const matchId = await pair(a, b);
     a.block(matchId);
     expect(await a.next()).toEqual(ended(matchId, "blocked"));
     expect(await a.next()).toEqual(blocked(matchId));
-    expect(await rows<BlockRow>(stub, "blocks")).toHaveLength(1);
+    const [row] = await rows<BlockRow>(stub, "blocks");
+    expect(row?.expires_at).toBe(a.session.expiresAt);
 
-    await new Promise((resolve) =>
-      setTimeout(resolve, Math.max(0, a.session.expiresAt - Date.now() + 50)),
-    );
-    await runDurableObjectAlarm(stub);
+    await expireRows(stub, "blocks");
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
     expect(await rows<BlockRow>(stub, "blocks")).toEqual([]);
-    expect(await scheduledAlarm(stub)).toBe(b.session.expiresAt);
+    expect(await scheduledAlarm(stub)).toBe(Math.min(a.session.expiresAt, b.session.expiresAt));
   });
 });
