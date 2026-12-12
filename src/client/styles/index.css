@@ -124,6 +124,13 @@
     outline-offset: 2px;
   }
   /*
+   * Headings and regions focused by script (tabindex="-1") to move screen-reader context are not
+   * controls: no ring, or it reads as a selected text box. Real controls keep the ring above.
+   */
+  [tabindex="-1"]:focus-visible:not(a, button, input, select, textarea, summary) {
+    outline: none;
+  }
+  /*
    * Safety net for Reduced Motion (plan §8.4). The motion tokens already drop to 0ms and the
    * matchmaking animations are removed in matching.css; this also stops any animation or smooth
    * scroll added later (or by a stylesheet that does not use the tokens).

@@ -118,6 +118,10 @@ describe("EndedPage: search again and home", () => {
     rerender({ requeue: "ready" });
     expect(searchButton().getAttribute("aria-disabled")).toBeNull();
     expect(screen.queryByText(ENDED_ACTIONS.cooldown)).toBeNull();
+    // The hint's line stays (empty), so the screen does not jump when the cooldown ends.
+    expect(hint?.isConnected).toBe(true);
+    expect(hint?.textContent).toBe("");
+    expect(searchButton().hasAttribute("aria-describedby")).toBe(false);
     const statuses = screen.getAllByRole("status").map((s) => s.textContent);
     expect(statuses).toContain(ENDED_ACTIONS.ready);
     await user.click(searchButton());
