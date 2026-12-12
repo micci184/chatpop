@@ -27,6 +27,7 @@ WebSocket Hibernation) with a React / TypeScript / Vite client. Nonprofit, no ad
 | Format / check formatting | `pnpm format` / `pnpm format:check` |
 | Regenerate Worker types after editing `wrangler.jsonc` | `pnpm cf-typegen` |
 | Check deployment config for misconfiguration (no values printed) | `pnpm check:deploy` |
+| Deploy (operator only, approval required; see `docs/deployment.md`) | Actions → Deploy (`.github/workflows/deploy.yml`, manual dispatch) |
 
 CI (`.github/workflows/ci.yml`) runs lint, format check, typecheck, the deploy config check, test and build on every PR and push to `main`,
 and the Playwright E2E suite in a parallel job (see `docs/testing.md`).

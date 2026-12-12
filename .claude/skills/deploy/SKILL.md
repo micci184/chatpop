@@ -11,8 +11,9 @@ makes anything public on its own initiative.
 
 Related: `wrangler.jsonc` (comments explain every setting), `docs/protocol.md` §9 (emergency stop),
 `docs/security-headers.md`, `docs/threat-model.md`, `.claude/skills/security-review` (run it before the first
-public deploy). The CI deploy workflow is I-28 and the staging / production split is I-32; until they land,
-this skill describes the manual path.
+public deploy), `docs/deployment.md` (reproducible deploys, the deploy workflow, removal). The staging /
+production split is I-32. This skill describes the manual path; routine deploys of `main` can also go through
+the deploy workflow (`.github/workflows/deploy.yml`), described below.
 
 ## Hard rules
 
@@ -20,7 +21,9 @@ this skill describes the manual path.
    for a clear "yes" in chat for *that* command. Approval does not carry over to the next command, another
    environment or a later session. Commands that need it include `wrangler deploy`, `wrangler versions deploy`,
    `wrangler secret put` / `delete`, `wrangler rollback`, `wrangler delete`, any route, custom-domain, DNS,
-   Access or Turnstile change, and anything in the dashboard. Read-only commands (`wrangler whoami`,
+   Access or Turnstile change, anything in the dashboard, and dispatching or re-enabling the deploy workflow
+   (`gh workflow run` / `gh workflow enable`; never run these yourself, the operator dispatches it in GitHub).
+   Read-only commands (`wrangler whoami`,
    `wrangler deployments list`, `wrangler secret list`, `wrangler deploy --dry-run`) need no gate.
 2. **State scope, cost and auth before asking.** Every approval request says, in plain words:
    - **Exposure:** who can reach the result (public `workers.dev` URL, a custom domain, access-restricted
@@ -156,7 +159,8 @@ curl -sSI "$BASE/api/session" | grep -iE 'cache-control|content-security-policy'
 
 ## 7. Stop, roll back, remove
 
-- **Emergency stop** (refuses new sessions and connections and ends open ones, docs/protocol.md §9):
+- **Emergency stop** (refuses new sessions and connections and ends open ones, docs/protocol.md §9), in the
+  order of docs/operations.md §1: first the operator disables the deploy workflow (deploy freeze), then
   `pnpm wrangler deploy --var EMERGENCY_STOP:on`, or set the variable to `on` in the dashboard. It is a
   deploy, so ask, but propose it immediately when there is abuse, a leak or runaway cost; the operator can
   approve with one word. Re-opening (`off`) always needs publication approval.
@@ -176,6 +180,27 @@ curl -sSI "$BASE/api/session" | grep -iE 'cache-control|content-security-policy'
   Durable Object data). Also ask the operator to remove the Turnstile widget, Access application and
   custom-domain records they created for it. Never delete the production Worker without an explicit,
   specific instruction.
+
+## 8. The deploy workflow
+
+`.github/workflows/deploy.yml` (docs/deployment.md) deploys `main` from GitHub Actions. It starts only when the
+operator dispatches it, and its deploy job waits for a reviewer of the `cloudflare` GitHub Environment, which holds
+the credentials. The operator creates that environment, its protection rules, secrets and variables; never create
+or change them yourself.
+
+- It runs the same checks as §1 (including `pnpm check:deploy` and the E2E suite) before the approval, builds
+  once with `NODE_ENV=production`, checks and records that build, and deploys exactly it (SHA-256 checked),
+  always with `--var EMERGENCY_STOP:<input>`.
+- The `emergency_stop` input defaults to `on`. `off` needs the `confirm_open` input `open the service`, a real
+  Turnstile sitekey and a committed `off`, and it is refused while the live deployment is stopped unless
+  `lift_live_stop` is set; it falls under rule 6 like a manual deploy.
+- While the emergency stop is on, the operator disables the workflow first (deploy freeze, docs/operations.md §1).
+- The workflow's logs are public, so it never prints Wrangler's output: a failed deploy shows only the exit status
+  and error codes. Investigate failures from the operator's terminal, never by adding output to the workflow.
+- The environment's "Deployment branches: main only" rule and turning off the admin bypass are what enforce the
+  gate (docs/deployment.md); the workflow's own checks can be edited on a branch.
+- When helping with it, explain the inputs and what the reviewer should check; the dispatch and the approval
+  are the operator's.
 
 ## Reporting
 

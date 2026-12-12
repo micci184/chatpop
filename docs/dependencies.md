@@ -62,7 +62,8 @@ the delivered brand assets in `public/assets`, and Markdown (left as authored to
 
 ## CI and Dependabot (I-04)
 
-`.github/workflows/ci.yml` pins third-party actions to full commit SHAs (version in a comment);
+`.github/workflows/ci.yml` and `.github/workflows/deploy.yml` pin third-party actions to full commit SHAs
+(version in a comment; checked for `deploy.yml` by `tests/unit/deploy-workflow.test.ts`);
 Dependabot (`.github/dependabot.yml`) proposes weekly grouped updates for npm and GitHub Actions
 with a 7-day cooldown. Major versions arrive as separate PRs; record the reason here when accepting one.
 

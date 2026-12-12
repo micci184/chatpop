@@ -412,8 +412,8 @@ action follows is the moderation workflow (I-33); the privacy and legal review o
   exception is compiled out, that the SPA ships no test sitekey, and that a test secret is refused on localhost.
   `import.meta.env.DEV` follows Vite's mode, which follows `NODE_ENV`: a build run with `NODE_ENV=development` (or
   `test`) would keep the exception. Production builds must therefore run with `NODE_ENV` unset or `production`.
-  TODO(I-32): the deploy workflow must build with `NODE_ENV=production` and run
-  `tests/integration/routing/turnstile-build.test.ts` before deploying.
+  The deploy workflow (I-28, docs/deployment.md) builds with `NODE_ENV=production` and runs `pnpm test`, which
+  includes `tests/integration/routing/turnstile-build.test.ts`, before deploying.
 - **Client.** The landing page runs the check after consent and the CTA (`src/client/features/turnstile`): the
   explicit-render script loads on demand from `challenges.cloudflare.com` (never proxied), the widget uses
   `appearance: interaction-only`, and its token goes straight to `POST /api/session`. Expiry, timeout, widget
@@ -422,7 +422,8 @@ action follows is the moderation workflow (I-33); the privacy and legal review o
   `VITE_TURNSTILE_SITE_KEY` at build time; development builds default to the "always passes" test sitekey and
   production builds refuse test sitekeys (no key → "verification unavailable"). Deployed keys are set in I-32.
   `pnpm build` deliberately does not require `VITE_TURNSTILE_SITE_KEY` (CI has no secrets), so a production build
-  without it succeeds and only fails closed at runtime. TODO(I-32): the deploy workflow must check that
-  `VITE_TURNSTILE_SITE_KEY` is set, and is not a test sitekey, before building a deployable bundle.
+  without it succeeds and only fails closed at runtime. The deploy workflow's guard (I-28,
+  `scripts/deploy-guard-rules.ts`) refuses to deploy with the service open unless `VITE_TURNSTILE_SITE_KEY` is set
+  and is not a test sitekey; a stopped deploy may omit it.
 - **CSP (I-22).** `https://challenges.cloudflare.com` is allowed in `script-src` and `frame-src` only; see
   docs/security-headers.md.

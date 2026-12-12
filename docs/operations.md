@@ -23,14 +23,20 @@ approve it with one word. There is deliberately no HTTP switch.
 **Why the stop is fragile until it is committed.** `wrangler.jsonc` commits `"EMERGENCY_STOP": "off"` (the
 local-development value) and does not set `keep_vars`. Every deploy that does not pass `--var EMERGENCY_STOP:on`
 therefore resets the variable to the committed `off`: a value set in the dashboard or with `--var` is silently
-reverted by the next such manual or CI deploy (I-28), and the service resumes in the middle of the incident. (Before
+reverted by the next such manual deploy, and the service resumes in the middle of the incident. The deploy workflow
+(I-28, docs/deployment.md) always passes `--var EMERGENCY_STOP:<input>`, defaulting to `on`, so it does not fall
+back to the committed value; a run with `off` still re-opens the service, hence the freeze. (Before
 publication approval the deploy skill passes `--var EMERGENCY_STOP:on` on every deploy, its rule 6; after it, an
 ordinary deploy uses the committed value.) A rollback likewise restores the target version's variables, so rolling
 back to a version deployed with `off` re-opens the service. Hence the deploy freeze and the commit below.
 
 ### Turn it on
 
-1. **Stop now** (approval gate). Redeploy the currently deployed commit with the variable overridden. The
+1. **Freeze deploys first**: disable the deploy workflow (Actions → Deploy → "Disable workflow", or
+   `gh workflow disable deploy.yml`; docs/deployment.md), so no queued or new run can reset the value while you
+   stop, and do not run manual deploys or rollbacks (except as in "Rolling back during a stop" below) until step 4
+   has landed or the stop is lifted. Any of them could reset the value to `off`.
+2. **Stop now** (approval gate). Redeploy the currently deployed commit with the variable overridden. The
    Cloudflare Vite plugin fixes the target environment at build time, so build for the target and deploy that
    build:
 
@@ -42,9 +48,6 @@ back to a version deployed with `off` re-opens the service. Hence the deploy fre
 
    Setting the variable to `on` in the Cloudflare dashboard has the same effect and the same fragility. Change no
    other setting in the same step. Prefer this redeploy over a rollback while the stop is on (see above).
-2. **Freeze every other deploy** while the stop is on: pause the CI deploy workflow (I-28) and do not run manual
-   deploys or rollbacks (except as in "Rolling back during a stop" below), until step 4 has landed or the stop is
-   lifted. Any of them could reset the value to `off`.
 3. **Verify** from outside (any machine):
    - `GET /api/session` and `POST /api/session` answer `503` with `{"error":"service_unavailable"}`;
    - the landing page shows the "service unavailable" screen when starting (docs/end-and-error-screens.md).
@@ -265,4 +268,6 @@ for that step; AI agents do not run them on their own (AGENTS.md), and nothing h
 - Run the capacity check on the restricted staging environment and decide the production `maxConnections`.
 - Observe hibernation eviction and wake-up of the Coordinator on staging.
 - Drill the emergency stop on staging following §1, including the deploy freeze, and record the time to take effect.
-- Decide on `keep_vars` and on how the CI deploy workflow is paused during a stop (§1).
+- Decide on `keep_vars` (§1). How the deploy workflow is paused during a stop is settled in I-28: it is disabled
+  (§1 step 1, before the stop itself), its `emergency_stop` input defaults to `on`, and `off` is refused while the
+  live deployment is stopped (unless `lift_live_stop` is set) or the stop is committed (docs/deployment.md).
