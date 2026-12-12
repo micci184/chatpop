@@ -1,9 +1,15 @@
 {
-  // Node-side code: tool configs and tests that drive workerd from Node (Wrangler test harness).
+  // Node-side code: tool configs, tests that drive workerd from Node (Wrangler test harness) and the
+  // static log audit, which reads the server sources from disk.
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "lib": ["ES2023"],
     "types": ["node"]
   },
-  "include": ["vite.config.ts", "vitest.config.ts", "tests/integration/routing"]
+  "include": [
+    "vite.config.ts",
+    "vitest.config.ts",
+    "tests/integration/routing",
+    "tests/unit/log-audit.test.ts"
+  ]
 }

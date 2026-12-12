@@ -1,10 +1,11 @@
 {
-  // Playwright end-to-end tests (Node) and their config. DOM types for code run in the page
-  // (`page.evaluate`); the app's own copy and session modules are imported for selectors and cookies.
+  // Playwright end-to-end tests and the opt-in local load run (Node), and their configs. DOM types for
+  // code run in the page (`page.evaluate`) and the WebSocket client; the app's own copy and session
+  // modules are imported for selectors and cookies.
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "lib": ["ES2023", "DOM"],
     "types": ["node"]
   },
-  "include": ["playwright.config.ts", "tests/e2e"]
+  "include": ["playwright.config.ts", "playwright.load.config.ts", "tests/e2e", "tests/load"]
 }

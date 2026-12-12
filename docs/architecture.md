@@ -33,7 +33,7 @@ flowchart TD
 | `src/shared/protocol` | Version, heartbeat frames, close codes, decode/encode helpers |
 | `src/shared/schemas` | Zod schemas for events, identifiers, text and HTTP bodies |
 | `src/shared/types` | Types inferred from the schemas |
-| `src/config/limits.ts` | All numeric limits (owned by I-20, values verified in I-24) |
+| `src/config/limits.ts` | All numeric limits (owned by I-20; values validated in I-24, rationale in docs/operations.md §3) |
 | `src/server/routes` | Hono routes (`/api/session`, `/api/ws`) |
 | `src/server/session` | Session issuance and validation (I-06) |
 | `src/server/durable-objects` | Coordinator DO: transport, attachments, restore (I-07) |
@@ -57,7 +57,7 @@ imports from it, never the other way round.
 | Queue order, pair index | In-memory, rebuilt from attachments | Until hibernation / eviction |
 | Session: `sessionId` + expiry, HMAC-signed (ADR-007) | The browser's cookie only; no server-side record | `LIMITS.sessionTtlMs` |
 | Block records: blocker and blocked `sessionId` (table `blocks`, see "Blocks and reports") | DO SQLite (I-21) | Until the blocking session expires; deleted by the expiry alarm |
-| Explicit reports: reason, `matchId`, reporter and reported `sessionId` (table `reports`) | DO SQLite (I-21) | `LIMITS.reportTtlMs` (30 days, provisional); deleted by the expiry alarm |
+| Explicit reports: reason, `matchId`, reporter and reported `sessionId` (table `reports`) | DO SQLite (I-21) | `LIMITS.reportTtlMs` (30 days; retention reviewed in I-31 / I-33); deleted by the expiry alarm |
 | Per-session limit state: frame, message, report, error-reply, violation and connection counters, requeue cooldown (`lastQueueExitAt`) (I-20, reports: I-21) | The live connection's attachment (`limits`); DO SQLite table `session_limits`, keyed by `sessionId`, between connections | Until it limits nothing any more, never past `sessionExpiresAt` (purged by the expiry alarm) |
 | Message bodies | **Nowhere** | Relayed in memory only |
 
@@ -261,7 +261,7 @@ oldest report first and, at the total bound, the oldest stored report. Reaching 
 | `reports` column | Content |
 |---|---|
 | `id` | Fresh random UUID, the operator's handle for one report (not the `matchId`) |
-| `created_at` / `expires_at` | When it was filed; `created_at + LIMITS.reportTtlMs` (30 days, provisional) |
+| `created_at` / `expires_at` | When it was filed; `created_at + LIMITS.reportTtlMs` (30 days; retention reviewed in I-31 / I-33) |
 | `reason` | The `ReportReason` enum value the user chose |
 | `match_id` | The reported match; ties together reports both sides filed about the same chat |
 | `reporter_session_id` | Internal `sessionId` of the reporting session (report-abuse review, one report per match) |
@@ -293,8 +293,8 @@ action follows is the moderation workflow (I-33); the privacy and legal review o
 - **Decision.** One named DO instance holds the queue, the pairs and every WebSocket. Matching, transport, lifecycle
   and security stay separate modules so the DO class is only glue.
 - **Consequences.** No cross-object coordination, so no double matches from distributed races. All traffic goes through
-  one object, which caps throughput and is a single point of failure; I-24 measures the limit. Splitting into a
-  Coordinator plus per-chat Room DOs is the planned scale-out and is **not** built in the MVP. The protocol does not
+  one object, which caps throughput and is a single point of failure; I-24 validated it locally at `maxConnections`
+  (docs/operations.md §2); the measurement on Cloudflare is I-35. Splitting into a Coordinator plus per-chat Room DOs is the planned scale-out and is **not** built in the MVP. The protocol does not
   depend on the split: `matchId` is already the only chat handle clients see.
 
 ### ADR-002: Message bodies are never persisted
@@ -304,7 +304,8 @@ action follows is the moderation workflow (I-33); the privacy and legal review o
   to DO storage, attachments, logs, analytics or error reports, and no history is replayed. The only exception is an
   explicit user report, whose content and TTL I-21 defines.
 - **Consequences.** A reconnecting client cannot recover a conversation; the UI discards it on end. Debugging relies
-  on event types, codes and counts, never on bodies. Code review and I-24 check logs for leaks.
+  on event types, codes and counts, never on bodies. Static and runtime log audits (I-24, docs/operations.md §4)
+  fail the test suite if a log statement could carry a body or identifier.
 
 ### ADR-003: Hibernation-safe state through attachments
 

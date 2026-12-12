@@ -85,7 +85,9 @@ Rules:
 - Creating a session replaces any previous session cookie of the browser.
 - Checks run in this order: emergency stop (§9), Origin, content type, body, Turnstile. There is no separate
   session-creation rate limit yet: every session needs a fresh single-use Turnstile token, and a per-client limit
-  would need a client key such as the IP, which chatpop does not read (decision deferred to I-24).
+  would need a client key such as the IP, which chatpop does not read. Decided in I-24: no application-level
+  session-creation limit; further protection is platform-level and configured with the deployment
+  (docs/operations.md §3, §7).
   Session responses carry `Cache-Control: no-store`.
 
 | Status | `error` | When |
@@ -372,14 +374,14 @@ tabs); they show "chatpop is open in another tab".
 | Typing indicator | `typingTtlMs` | Receiver clears it locally (also on a partner message, `typing:false` and `chat.ended`); the server keeps no typing state to expire |
 | Requeue cooldown | `requeueCooldownMs` (3 s) | Starts whenever the session leaves `WAITING` or `MATCHED`: `queue.cancel`, queue timeout, any end of a chat (both sides, every reason), a closed or replaced connection. `queue.join` before it → `rate_limited` + `retryAfterMs`. Counted per session, so it survives a new tab or reconnect. |
 | Heartbeat | `pingIntervalMs` / `pongTimeoutMs` | Client treats the connection as lost |
-| Stored report | `reportTtlMs` (30 days, provisional) | Deleted by the DO alarm (server-side only, nothing is sent) |
+| Stored report | `reportTtlMs` (30 days; retention reviewed in I-31 / I-33) | Deleted by the DO alarm (server-side only, nothing is sent) |
 | Block | the blocking session's `sessionExpiresAt` | Deleted by the DO alarm; the two sessions may then meet again only if the blocked one still exists |
 
 ### Rate limits and resource caps (I-20)
 
 Enforced by the Coordinator per session (keyed by the internal `sessionId`, never by connection or IP), so a reload,
-second tab or reconnect continues with the same counts; they also survive hibernation. All values are provisional
-(`src/config/limits.ts`, verified in I-24).
+second tab or reconnect continues with the same counts; they also survive hibernation. Values: `src/config/limits.ts`;
+rationale and validation: docs/operations.md §3 (I-24).
 
 | Limit | Value (`LIMITS`) | Over it |
 |---|---|---|

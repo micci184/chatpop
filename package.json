@@ -18,6 +18,7 @@
     "test:client": "vitest run --project client",
     "test:integration": "vitest run --project 'integration:*'",
     "test:e2e": "playwright test",
+    "test:load": "playwright test --config playwright.load.config.ts",
     "cf-typegen": "wrangler types src/server/worker-configuration.d.ts",
     "lint": "biome check --formatter-enabled=false --error-on-warnings .",
     "lint:fix": "biome check --formatter-enabled=false --write .",
