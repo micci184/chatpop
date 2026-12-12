@@ -8,7 +8,7 @@ Re-run the checks below whenever a screen changes.
 
 | Check | Where | What it covers |
 |---|---|---|
-| axe-core 4.14 | `tests/unit/client/a11y.test.tsx` (helper `axe.ts`) | WCAG 2.0–2.2 A/AA + best-practice rules on the whole document for every screen and state: landing (incl. the human check running / failed / unavailable), terms, privacy, the App placeholder, waiting (all states and error kinds), chat (empty, messages with every send state, typing, safety progress), end (every reason, cooldown, joining, safety progress), error (every kind, retry waiting), the chat menu and every dialog (leave, block, report incl. its validation error). Serious and critical violations fail; minor / moderate ones fail too unless a test allows a rule with a reason (none is allowed today). |
+| axe-core 4.14 | `tests/unit/client/a11y.test.tsx` (helper `axe.ts`) | WCAG 2.0–2.2 A/AA + best-practice rules on the whole document for every screen and state: landing (incl. the human check running / failed / unavailable), terms, privacy, contact, the App placeholder, waiting (all states and error kinds), chat (empty, messages with every send state, typing, safety progress), end (every reason, cooldown, joining, safety progress), error (every kind, retry waiting), the chat menu and every dialog (leave, block, report incl. its validation error). Serious and critical violations fail; minor / moderate ones fail too unless a test allows a rule with a reason (none is allowed today). |
 | Keyboard | same file, `keyboard operation` | Tab order and activation on every screen: landing (consent → start → footer links), legal, waiting, chat (menu → conversation → retry → composer → send; Escape closes the menu; tabbing out closes it), leave dialog (Escape cancels, focus returns to the menu button), end (actions → report → block; report dialog by keyboard), error. |
 | Focus on screen change | same file, `focus on screen change` | `useScreenFocus` moves focus to each flow screen's `<h1>` (landing → waiting → chat → end → error → landing), and the App shell does so after the landing CTA. Initial page load keeps the browser's focus. |
 | Structure | same file | Exactly one `<h1>` and one `<main>` per screen, a `<title>` per screen, a small fixed set of live regions per screen and no `aria-live="assertive"`; re-rendering a screen with new props does not move focus; every link and button has `tap-target`. |
@@ -24,7 +24,7 @@ link and button carries the `tap-target` utility.
 ## Browser check (manual, `pnpm dev`)
 
 Run on 2026-12-11 in the Claude desktop app's browser pane (Chromium) against `pnpm dev`, every screen at
-320 / 375 / 390 / 768 / 1440px: the screens and previews `/`, `/terms`, `/privacy`, `/?gallery=waiting`
+320 / 375 / 390 / 768 / 1440px: the screens and previews `/`, `/terms`, `/privacy`, `/contact`, `/?gallery=waiting`
 (`state=` waiting, cancelled, expired, matched, error), `/?gallery=chat`, `/?gallery=ended` (`reason=` partner_left,
 left + `requeue=cooldown`, blocked, connection_lost) and `/?gallery=error` (`kind=` connection, unavailable, busy + `wait`).
 On each: axe 4.14 with the same tags **including `color-contrast`** (dev mock panel excluded), horizontal overflow

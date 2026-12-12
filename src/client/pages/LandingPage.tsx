@@ -119,6 +119,11 @@ export function LandingPage({ onStart, verification }: LandingPageProps) {
               </a>
             </li>
             <li>
+              <a href="/contact" className={linkClass}>
+                お問い合わせ
+              </a>
+            </li>
+            <li>
               <a
                 href={BRANDING.repositoryUrl}
                 target="_blank"

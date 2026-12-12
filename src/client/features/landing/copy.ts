@@ -1,8 +1,9 @@
 /**
  * Landing-page usage notice and consent wording.
  *
- * PROVISIONAL: the final wording, the age policy and the Terms / Privacy texts are decided in
- * I-31 (legal). Keep this short and factual; do not add legal promises here before then.
+ * PROVISIONAL: the Terms / Privacy texts are drafts (features/legal, I-31) and the age policy is an
+ * open operator decision (docs/legal-review.md). Keep this short and factual; when the age policy is
+ * decided, the notice and consent wording may need to change with it.
  */
 export const LANDING_COPY = {
   noticeTitle: "はじめる前に",
