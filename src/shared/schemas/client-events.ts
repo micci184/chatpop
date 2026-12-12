@@ -7,7 +7,7 @@ import {
   ReactionSchema,
   ReportReasonSchema,
 } from "./common";
-import { ProfileSchema } from "./profile";
+import { MatchLocaleSchema, ProfileSchema } from "./profile";
 
 /**
  * Client → server events. Every object is strict: unknown fields are rejected.
@@ -23,12 +23,14 @@ export const PingEventSchema = z.strictObject({
 
 /**
  * Start waiting for a partner. Allowed in IDLE, or in ENDED after the requeue cooldown. `profile` is the
- * optional top-screen profile (every field optional); its `language` narrows who can be matched.
+ * optional top-screen profile (every field optional), handed to the partner. `locale` is the display
+ * language: a hint that prefers, never requires, a partner with the same one, and is never passed on.
  */
 export const QueueJoinEventSchema = z.strictObject({
   v: ProtocolVersionSchema,
   type: z.literal("queue.join"),
   profile: ProfileSchema.optional(),
+  locale: MatchLocaleSchema.optional(),
 });
 
 /** Stop waiting. Allowed in WAITING. */

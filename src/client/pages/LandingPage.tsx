@@ -2,7 +2,6 @@ import { type FormEvent, useId, useState } from "react";
 import { BRANDING, documentTitle } from "../../config/branding";
 import {
   type AgeGroup,
-  type ConversationLanguage,
   isValidNickname,
   NICKNAME_MAX_CODE_POINTS,
   type Profile,
@@ -13,8 +12,6 @@ import { LANDING_COPY_I18N } from "../features/landing/copy";
 import {
   AGE_GROUP_OPTIONS,
   ageGroupLabel,
-  LANGUAGE_OPTIONS,
-  languageLabel,
   REGION_OPTIONS,
   regionLabel,
 } from "../features/profile/labels";
@@ -137,7 +134,7 @@ function Select<T extends string>({
 /**
  * Top screen (docs/design-guidelines.md › Landing, docs/ui-reference.png): the display-language switch
  * top right, the wordmark and tagline, then the optional profile (nickname; age
- * group and country / region side by side; chat language), the start CTA and the consent line. Every
+ * group and country / region side by side), the start CTA and the consent line. Every
  * profile field is optional; the chat starts without any of them. No online count (none exists).
  */
 export function LandingPage({ onStart, verification }: LandingPageProps) {
@@ -148,11 +145,9 @@ export function LandingPage({ onStart, verification }: LandingPageProps) {
   const [nickname, setNickname] = useState("");
   const [ageGroup, setAgeGroup] = useState<AgeGroup | "">("");
   const [region, setRegion] = useState<Region | "">("");
-  const [language, setLanguage] = useState<ConversationLanguage | "">("");
   const [showNicknameError, setShowNicknameError] = useState(false);
   const consentId = useId();
   const nicknameId = useId();
-  const languageHintId = useId();
   useDocumentTitle(documentTitle());
 
   const trimmed = nickname.trim();
@@ -162,7 +157,6 @@ export function LandingPage({ onStart, verification }: LandingPageProps) {
     ...(trimmed !== "" && { nickname: trimmed }),
     ...(ageGroup !== "" && { ageGroup }),
     ...(region !== "" && { region }),
-    ...(language !== "" && { language }),
   });
 
   const submit = (event: FormEvent) => {
@@ -240,20 +234,6 @@ export function LandingPage({ onStart, verification }: LandingPageProps) {
                   unset={copy.unset}
                   onChange={setRegion}
                 />
-              </div>
-              <div className="flex flex-col gap-1">
-                <Select
-                  label={copy.language}
-                  value={language}
-                  options={LANGUAGE_OPTIONS}
-                  optionLabel={(option) => languageLabel(option, locale)}
-                  unset={copy.unset}
-                  describedBy={languageHintId}
-                  onChange={setLanguage}
-                />
-                <p id={languageHintId} className="text-body text-muted">
-                  {copy.languageHint}
-                </p>
               </div>
             </fieldset>
 

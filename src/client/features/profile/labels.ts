@@ -1,8 +1,6 @@
 import {
   AGE_GROUPS,
   type AgeGroup,
-  CONVERSATION_LANGUAGES,
-  type ConversationLanguage,
   type Profile,
   REGIONS,
   type Region,
@@ -30,25 +28,14 @@ export function regionLabel(region: Region, locale: Locale): string {
   }
 }
 
-/** Language name in the display language (`Intl.DisplayNames`), falling back to the tag. */
-export function languageLabel(language: ConversationLanguage, locale: Locale): string {
-  try {
-    return new Intl.DisplayNames([locale], { type: "language" }).of(language) ?? language;
-  } catch {
-    return language;
-  }
-}
-
 export const AGE_GROUP_OPTIONS = AGE_GROUPS;
 export const REGION_OPTIONS = REGIONS;
-export const LANGUAGE_OPTIONS = CONVERSATION_LANGUAGES;
 
-/** The partner's profile as one short line ("20代・日本・日本語"), or null when nothing was shared. */
+/** The partner's profile as one short line ("20代・日本"), or null when nothing was shared. */
 export function profileSummary(profile: Profile, locale: Locale): string | null {
   const parts = [
     profile.ageGroup && ageGroupLabel(profile.ageGroup, locale),
     profile.region && regionLabel(profile.region, locale),
-    profile.language && languageLabel(profile.language, locale),
   ].filter((part): part is string => Boolean(part));
   return parts.length > 0 ? parts.join(locale === "ja" ? "・" : " · ") : null;
 }

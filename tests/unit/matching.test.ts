@@ -11,13 +11,16 @@ import {
   type MatchingState,
   type MatchRecord,
   newMatchId,
+  nextPreferenceEnd,
   noCooldown,
   noExclusion,
+  pairOverdue,
   removeConnection,
   restore,
   secureRandomIndex,
   type Transition,
 } from "../../src/server/matching";
+import type { MatchLocale } from "../../src/shared/schemas";
 import { MatchIdSchema } from "../../src/shared/schemas";
 
 type Key = string;
@@ -53,6 +56,7 @@ function context(overrides: Partial<JoinContext<Key>> = {}): JoinContext<Key> {
     queueTimeoutMs: TIMEOUT,
     queueMaxLength: 100,
     queueFullRetryAfterMs: 10_000,
+    localePreferenceMs: 10_000,
     randomIndex: () => 0,
     newMatchId: sequentialIds(),
     isExcluded: noExclusion,
@@ -132,6 +136,7 @@ describe("connections", () => {
     expect(Object.keys(record(state, "a")).sort()).toEqual([
       "lastMatchId",
       "lastPartnerSessionId",
+      "locale",
       "matchId",
       "partnerSessionId",
       "profile",
@@ -152,7 +157,7 @@ describe("queue.join", () => {
     const result = ok(join(withConnections("a"), "a", context()));
     expect(result.changed).toEqual(["a"]);
     expect(result.send).toEqual([
-      { to: "a", event: { v: 4, type: "queue.waiting", expiresAt: NOW + TIMEOUT } },
+      { to: "a", event: { v: 5, type: "queue.waiting", expiresAt: NOW + TIMEOUT } },
     ]);
     expect(record(result.state, "a")).toEqual({
       ...idleRecord(sid("a")),
@@ -171,9 +176,9 @@ describe("queue.join", () => {
 
     expect(result.changed).toEqual(["b", "a"]);
     expect(result.send).toEqual([
-      { to: "b", event: { v: 4, type: "queue.waiting", expiresAt: NOW + TIMEOUT } },
-      { to: "b", event: { v: 4, type: "match.found", matchId: "match-1", partner: {} } },
-      { to: "a", event: { v: 4, type: "match.found", matchId: "match-1", partner: {} } },
+      { to: "b", event: { v: 5, type: "queue.waiting", expiresAt: NOW + TIMEOUT } },
+      { to: "b", event: { v: 5, type: "match.found", matchId: "match-1", partner: {} } },
+      { to: "a", event: { v: 5, type: "match.found", matchId: "match-1", partner: {} } },
     ]);
     expect(result.state.queue).toEqual([]);
     expect(result.state.pairs.get("match-1")).toEqual(["a", "b"]);
@@ -466,7 +471,7 @@ describe("queue.cancel", () => {
     const state = ok(join(withConnections("a", "b"), "a", context())).state;
     const result = ok(cancel(state, "a"));
     expect(result.send).toEqual([
-      { to: "a", event: { v: 4, type: "queue.left", reason: "cancelled" } },
+      { to: "a", event: { v: 5, type: "queue.left", reason: "cancelled" } },
     ]);
     expect(record(result.state, "a")).toEqual(idleRecord(sid("a")));
     expect(result.state.queue).toEqual([]);
@@ -513,7 +518,7 @@ describe("removeConnection", () => {
     expect(result.send).toEqual([
       {
         to: "a",
-        event: { v: 4, type: "chat.ended", matchId: "match-1", reason: "partner_disconnected" },
+        event: { v: 5, type: "chat.ended", matchId: "match-1", reason: "partner_disconnected" },
       },
     ]);
     expect(record(result.state, "a")).toEqual({
@@ -546,34 +551,192 @@ describe("removeConnection", () => {
 
 describe("profile (top-screen form)", () => {
   it("hands each side the other's profile in match.found and keeps none after matching", () => {
-    const pa = { nickname: "そら", ageGroup: "20s", region: "JP", language: "ja" } as const;
+    const pa = { nickname: "そら", ageGroup: "20s", region: "JP" } as const;
     const pb = { region: "US" } as const;
     const waiting = ok(join(withConnections("a", "b"), "a", context(), pa)).state;
     expect(record(waiting, "a").profile).toEqual(pa);
     const result = ok(join(waiting, "b", context({ newMatchId: () => "m" }), pb));
     expect(result.send).toContainEqual({
       to: "b",
-      event: { v: 4, type: "match.found", matchId: "m", partner: pa },
+      event: { v: 5, type: "match.found", matchId: "m", partner: pa },
     });
     expect(result.send).toContainEqual({
       to: "a",
-      event: { v: 4, type: "match.found", matchId: "m", partner: pb },
+      event: { v: 5, type: "match.found", matchId: "m", partner: pb },
     });
     expect(record(result.state, "a").profile).toBeNull();
     expect(record(result.state, "b").profile).toBeNull();
   });
 
-  it("matches two set conversation languages only when equal; an unset one matches anyone", () => {
-    const ja = ok(join(withConnections("a", "b", "c"), "a", context(), { language: "ja" })).state;
-    const en = ok(join(ja, "b", context(), { language: "en" })).state;
-    expect(en.queue).toEqual(["a", "b"]);
-    const any = ok(join(en, "c", context({ randomIndex: () => 0 }))).state;
-    expect(any.queue).toHaveLength(1);
+  it("keeps the display language while waiting only, and never sends it to anyone", () => {
+    const waiting = ok(join(withConnections("a", "b"), "a", context(), {}, "ko")).state;
+    expect(record(waiting, "a").locale).toBe("ko");
+    const result = ok(join(waiting, "b", context({ now: NOW + 10_000 }), {}, "ja"));
+    expect(record(result.state, "a").locale).toBeNull();
+    expect(record(result.state, "b").locale).toBeNull();
+    expect(JSON.stringify(result.send)).not.toMatch(/"ko"|"ja"|locale/);
+    const cancelled = ok(
+      cancel(ok(join(withConnections("c"), "c", context(), {}, "en")).state, "c"),
+    );
+    expect(record(cancelled.state, "c").locale).toBeNull();
   });
 
   it("drops the profile when the wait is cancelled", () => {
     const waiting = ok(join(withConnections("a"), "a", context(), { nickname: "x" })).state;
     expect(record(ok(cancel(waiting, "a")).state, "a").profile).toBeNull();
+  });
+});
+
+/** Records the pool size `randomIndex` was asked for, then returns `pick`. */
+function drawn(sizes: number[], n: number, pick: number): number {
+  sizes.push(n);
+  return pick;
+}
+
+describe("display-language preference (MATCH-01)", () => {
+  /** Joins `keys` one by one at the given times, each with its locale; nobody is paired (no candidates). */
+  function waitersAt(entries: readonly (readonly [Key, MatchLocale | null, number])[], extra: Key) {
+    let state = withConnections(...entries.map(([key]) => key), extra);
+    for (const [key, locale, at] of entries) {
+      // Each waiter joins alone: the others are excluded until everyone waits.
+      state = ok(
+        join(state, key, context({ now: at, isAvailable: () => false }), {}, locale),
+      ).state;
+    }
+    return state;
+  }
+
+  it("prefers a waiter with the same display language", () => {
+    const state = waitersAt(
+      [
+        ["a", "en", NOW],
+        ["b", "ja", NOW],
+        ["c", "en", NOW],
+      ],
+      "d",
+    );
+    const seen = new Set<Key>();
+    for (let i = 0; i < 3; i++) {
+      const result = ok(join(state, "d", context({ randomIndex: () => i % 1 }), {}, "ja"));
+      seen.add([...result.state.pairs.values()][0]?.[0] as Key);
+    }
+    expect([...seen]).toEqual(["b"]);
+  });
+
+  it("picks at random within the same language, or among waiters with no language", () => {
+    const state = waitersAt(
+      [
+        ["a", "ja", NOW],
+        ["b", null, NOW],
+        ["c", "ja", NOW],
+      ],
+      "d",
+    );
+    const sizes: number[] = [];
+    ok(join(state, "d", context({ randomIndex: (n) => drawn(sizes, n, n - 1) }), {}, "ja"));
+    expect(sizes).toEqual([2]);
+    sizes.length = 0;
+    const toUnknown = ok(
+      join(state, "d", context({ randomIndex: (n) => drawn(sizes, n, 0) }), {}, "ko"),
+    );
+    expect(sizes).toEqual([1]);
+    expect([...toUnknown.state.pairs.values()]).toEqual([["b", "d"]]);
+    sizes.length = 0;
+    // A joiner with no language takes anyone.
+    ok(join(state, "d", context({ randomIndex: (n) => drawn(sizes, n, 0) })));
+    expect(sizes).toEqual([3]);
+  });
+
+  it("waits apart from waiters of another language until a preference window ends", () => {
+    const state = waitersAt([["a", "en", NOW]], "b");
+    const result = ok(join(state, "b", context({ now: NOW + 9_999 }), {}, "ja"));
+    expect(result.state.queue).toEqual(["a", "b"]);
+    expect(result.send).toEqual([
+      { to: "b", event: { v: 5, type: "queue.waiting", expiresAt: NOW + 9_999 + TIMEOUT } },
+    ]);
+    expect(nextPreferenceEnd(result.state, NOW + 9_999, 10_000)).toBe(NOW + 10_000);
+    // Nothing is due yet; at the end of a's window the two are paired.
+    expect(pairOverdue(result.state, NOW + 9_999, () => context())).toBeNull();
+    const paired = pairOverdue(result.state, NOW + 10_000, () => context({ now: NOW + 10_000 }));
+    expect(paired?.state.queue).toEqual([]);
+    expect(paired?.send.map(({ to, event }) => [to, event.type])).toEqual([
+      ["b", "match.found"],
+      ["a", "match.found"],
+    ]);
+    expect(nextPreferenceEnd(result.state, NOW + 10_000, 10_000)).toBe(NOW + 9_999 + 10_000);
+    // A lone waiter needs no alarm for its window.
+    expect(nextPreferenceEnd(state, NOW, 10_000)).toBeNull();
+  });
+
+  it("never pairs excluded or expired waiters when a window ends", () => {
+    const state = waitersAt(
+      [
+        ["a", "en", NOW],
+        ["b", "ja", NOW],
+      ],
+      "c",
+    );
+    expect(
+      pairOverdue(state, NOW + 10_000, () =>
+        context({ now: NOW + 10_000, isExcluded: () => true }),
+      ),
+    ).toBeNull();
+    expect(pairOverdue(state, NOW + TIMEOUT, () => context({ now: NOW + TIMEOUT }))).toBeNull();
+  });
+
+  it("serves anyone who has waited the preference window first, whatever the language", () => {
+    const state = waitersAt(
+      [
+        ["a", "en", NOW - 10_000],
+        ["b", "ja", NOW - 9_999],
+      ],
+      "c",
+    );
+    const result = ok(join(state, "c", context(), {}, "ja"));
+    expect([...result.state.pairs.values()]).toEqual([["a", "c"]]);
+  });
+
+  it("is plain random with the window at 0", () => {
+    const state = waitersAt(
+      [
+        ["a", "en", NOW],
+        ["b", "ja", NOW],
+      ],
+      "c",
+    );
+    const sizes: number[] = [];
+    ok(
+      join(
+        state,
+        "c",
+        context({ localePreferenceMs: 0, randomIndex: (n) => drawn(sizes, n, 0) }),
+        {},
+        "ja",
+      ),
+    );
+    expect(sizes).toEqual([2]);
+  });
+
+  it("never starves a minority language beyond the window (simulation)", () => {
+    // One "ko" waiter among a steady stream of "ja" joiners and waiters, 1 s apart.
+    let state = withConnections(...Array.from({ length: 80 }, (_, i) => `j${i}`), "k");
+    state = ok(join(state, "k", context({ now: NOW }), {}, "ko")).state;
+    let pairedAt: number | null = null;
+    const ids = sequentialIds();
+    let seed = 7;
+    const random = (n: number) => {
+      seed = (seed * 48271) % 2147483647;
+      return seed % n;
+    };
+    for (let i = 0; i < 80 && pairedAt === null; i++) {
+      const now = NOW + i * 1_000;
+      state = ok(
+        join(state, `j${i}`, context({ now, randomIndex: random, newMatchId: ids }), {}, "ja"),
+      ).state;
+      if (record(state, "k").state === "MATCHED") pairedAt = now;
+    }
+    expect(pairedAt).not.toBeNull();
+    expect((pairedAt as number) - NOW).toBeLessThanOrEqual(10_000 + 1_000);
   });
 });
 
@@ -649,7 +812,7 @@ describe("restore", () => {
     expect(restored.send).toEqual(
       entries.map(([key]) => ({
         to: key,
-        event: { v: 4, type: "chat.ended", matchId: "m1", reason: "partner_disconnected" },
+        event: { v: 5, type: "chat.ended", matchId: "m1", reason: "partner_disconnected" },
       })),
     );
     expectConsistent(restored.state);

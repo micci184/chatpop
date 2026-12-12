@@ -39,7 +39,7 @@ beforeEach(() => {
     "fetch",
     vi.fn(
       async () =>
-        new Response(JSON.stringify({ v: 4, sessionExpiresAt: Date.now() + 1 }), { status: 201 }),
+        new Response(JSON.stringify({ v: 5, sessionExpiresAt: Date.now() + 1 }), { status: 201 }),
     ),
   );
 });
@@ -118,7 +118,7 @@ describe("LandingPage", () => {
     expect(document.activeElement?.textContent).toBe("日本語");
     await userEvent.tab();
     expect(document.activeElement?.textContent).toBe("English");
-    for (const name of ["ニックネーム", "年代", "国・地域", "会話言語"]) {
+    for (const name of ["ニックネーム", "年代", "国・地域"]) {
       await userEvent.tab();
       expect(document.activeElement).toBe(screen.getByLabelText(name));
     }
@@ -151,10 +151,11 @@ describe("LandingPage: optional profile and display language", () => {
     render(<LandingPage onStart={onStart} />);
     await user.type(screen.getByLabelText("ニックネーム"), "  そら  ");
     await user.selectOptions(screen.getByLabelText("年代"), "20s");
-    await user.selectOptions(screen.getByLabelText("会話言語"), "ja");
     await user.click(getCta());
     await passTurnstile();
-    expect(onStart).toHaveBeenCalledWith({ nickname: "そら", ageGroup: "20s", language: "ja" });
+    expect(onStart).toHaveBeenCalledWith({ nickname: "そら", ageGroup: "20s" });
+    // No conversation-language field any more (MATCH-01).
+    expect(screen.queryByLabelText("会話言語")).toBeNull();
   });
 
   it("does not start with an invalid nickname, and says why next to the field", async () => {

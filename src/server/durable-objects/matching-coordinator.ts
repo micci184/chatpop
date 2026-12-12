@@ -26,8 +26,10 @@ import {
   newMatchId,
   newReactionId,
   nextDeadline,
+  nextPreferenceEnd,
   OVERDUE_RETRY_MS,
   type PairExclusion,
+  pairOverdue,
   partnerOf,
   relay,
   relayReaction,
@@ -217,6 +219,12 @@ export class MatchingCoordinator extends DurableObject<Env> {
   queueTimeoutMs: number = LIMITS.queueTimeoutMs;
 
   /**
+   * How long waiters whose display languages differ are kept apart (`LIMITS.matchLocalePreferenceMs`).
+   * @internal Test seam only, like `queueTimeoutMs`.
+   */
+  localePreferenceMs: number = LIMITS.matchLocalePreferenceMs;
+
+  /**
    * Earliest `queueExpiresAt` in memory (`earliestQueueExpiry`), kept in step with `this.matching` by
    * `apply`, so a frame skips the queue scan until a waiter is actually due.
    */
@@ -386,6 +394,7 @@ export class MatchingCoordinator extends DurableObject<Env> {
     }
     this.sweepOrphans();
     this.expireQueue(now);
+    this.pairOverdueWaiters(now);
     this.safety.purgeExpired(now);
     await this.scheduleExpiryAlarm(now);
   }
@@ -413,6 +422,14 @@ export class MatchingCoordinator extends DurableObject<Env> {
     if (purgeAt !== null) sessionExpiries.push(purgeAt);
     const safetyExpiry = this.safety.nextExpiry();
     if (safetyExpiry !== null) sessionExpiries.push(safetyExpiry);
+    // The end of a waiter's display-language preference (MATCH-01): only future ones, since one that
+    // has passed without a partner is handled by the next join.
+    const preferenceEnd = nextPreferenceEnd(
+      this.matching,
+      afterRunAt ?? Date.now(),
+      this.localePreferenceMs,
+    );
+    if (preferenceEnd !== null) sessionExpiries.push(preferenceEnd);
     let next = nextDeadline(sessionExpiries, this.matching);
     if (afterRunAt !== undefined && next !== null && next <= afterRunAt) {
       console.error(
@@ -487,6 +504,7 @@ export class MatchingCoordinator extends DurableObject<Env> {
     // has run yet: they are never matched, never counted toward `queue_full`, and a `queue.cancel`
     // crossing the timeout is answered `invalid_state` after `queue.left{expired}`.
     this.expireQueue(now);
+    this.pairOverdueWaiters(now);
 
     // Frame budget (`frameRate`), before any decoding: a frame over it is dropped unread and counts as a
     // violation; only the first one per window is answered, so a flood gets one reply.
@@ -595,6 +613,17 @@ export class MatchingCoordinator extends DurableObject<Env> {
   }
 
   /**
+   * Pair waiters whose display-language preference has ended with anyone eligible (MATCH-01,
+   * `pairOverdue`). Runs with the alarm armed for the next preference end, and before every event, so a
+   * late alarm never keeps two waiters apart longer than needed.
+   */
+  private pairOverdueWaiters(now: number): void {
+    if (this.matching.queue.length < 2) return;
+    const result = pairOverdue(this.matching, now, (ws) => this.joinContext(ws, now));
+    if (result) this.apply(result, now);
+  }
+
+  /**
    * End every connection the matching state still holds although its socket is no longer live (not
    * OPEN, marked ended, or unreadable), exactly like a lost connection: it leaves the queue, or its chat
    * ends and the partner gets `chat.ended{partner_disconnected}`. Normally the close event has done this
@@ -637,7 +666,7 @@ export class MatchingCoordinator extends DurableObject<Env> {
         this.transition(
           ws,
           event.type,
-          join(this.matching, ws, this.joinContext(ws, now), event.profile),
+          join(this.matching, ws, this.joinContext(ws, now), event.profile, event.locale ?? null),
           now,
         );
         return;
@@ -813,6 +842,7 @@ export class MatchingCoordinator extends DurableObject<Env> {
       queueTimeoutMs: this.queueTimeoutMs,
       queueMaxLength: LIMITS.queueMaxLength,
       queueFullRetryAfterMs: LIMITS.queueFullRetryAfterMs,
+      localePreferenceMs: this.localePreferenceMs,
       randomIndex: secureRandomIndex,
       newMatchId,
       // Blocks (I-21) keep both sides apart, whoever blocked whom.
