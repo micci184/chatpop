@@ -789,7 +789,7 @@ Skillsは公開範囲、費用、認証を確認する。有料プラン変更�
 - [ ] Agent Skillsで構築・カスタマイズできる
 - [ ] 第三者によるデプロイ手順の再現性を確認する
 - [ ] README日英版、ライセンス、SECURITY.md、運用文書が完成する
-- [ ] 運営者がGitHub Private Vulnerability Reportingを有効化する（SECURITY.mdの唯一の報告経路）
+- [x] 運営者がGitHub Private Vulnerability Reportingを有効化する（SECURITY.mdの唯一の報告経路、2026-12-12有効化。公開後も維持する）
 - [ ] 独立した2ブラウザで実際に送受信するGIFをREADMEへ掲載する
 - [ ] 不要な検証リソースを削除する（本番は対象外）
 - [ ] 一般公開前にI-31〜36を完了し運営者の明示承認を得る

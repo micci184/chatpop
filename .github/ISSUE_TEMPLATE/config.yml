@@ -1,7 +1,10 @@
 # Issue forms for this public repository. Security problems are never reported through an issue (SECURITY.md).
-# Forks: the URL below names this repository; replace it with your own (docs/customization.md, "Forking").
+# Forks: the URLs below name this repository; replace them with your own (docs/customization.md, "Forking").
 blank_issues_enabled: false
 contact_links:
-  - name: Security vulnerability? Read SECURITY.md first (never a public issue)
+  - name: Report a security vulnerability (private)
+    url: https://github.com/micci184/chatpop/security/advisories/new
+    about: GitHub Private Vulnerability Reporting, the only channel for vulnerabilities. Never in a public issue.
+  - name: Security policy
     url: https://github.com/micci184/chatpop/blob/main/SECURITY.md
-    about: Vulnerabilities are reported only through GitHub Private Vulnerability Reporting, as SECURITY.md describes.
+    about: What to report, what is in scope, and how reports are handled.

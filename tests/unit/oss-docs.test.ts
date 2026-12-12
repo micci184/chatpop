@@ -174,17 +174,25 @@ describe("repository policy files (I-29)", () => {
     ).toEqual([]);
     expect(security).not.toMatch(/contact request/i);
     expect(existsSync(join(ROOT, ".github/ISSUE_TEMPLATE/contact_request.yml"))).toBe(false);
-    // Enabling it is a pre-publication gate.
-    expect(security).toContain("pre-publication gate");
-    expect(skill).toContain("pre-publication gate");
-    expect(flat(read("docs/legal-review.md"))).toContain(
-      "the operator enables GitHub Private Vulnerability Reporting",
+    // Both say what to do if it is ever unavailable: wait, no public channel.
+    expect(security).toContain(
+      "If the button is ever missing, private reporting is temporarily unavailable",
     );
-    // The issue chooser points to SECURITY.md (works whether or not private reporting is on), in this repository.
+    expect(skill).toContain("If it is ever unavailable (the button is missing)");
+    expect(flat(read("docs/legal-review.md"))).toContain(
+      "GitHub Private Vulnerability Reporting stays enabled on the repository",
+    );
+    // Every link to the reporting form or the policy names this repository (forks replace them).
+    const form = `${BRANDING.repositoryUrl}/security/advisories/new`;
+    expect(read("SECURITY.md")).toContain(`(${form})`);
     const config = read(".github/ISSUE_TEMPLATE/config.yml");
     expect(config).toContain("blank_issues_enabled: false");
-    expect(config).not.toContain("/security/advisories");
-    expect(config).toContain(`${BRANDING.repositoryUrl}/blob/main/SECURITY.md`);
+    expect(config).toContain(`url: ${form}`);
+    expect(config).toContain(`url: ${BRANDING.repositoryUrl}/blob/main/SECURITY.md`);
+    const repoLinks = [
+      ...`${read("SECURITY.md")}${config}`.matchAll(/https:\/\/github\.com\/[\w.-]+\/[\w.-]+/g),
+    ];
+    for (const [link] of repoLinks) expect(link).toBe(BRANDING.repositoryUrl);
     for (const template of TEMPLATES.filter((t) => !t.endsWith("config.yml"))) {
       expect(read(template), template).toContain("SECURITY.md");
     }
