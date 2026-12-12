@@ -10,8 +10,10 @@ import {
   limitStateIdleAt,
   type RateLimitConfig,
   recordQueueExit,
+  recordReport,
   recordSend,
   recordViolation,
+  reportRetryAfterMs,
   requeueRetryAfterMs,
   type SessionLimitState,
   SessionLimitStateSchema,
@@ -156,6 +158,42 @@ describe("frames, error replies, violations and connections", () => {
     expect(second.retryAfterMs).toBe(0);
     const third = admitConnect(second.state, T0 + 10_000, config);
     expect(third.retryAfterMs).toBe(50_000);
+  });
+});
+
+describe("report rate (I-21)", () => {
+  const config: RateLimitConfig = {
+    ...DEFAULT_RATE_LIMITS,
+    reportRate: { count: 2, windowMs: 60_000 },
+  };
+
+  it("allows `count` stored reports per sliding window, then waits for the oldest to leave it", () => {
+    let state = emptyLimitState();
+    expect(reportRetryAfterMs(state, T0, config)).toBe(0);
+    state = recordReport(state, T0, config);
+    expect(reportRetryAfterMs(state, T0 + 1, config)).toBe(0);
+    state = recordReport(state, T0 + 10_000, config);
+    expect(reportRetryAfterMs(state, T0 + 20_000, config)).toBe(40_000);
+    expect(reportRetryAfterMs(state, T0 + 60_000, config)).toBe(0);
+    // Old entries are dropped and the log never grows past `count`.
+    state = recordReport(state, T0 + 70_000, config);
+    expect(state.reports).toEqual([T0 + 70_000]);
+  });
+
+  it("checking changes nothing and a clock going backwards keeps the window closed", () => {
+    const state = recordReport(recordReport(emptyLimitState(), T0, config), T0, config);
+    expect(reportRetryAfterMs(state, T0 - 5_000, config)).toBe(60_000);
+    expect(state.reports).toHaveLength(2);
+  });
+
+  it("keeps the state until the last report leaves its window", () => {
+    const state = recordReport(emptyLimitState(), T0, config);
+    expect(limitStateIdleAt(state, config)).toBe(T0 + 60_000);
+  });
+
+  it("parses limit state saved before I-21 (no `reports`) as having none", () => {
+    const { reports: _reports, ...old } = emptyLimitState();
+    expect(SessionLimitStateSchema.parse(old).reports).toEqual([]);
   });
 });
 

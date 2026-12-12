@@ -435,7 +435,7 @@ describe("saved limit state", () => {
     expect(row.session_id).toBe(a.session.sessionId);
     expect(row.purge_at).toBeLessThanOrEqual(a.session.expiresAt);
     expect(Object.keys(JSON.parse(row.state)).sort()).toEqual(
-      ["connects", "errors", "frames", "lastQueueExitAt", "sends", "violations"].sort(),
+      ["connects", "errors", "frames", "lastQueueExitAt", "reports", "sends", "violations"].sort(),
     );
 
     // The next connection takes the row back.

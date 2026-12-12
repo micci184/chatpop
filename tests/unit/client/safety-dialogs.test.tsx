@@ -7,8 +7,10 @@ import {
   BLOCK_COPY,
   REPORT_COPY,
   REPORT_REASON_LABELS,
+  REPORT_RETENTION_DAYS,
 } from "../../../src/client/features/safety/copy";
 import { ReportDialog } from "../../../src/client/features/safety/ReportDialog";
+import { LIMITS } from "../../../src/config/limits";
 import { ReportReasonSchema } from "../../../src/shared/schemas";
 import type { ReportReason } from "../../../src/shared/types";
 
@@ -56,17 +58,22 @@ describe("ReportDialog", () => {
     expect(radios.every((r) => !r.checked)).toBe(true);
   });
 
-  it("says what is sent without understating what may be kept or inventing a period", async () => {
+  it("says exactly what a report stores, for how long, and does not overstate it", async () => {
     const { dialog } = await openReport();
     const disclosure = within(dialog).getByRole("region", { name: REPORT_COPY.disclosureTitle });
     const text = disclosure.textContent ?? "";
+    // Every stored field (docs/architecture.md "Blocks and reports") and that bodies are not stored.
     expect(text).toContain("選んだ理由");
-    expect(text).toContain("検討中");
+    expect(text).toContain("どの会話についての通報か");
+    expect(text).toContain("匿名セッションの内部ID");
+    expect(text).toContain("会話の本文は記録されません");
+    // The retention period comes from the server's limit, not from a hard-coded number.
+    expect(REPORT_RETENTION_DAYS * 24 * 60 * 60_000).toBe(LIMITS.reportTtlMs);
+    expect(text).toContain(`${REPORT_RETENTION_DAYS}日後に自動で削除`);
     expect(text).toContain("プライバシーポリシー");
+    // A report is not treated as established fact and promises no outcome.
+    expect(text).toContain("事実かどうかを確かめるものではありません");
     expect(text).toContain("相手に伝わることはありません");
-    // No claim that only this is kept, and no invented retention period.
-    expect(text).not.toMatch(/だけ|のみ|保存しません|保存されません/);
-    expect(text).not.toMatch(/\d+\s*(日|時間|か月|ヶ月|年)/);
   });
 
   it("requires a reason: shows an alert, focuses the first choice and sends nothing", async () => {
