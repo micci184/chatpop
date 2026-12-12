@@ -1,7 +1,7 @@
 # Chat screen (I-15)
 
-The chat screen of plan §8.3: top bar with the anonymous partner and the end menu, the conversation,
-and a fixed composer. It is transport-agnostic; the WebSocket wiring is I-18, the end screen I-16 and
+The chat screen of plan §8.3: top bar with the partner (their optional nickname, else 匿名の相手 / Anonymous, and a
+line with the connection state and what they chose to share) and the end menu, the conversation, and a fixed composer. It is transport-agnostic; the WebSocket wiring is I-18, the end screen I-16 and
 the block / report flows I-21.
 
 ## Structure
@@ -37,8 +37,15 @@ transition) and renders `ChatPage`. A lost connection ends the chat: the client 
 
 Leave (with a confirmation dialog), block and report. Block and report open `BlockDialog` / `ReportDialog`
 (I-16, see [end-and-error-screens.md](end-and-error-screens.md)); `ChatPage`'s `onBlock()` / `onReport(reason)`
-fire only after confirmation. The report item keeps its label in `text` and shows a
-danger-colored flag icon: danger text on the accent hover would be 4.39:1, below AA (see design-tokens.md).
+fire only after confirmation. All menu items are plain charcoal text (no
+danger color: danger text on the accent hover would be 4.39:1, below AA, see design-tokens.md).
+
+### Look (Acid Green)
+
+- The conversation starts with a one-line safety note on a grey fill.
+- Own messages: lime (`brand`) bubbles on the right; partner messages: grey (`accent`) bubbles on the left; text is
+  charcoal on both. Sides and screen-reader author labels, not color alone, tell them apart.
+- The composer is a single rounded field with the send icon inside it, fixed at the bottom.
 
 ### Rendering and links
 
@@ -68,7 +75,7 @@ not color alone.
 
 ### Typing
 
-- The partner indicator (「相手が入力中…」, static, no animation) shows on `chat.typing{typing:true}`,
+- The partner indicator (three static dots in a grey pill and 「相手が入力中…」, no animation) shows on `chat.typing{typing:true}`,
   disappears on `typing:false`, on a partner message, on `chat.ended` or a lost connection, and
   `LIMITS.typingTtlMs` after the last `true`. Events for another match are ignored.
   It is not announced to screen readers.

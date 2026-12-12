@@ -6,7 +6,7 @@ import { ErrorPreview } from "./ErrorPreview";
 import { WaitingPreview } from "./WaitingPreview";
 
 /**
- * Dev-only component gallery for reviewing the Soft Pop foundations.
+ * Dev-only component gallery for reviewing the Acid Green foundations.
  * Open `/?gallery` while running `pnpm dev`; production builds never include this module.
  */
 export function Gallery() {

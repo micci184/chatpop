@@ -215,7 +215,7 @@ Workersのロケーション単位のレート制限だけに依存せず、DO�
 
 旧 Soft Pop（ピンク・紫）のデザイン方針は、[design-guidelines.md](design-guidelines.md) の Acid Green に置き換えた。
 ブランド・配色・トークン・画面ごとの見た目はそちらが正。リニューアルの作業計画は [ui-renewal-plan.md](ui-renewal-plan.md)、
-方向性の参考画像は [ui-reference.png](ui-reference.png)（仕様書ではない）、実装前の素材は [ui-renewal-assets/](ui-renewal-assets/)。
+方向性の参考画像は [ui-reference.png](ui-reference.png)（仕様書ではない）、素材は `public/assets/`（ロゴ・favicon・OGP・`theme.css`。ライセンスは docs/licenses.md「Brand assets」）。
 現在の実装トークンは [design-tokens.md](design-tokens.md) に記録されており、UI Renewal の実装時に更新する。
 
 以下の機能・アクセシビリティ要件は維持する（見た目に関わらない部分）。

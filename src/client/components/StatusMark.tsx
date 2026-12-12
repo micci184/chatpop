@@ -7,7 +7,7 @@ export interface StatusMarkProps {
 }
 
 /**
- * Decorative mark for the end and error screens, drawn from the favicon (docs/ui-renewal-assets):
+ * Decorative mark for the end and error screens, drawn from the favicon (public/assets/favicon.svg):
  * a charcoal speech bubble, with the logo's lime burst when the screen is not an error. Hidden from
  * assistive technology: the heading and body say what happened.
  */

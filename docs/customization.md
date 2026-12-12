@@ -69,9 +69,10 @@ that an SVG logo's viewBox size equals `logo.width` × `logo.height`.
 
 `THEME.themeColorToken` picks the token used for `<meta name="theme-color">` (default `background`).
 
-Keep the Soft Pop rules when designing a theme: no black outlines, italics, hard offset shadows or
-neo-brutalism; soft tinted shadows only; motion only through the motion tokens (Reduced Motion sets them to
-0ms). The display font (Nunito, self-hosted via `@fontsource`) is imported in `src/client/styles/index.css`;
+Keep the design rules when designing a theme (docs/design-guidelines.md, Acid Green for chatpop itself): one accent
+color used as a fill with dark text (never light text on it, never accent-colored text on a light background); no
+gradients, glass, heavy or hard offset shadows, italics or neo-brutalism; motion only through the motion tokens
+(Reduced Motion sets them to 0ms). The display font (Nunito, self-hosted via `@fontsource`) is imported in `src/client/styles/index.css`;
 changing it means adding a pinned font package (docs/dependencies.md).
 
 ## Limits

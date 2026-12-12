@@ -4,13 +4,19 @@ The end and error screens of plan §8.3, and the block / report confirmation flo
 menu and the end screen. All of them are props-only: the connection owner (I-18) builds their view
 models from protocol events, and I-21 wires `chat.block` / `chat.report` and their acks.
 
+## Look (Acid Green, docs/design-guidelines.md)
+
+Both screens put the message in the middle (status mark, heading, one line of body text) and the actions at the bottom,
+so the buttons stay in thumb reach and nothing jumps when a hint line appears (the hint line always takes its space).
+The status mark is decorative (`aria-hidden`); the heading says what happened.
+
 ## Structure
 
 | Piece | File | Role |
 |---|---|---|
-| End screen | `src/client/pages/EndedPage.tsx` | Pink background, end reason, "search again" (primary), "home", and a report / block card for the last partner. |
+| End screen | `src/client/pages/EndedPage.tsx` | Off-white page, the status mark (charcoal bubble with the logo's lime burst), the end reason, then at the bottom "search again" (primary), "home", and two quiet report / block buttons for the last partner (no card). |
 | End view model | `src/client/features/ended/endedView.ts` | `EndReason` (`ChatEndedReason` + `connection_lost`), `RequeueStatus`, `SafetyActionStatus`, `requeueReadyAt`, copy. |
-| Error screen | `src/client/pages/ErrorPage.tsx` | Plain explanation per `AppErrorKind`, retry (with a `RetryIntent`) and/or home. |
+| Error screen | `src/client/pages/ErrorPage.tsx` | Same layout as the end screen with the `alert` status mark ("!"): plain explanation per `AppErrorKind`, then retry (with a `RetryIntent`) and/or home at the bottom. |
 | Error view model | `src/client/features/errors/errorView.ts` | `AppErrorKind`, `errorKindFor({type:"protocol"\|"http"\|"connection_lost", …})`, copy. |
 | Dialogs | `src/client/features/safety/{BlockDialog,ReportDialog}.tsx` | Built on `Dialog`; callbacks only, no network. |
 | Dev previews | `src/client/dev/{EndedPreview,ErrorPreview}.tsx` | `/?gallery=ended&reason=…&requeue=…` and `/?gallery=error&kind=…` under `pnpm dev`; `controls=0` hides the mock panel. |
@@ -33,7 +39,7 @@ models from protocol events, and I-21 wires `chat.block` / `chat.report` and the
   `"joining"` after sending `queue.join`. The button is `aria-disabled` with a short note, and becoming
   ready is announced. No countdown is shown.
 - **Report / block.** `blockStatus` / `reportStatus` (`available | sending | done | failed | unavailable`)
-  default from the reason. A finished action removes its button and moves focus to the card heading;
+  default from the reason. A finished action removes its button and moves focus to the (visually hidden) section heading;
   progress and results are announced through a `status` region.
 
 ## Dialogs
@@ -55,7 +61,7 @@ models from protocol events, and I-21 wires `chat.block` / `chat.report` and the
 | Screen | Props | Behaviour |
 |---|---|---|
 | `ChatPage` (current match) | `reportStatus?`, `blockStatus?` (default `available`) | The menu entry is `aria-disabled` while `sending` and after `done` (labels 送信中… / 通報済み / ブロック中…), so one match is reported at most once; `failed` allows another try. A one-line notice under the header shows and announces progress (`role="status"`). |
-| `EndedPage` (last match) | `reportStatus?`, `blockStatus?` (default from the reason) | The card's button is disabled while `sending` and removed after `done`; the result is shown and announced. |
+| `EndedPage` (last match) | `reportStatus?`, `blockStatus?` (default from the reason) | The report / block button is disabled while `sending` and removed after `done`; the result is shown and announced. |
 
 I-21 sets `sending` when it sends `chat.report` / `chat.block`, `done` on `chat.reported` / `chat.blocked`, `failed`
 on an `error` that rejected it. A block during a chat also ends it (`chat.ended{blocked}`), so I-18 moves to the end
