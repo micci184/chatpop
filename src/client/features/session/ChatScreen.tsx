@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import type { Profile } from "../../../shared/schemas";
 import type { ClientEvent, MatchId, ReportReason } from "../../../shared/types";
 import { ChatPage } from "../../pages/ChatPage";
 import { useChatController } from "../chat/useChatController";
@@ -7,6 +8,8 @@ import type { ChatEventListener } from "./useChatFlow";
 
 export interface ChatScreenProps {
   matchId: MatchId;
+  /** What the partner shared in `match.found`. */
+  partner: Profile;
   send: (event: ClientEvent) => void;
   subscribe: (matchId: MatchId, listener: ChatEventListener) => () => void;
   safety: SafetyState;
@@ -21,6 +24,7 @@ export interface ChatScreenProps {
  */
 export function ChatScreen({
   matchId,
+  partner,
   send,
   subscribe,
   safety,
@@ -33,6 +37,7 @@ export function ChatScreen({
 
   return (
     <ChatPage
+      partner={partner}
       messages={chat.state.messages}
       partnerTyping={chat.state.partnerTyping}
       onSend={chat.sendMessage}

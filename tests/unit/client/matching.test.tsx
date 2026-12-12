@@ -24,7 +24,7 @@ const ev = (event: ServerEvent): ServerEvent => ServerEventSchema.parse(event);
 const waitingEvent = ev({ v, type: "queue.waiting", expiresAt: 1_800_000_000_000 });
 const cancelledEvent = ev({ v, type: "queue.left", reason: "cancelled" });
 const expiredEvent = ev({ v, type: "queue.left", reason: "expired" });
-const matchEvent = ev({ v, type: "match.found", matchId: MATCH_ID });
+const matchEvent = ev({ v, type: "match.found", matchId: MATCH_ID, partner: {} });
 const queueFull = ev({
   v,
   type: "error",

@@ -30,9 +30,9 @@ import type { ServerEvent } from "../../../src/shared/types";
 // Absence checks follow a known round trip (a ping answered by the DO), never a sleep (docs/testing.md).
 
 const TEST_SECRET = "integration-test-session-secret-0123456789";
-const JOIN = '{"v":1,"type":"queue.join"}';
+const JOIN = '{"v":2,"type":"queue.join"}';
 /** Not byte-identical to the auto-responded heartbeat, so the DO itself answers it, in frame order. */
-const DO_PING = '{"type":"ping","v":1}';
+const DO_PING = '{"type":"ping","v":2}';
 
 type Stub = DurableObjectStub<MatchingCoordinator>;
 
@@ -78,7 +78,7 @@ class TestClient {
   }
 
   chat(matchId: string, clientMsgId: string, text: string): void {
-    this.send(JSON.stringify({ v: 1, type: "chat.send", matchId, clientMsgId, text }));
+    this.send(JSON.stringify({ v: 2, type: "chat.send", matchId, clientMsgId, text }));
   }
 
   /** Every event received before the answer to a DO-handled ping. */
@@ -197,7 +197,7 @@ describe("capacity at LIMITS.maxConnections (I-24)", () => {
     const res = await stub.fetch(buildConnectRequest(session));
     const busy = new TestClient(res.webSocket as WebSocket);
     expect(await busy.next()).toEqual({
-      v: 1,
+      v: 2,
       type: "error",
       code: "server_busy",
       fatal: true,
@@ -228,7 +228,7 @@ describe("capacity at LIMITS.maxConnections (I-24)", () => {
     all[0]?.send(DO_PING);
     for (const client of all) {
       expect(await client.next()).toEqual({
-        v: 1,
+        v: 2,
         type: "error",
         code: "service_unavailable",
         fatal: true,
@@ -363,8 +363,8 @@ describe("privacy and log audit over a full session lifecycle (I-24)", () => {
     a.chat(matchId, MARKERS.clientMsgId, MARKERS.body);
     expect(await b.next()).toMatchObject({ type: "chat.message", text: MARKERS.body });
     expect(await a.next()).toMatchObject({ type: "chat.ack", clientMsgId: MARKERS.clientMsgId });
-    b.send(JSON.stringify({ v: 1, type: "chat.typing", matchId, typing: true }));
-    a.send(`{"v":1,"type":"chat.send","text":"${MARKERS.body}","x":`); // malformed
+    b.send(JSON.stringify({ v: 2, type: "chat.typing", matchId, typing: true }));
+    a.send(`{"v":2,"type":"chat.send","text":"${MARKERS.body}","x":`); // malformed
     a.chat(matchId, `${MARKERS.clientMsgId}-2`, `${MARKERS.body}‮`); // rejected character
     a.chat(
       matchId,
@@ -375,9 +375,9 @@ describe("privacy and log audit over a full session lifecycle (I-24)", () => {
     expect((await a.untilPong()).filter((event) => event.type === "error")).toHaveLength(4);
 
     // Report, then block (ends the chat for both).
-    a.send(JSON.stringify({ v: 1, type: "chat.report", matchId, reason: "harassment" }));
+    a.send(JSON.stringify({ v: 2, type: "chat.report", matchId, reason: "harassment" }));
     expect(await a.next()).toMatchObject({ type: "chat.reported", matchId });
-    a.send(JSON.stringify({ v: 1, type: "chat.block", matchId }));
+    a.send(JSON.stringify({ v: 2, type: "chat.block", matchId }));
     await a.untilPong();
     await b.untilPong();
 

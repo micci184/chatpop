@@ -630,7 +630,12 @@ export class MatchingCoordinator extends DurableObject<Env> {
         safeSend(ws, PONG_FRAME);
         return;
       case "queue.join":
-        this.transition(ws, event.type, join(this.matching, ws, this.joinContext(ws, now)), now);
+        this.transition(
+          ws,
+          event.type,
+          join(this.matching, ws, this.joinContext(ws, now), event.profile),
+          now,
+        );
         return;
       case "queue.cancel":
         this.transition(ws, event.type, cancel(this.matching, ws), now);

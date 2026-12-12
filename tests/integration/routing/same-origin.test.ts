@@ -89,8 +89,8 @@ describe("SPA and API on one origin", () => {
 
   it("runs the Worker first for the WebSocket endpoint /api/ws", async () => {
     // Without an allowed Origin the Worker refuses before anything else; the SPA never answers.
-    await expectJson("/api/ws?v=1", 403, { error: "forbidden_origin" });
-    await expectJson("/api/ws?v=1", 403, { error: "forbidden_origin" }, NAVIGATE);
+    await expectJson("/api/ws?v=2", 403, { error: "forbidden_origin" });
+    await expectJson("/api/ws?v=2", 403, { error: "forbidden_origin" }, NAVIGATE);
   });
 
   it("leaves /ws to the SPA (the endpoint is /api/ws)", async () => {

@@ -69,10 +69,10 @@ function matched(...others: Key[]): { state: MatchingState<Key>; matchId: string
   return { state, matchId };
 }
 
-const ended = (matchId: string, reason: string) => ({ v: 1, type: "chat.ended", matchId, reason });
+const ended = (matchId: string, reason: string) => ({ v: 2, type: "chat.ended", matchId, reason });
 
 function send(matchId: string, clientMsgId = "m1") {
-  return { v: 1 as const, type: "chat.send" as const, matchId, clientMsgId, text: "hi" };
+  return { v: 2 as const, type: "chat.send" as const, matchId, clientMsgId, text: "hi" };
 }
 
 const relayCtx = { now: NOW, isAvailable: () => true };
@@ -102,6 +102,7 @@ describe("chat.leave", () => {
         partnerSessionId: null,
         lastMatchId: matchId,
         lastPartnerSessionId: sid(partner),
+        profile: null,
       });
       expect(isConsistentRecord(record as never)).toBe(true);
     }

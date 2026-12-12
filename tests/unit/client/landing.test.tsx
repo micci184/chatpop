@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../../src/client/App";
@@ -39,7 +39,7 @@ beforeEach(() => {
     "fetch",
     vi.fn(
       async () =>
-        new Response(JSON.stringify({ v: 1, sessionExpiresAt: Date.now() + 1 }), { status: 201 }),
+        new Response(JSON.stringify({ v: 2, sessionExpiresAt: Date.now() + 1 }), { status: 201 }),
     ),
   );
 });
@@ -62,26 +62,17 @@ function getCta() {
 }
 
 describe("LandingPage", () => {
-  it("renders the logo heading, the fixed copy and every usage notice", () => {
+  it("renders the logo heading, the headline, the CTA and the consent line only", () => {
     render(<LandingPage onStart={() => {}} />);
     expect(screen.getByRole("heading", { level: 1, name: "chatpop" })).toBeTruthy();
     expect(screen.getByText(BRANDING.taglineJa)).toBeTruthy();
-    expect(screen.getByRole("heading", { level: 2, name: LANDING_COPY.noticeTitle })).toBeTruthy();
-    const notice = screen.getByRole("region", { name: LANDING_COPY.noticeTitle });
-    const items = within(notice)
-      .getAllByRole("listitem")
-      .map((item) => item.textContent);
-    expect(items).toEqual([...LANDING_COPY.notices]);
-  });
-
-  it("shows the headline, the plain facts and no online count", () => {
-    render(<LandingPage onStart={() => {}} />);
-    expect(screen.getByText(BRANDING.taglineJa)).toBeTruthy();
-    expect(screen.getByText(LANDING_COPY.facts)).toBeTruthy();
+    expect(screen.getByText(LANDING_COPY.consent)).toBeTruthy();
+    // The usage rules moved to the top of each conversation; no online count is shown.
+    expect(screen.queryByRole("list", { name: /はじめる前に/ })).toBeNull();
     expect(screen.queryByText(/オンライン|人が/)).toBeNull();
   });
 
-  it("hides the decorative bubble motif from assistive tech", () => {
+  it("hides its only icon (the CTA arrow) from assistive tech", () => {
     const { container } = render(<LandingPage onStart={() => {}} />);
     const svg = container.querySelector("svg");
     expect(svg?.getAttribute("aria-hidden")).toBe("true");
@@ -122,6 +113,15 @@ describe("LandingPage", () => {
     const onStart = vi.fn();
     render(<LandingPage onStart={onStart} />);
 
+    // Reading order: display language, the optional profile fields, then the CTA.
+    await userEvent.tab();
+    expect(document.activeElement?.textContent).toBe("日本語");
+    await userEvent.tab();
+    expect(document.activeElement?.textContent).toBe("English");
+    for (const name of ["ニックネーム", "年代", "国・地域", "会話言語"]) {
+      await userEvent.tab();
+      expect(document.activeElement).toBe(screen.getByLabelText(name));
+    }
     await userEvent.tab();
     expect(document.activeElement).toBe(getCta());
     await userEvent.keyboard("{Enter}");
@@ -130,6 +130,8 @@ describe("LandingPage", () => {
     expect(getCta().getAttribute("aria-disabled")).toBe("true");
     await passTurnstile();
     expect(onStart).toHaveBeenCalledTimes(1);
+    // Nothing entered: the chat starts with an empty profile.
+    expect(onStart).toHaveBeenCalledWith({});
 
     await userEvent.tab();
     expect(document.activeElement?.textContent).toBe("利用規約");
@@ -137,6 +139,49 @@ describe("LandingPage", () => {
     expect(document.activeElement?.textContent).toBe("プライバシーポリシー");
     await userEvent.tab();
     expect(document.activeElement).toBe(screen.getByRole("link", { name: "お問い合わせ" }));
+  });
+});
+
+describe("LandingPage: optional profile and display language", () => {
+  afterEach(() => localStorage.clear());
+
+  it("starts with the profile the user filled in, trimmed, leaving unset fields out", async () => {
+    const onStart = vi.fn();
+    const user = userEvent.setup();
+    render(<LandingPage onStart={onStart} />);
+    await user.type(screen.getByLabelText("ニックネーム"), "  そら  ");
+    await user.selectOptions(screen.getByLabelText("年代"), "20s");
+    await user.selectOptions(screen.getByLabelText("会話言語"), "ja");
+    await user.click(getCta());
+    await passTurnstile();
+    expect(onStart).toHaveBeenCalledWith({ nickname: "そら", ageGroup: "20s", language: "ja" });
+  });
+
+  it("does not start with an invalid nickname, and says why next to the field", async () => {
+    const onStart = vi.fn();
+    const user = userEvent.setup();
+    render(<LandingPage onStart={onStart} />);
+    const field = screen.getByLabelText("ニックネーム");
+    await user.type(field, "あ".repeat(17));
+    await user.click(getCta());
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(field);
+    expect(turnstile.widgets).toHaveLength(0);
+    expect(onStart).not.toHaveBeenCalled();
+  });
+
+  it("switches the display language from the top right and remembers it", async () => {
+    const user = userEvent.setup();
+    render(<App path="/" />);
+    await user.click(screen.getByRole("button", { name: "English" }));
+    expect(screen.getByRole("button", { name: "Start" })).toBeTruthy();
+    expect(screen.getByText(BRANDING.tagline)).toBeTruthy();
+    expect(screen.getByLabelText("Nickname")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "English" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    expect(document.documentElement.lang).toBe("en");
+    expect(localStorage.getItem("chatpop.locale")).toBe("en");
   });
 });
 

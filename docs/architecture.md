@@ -67,6 +67,8 @@ Stored with `ws.serializeAttachment()` (2 KiB limit) and read back with `ws.dese
 Contents are restricted to what restoring requires; never message text, cookies, tokens, Turnstile tokens or IPs.
 I-07 implements it with a Zod schema and an attachment format version (`ConnectionAttachmentSchema` in
 `src/server/durable-objects/connection.ts`); a socket whose attachment fails the schema on restore is closed with `4500`.
+The previous format (v2, before the optional profile) is still read after a deploy, as v3 with `profile: null`, so
+sockets that hibernated under the old Worker end the normal way (their old client gets `unsupported_version`).
 
 | Field | Type | Purpose |
 |---|---|---|
@@ -80,6 +82,7 @@ I-07 implements it with a Zod schema and an attachment format version (`Connecti
 | `partnerSessionId` | string \| null | Partner of the current match (`MATCHED`) |
 | `lastMatchId` | UUID \| null | Previous match, for block/report while `ENDED` |
 | `lastPartnerSessionId` | string \| null | Partner of `lastMatchId`, so a block or report after the partner left can still name them |
+| `profile` | object \| null | The optional top-screen profile (docs/protocol.md "Profile"), while `WAITING` only; handed to the partner in `match.found` and then dropped. Never logged. |
 | `limits` | object | The session's rate-limit counters and requeue cooldown (I-20): fixed-window counts, relayed-message times, `lastQueueExitAt`. Numbers only. |
 
 While `MATCHED`, the partner socket is found through the pair index (sockets with the same `matchId`), and
@@ -104,7 +107,7 @@ the connections whose record changed and the events to send; it never touches so
 (`randomIndex`, `newMatchId`) and clock are injected so tests are deterministic. The Coordinator DO keys the engine by
 WebSocket, never by `sessionId`, so ending an old connection cannot touch a newer one of the same session.
 
-- **No attributes.** A connection is only its internal `sessionId` plus the queue / match fields above.
+- **Only the optional profile.** A connection is its internal `sessionId`, the queue / match fields above and, while waiting, the optional profile the user typed (nickname, age group, region, conversation language). Only the conversation language filters candidates; nothing is inferred (no IP, user agent or location).
 - **Uniformly random selection** among the eligible waiting connections (Web Crypto, rejection sampling), not FIFO:
   the time or order of joining does not decide who meets whom, so colluding clients cannot target each other or a
   victim by timing their joins. Waiting is bounded by the queue timeout (I-12). In practice the queue holds at most

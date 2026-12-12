@@ -69,7 +69,7 @@ function rawSocket(page: Page, frames: readonly string[]): Promise<RawResult> {
     (toSend) =>
       new Promise<RawResult>((resolve, reject) => {
         const events: RawResult["events"] = [];
-        const ws = new WebSocket(`${location.origin.replace(/^http/, "ws")}/api/ws?v=1`);
+        const ws = new WebSocket(`${location.origin.replace(/^http/, "ws")}/api/ws?v=2`);
         let next = 0;
         const sendNext = () => {
           const frame = toSend[next++];
@@ -112,25 +112,25 @@ test("malformed and forged frames are rejected without touching other pairs", as
   const result = await rawSocket(mallory.page, [
     "binary",
     "this is not json",
-    JSON.stringify({ v: 1, type: "chat.explode" }),
-    JSON.stringify({ v: 1, type: "queue.cancel" }),
+    JSON.stringify({ v: 2, type: "chat.explode" }),
+    JSON.stringify({ v: 2, type: "queue.cancel" }),
     // A guessed match id and a client-chosen destination field: never routed anywhere.
     JSON.stringify({
-      v: 1,
+      v: 2,
       type: "chat.send",
       matchId: "6f1c1e4e-8f0e-4b8e-9a51-1f2d3c4b5a69",
       clientMsgId: "e2e-forged-client-msg",
       text: forged,
     }),
     JSON.stringify({
-      v: 1,
+      v: 2,
       type: "chat.send",
       matchId: "6f1c1e4e-8f0e-4b8e-9a51-1f2d3c4b5a69",
       clientMsgId: "e2e-forged-client-msg-2",
       text: forged,
       to: "bob",
     }),
-    JSON.stringify({ v: 2, type: "queue.join" }),
+    JSON.stringify({ v: 3, type: "queue.join" }),
   ]);
   expect(result.events.map((event) => [event.type, event.code ?? null])).toEqual([
     ["session.ready", null],

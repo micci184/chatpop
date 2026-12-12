@@ -187,7 +187,7 @@ async function connect(cookie: string): Promise<TestClient> {
 
 async function expectRejected(res: Response, code: string, closeCode: number): Promise<void> {
   const client = clientOf(res);
-  expect(await client.next()).toEqual({ v: 1, type: "error", code, fatal: true });
+  expect(await client.next()).toEqual({ v: 2, type: "error", code, fatal: true });
   expect(await client.closed).toEqual({ code: closeCode, reason: code });
 }
 
@@ -235,16 +235,18 @@ describe("GET /api/ws — HTTP rejections", () => {
 describe("GET /api/ws — rejections inside the socket (no DO contact)", () => {
   it.each([
     "/api/ws",
-    "/api/ws?v=2",
+    "/api/ws?v=3",
+    // The previous version: a stale tab must be told to reload.
+    "/api/ws?v=1",
     "/api/ws?v=01",
-    "/api/ws?v=1&v=1",
+    "/api/ws?v=2&v=2",
     "/api/ws?v=",
-    "/api/ws?v=1&x=1",
-    "/api/ws?x=1&v=1",
-    "/api/ws?v=1&",
+    "/api/ws?v=2&x=1",
+    "/api/ws?x=1&v=2",
+    "/api/ws?v=2&",
     "/api/ws?%76=1",
     "/api/ws?v=%31",
-    "/api/ws?v=1;",
+    "/api/ws?v=2;",
   ])("rejects %s with unsupported_version and close 4000", async (path) => {
     const { cookie } = await newSession();
     const res = await call(upgradeRequest({ path, cookie }), envWithoutCoordinator());
@@ -307,7 +309,7 @@ describe("Coordinator DO transport", () => {
     const { cookie, session } = await newSession();
     const client = clientOf(await call(upgradeRequest({ cookie })));
     expect(await client.next()).toEqual({
-      v: 1,
+      v: 2,
       type: "session.ready",
       sessionExpiresAt: session.expiresAt,
     });
@@ -351,16 +353,16 @@ describe("Coordinator DO transport", () => {
 
   it("answers a differently formatted ping itself", async () => {
     const client = await connect((await newSession()).cookie);
-    client.send('{ "type": "ping", "v": 1 }');
+    client.send('{ "type": "ping", "v": 2 }');
     expect(await client.nextRaw()).toBe(PONG_FRAME);
   });
 
   it("rejects an oversized frame with frame_too_large and keeps the connection", async () => {
     const client = await connect((await newSession()).cookie);
     const text = "x".repeat(LIMITS.frameMaxBytes);
-    client.send(JSON.stringify({ v: 1, type: "chat.typing", text }));
+    client.send(JSON.stringify({ v: 2, type: "chat.typing", text }));
     expect(await client.next()).toEqual({
-      v: 1,
+      v: 2,
       type: "error",
       code: "frame_too_large",
       fatal: false,
@@ -377,25 +379,25 @@ describe("Coordinator DO transport", () => {
     ["binary", new Uint8Array([1, 2, 3]).buffer, { code: "invalid_frame" }],
     ["not JSON", "hello", { code: "invalid_frame" }],
     ["not an object", "[1,2]", { code: "invalid_frame" }],
-    ["unknown type", '{"v":1,"type":"admin.kick"}', { code: "unknown_event" }],
+    ["unknown type", '{"v":2,"type":"admin.kick"}', { code: "unknown_event" }],
     [
       "extra field",
-      '{"v":1,"type":"queue.cancel","to":"someone"}',
+      '{"v":2,"type":"queue.cancel","to":"someone"}',
       { code: "invalid_event", rejected: "queue.cancel" },
     ],
   ])("answers a %s frame with a non-fatal error", async (_label, frame, expected) => {
     const client = await connect((await newSession()).cookie);
     client.send(frame);
-    expect(await client.next()).toEqual({ v: 1, type: "error", fatal: false, ...expected });
+    expect(await client.next()).toEqual({ v: 2, type: "error", fatal: false, ...expected });
     client.send(PING_FRAME);
     expect(await client.nextRaw()).toBe(PONG_FRAME);
   });
 
   it("closes with 4000 on a frame of another protocol version", async () => {
     const client = await connect((await newSession()).cookie);
-    client.send('{"v":2,"type":"queue.join"}');
+    client.send('{"v":3,"type":"queue.join"}');
     expect(await client.next()).toEqual({
-      v: 1,
+      v: 2,
       type: "error",
       code: "unsupported_version",
       fatal: true,
@@ -411,19 +413,19 @@ describe("Coordinator DO transport", () => {
     const client = await connect(cookie);
     const matchId = "6f1c1e4e-8f0e-4b8e-9a51-1f2d3c4b5a69";
 
-    client.send('{"v":1,"type":"queue.cancel"}');
+    client.send('{"v":2,"type":"queue.cancel"}');
     expect(await client.next()).toEqual({
-      v: 1,
+      v: 2,
       type: "error",
       code: "invalid_state",
       fatal: false,
       rejected: "queue.cancel",
     });
     client.send(
-      JSON.stringify({ v: 1, type: "chat.send", matchId, clientMsgId: "m1", text: "hi" }),
+      JSON.stringify({ v: 2, type: "chat.send", matchId, clientMsgId: "m1", text: "hi" }),
     );
     expect(await client.next()).toEqual({
-      v: 1,
+      v: 2,
       type: "error",
       code: "stale_match",
       fatal: false,
@@ -443,7 +445,7 @@ describe("Coordinator DO transport", () => {
     const second = await connect(cookie);
 
     expect(await first.next()).toEqual({
-      v: 1,
+      v: 2,
       type: "error",
       code: "session_replaced",
       fatal: true,
@@ -482,7 +484,7 @@ describe("Coordinator DO transport", () => {
     }
     const client = clientOf(await call(upgradeRequest({ cookie: (await newSession()).cookie })));
     expect(await client.next()).toEqual({
-      v: 1,
+      v: 2,
       type: "error",
       code: "server_busy",
       fatal: true,
@@ -526,7 +528,7 @@ describe("session expiry while connected", () => {
     );
     await runDurableObjectAlarm(coordinator()); // no-op if the alarm has already fired on its own
     expect(await client.next()).toEqual({
-      v: 1,
+      v: 2,
       type: "error",
       code: "session_expired",
       fatal: true,
@@ -567,7 +569,7 @@ describe("ended connections", () => {
       expect(restored).toEqual([connected(session, 2)]);
 
       // A late frame or close of the old socket does not touch the new connection.
-      await instance.webSocketMessage(old, '{"v":1,"type":"queue.join"}');
+      await instance.webSocketMessage(old, '{"v":2,"type":"queue.join"}');
       await instance.webSocketClose(old, CloseCode.normal, "late");
       const live = state
         .getWebSockets(session.sessionId)
@@ -598,6 +600,8 @@ describe("hibernation restore", () => {
       partnerSessionId: id,
       lastMatchId: "7f1c1e4e-8f0e-4b8e-9a51-1f2d3c4b5a69",
       lastPartnerSessionId: id,
+      // The largest profile: 16 four-byte code points and every other field set.
+      profile: { nickname: "😀".repeat(16), ageGroup: "50plus", region: "other", language: "ja" },
       limits: {
         frames: { start: Number.MAX_SAFE_INTEGER, count: Number.MAX_SAFE_INTEGER },
         sends: Array.from({ length: LIMITS.messageRate.count }, () => Number.MAX_SAFE_INTEGER),
@@ -670,14 +674,14 @@ describe("no message bodies at rest or in logs", () => {
     const matchId = "6f1c1e4e-8f0e-4b8e-9a51-1f2d3c4b5a69";
 
     client.send(
-      JSON.stringify({ v: 1, type: "chat.send", matchId, clientMsgId: "m1", text: marker }),
+      JSON.stringify({ v: 2, type: "chat.send", matchId, clientMsgId: "m1", text: marker }),
     );
     await client.next();
-    client.send(`{"v":1,"type":"chat.send","text":"${marker}","x":`); // malformed
+    client.send(`{"v":2,"type":"chat.send","text":"${marker}","x":`); // malformed
     await client.next();
-    client.send(JSON.stringify({ v: 1, type: "chat.send", text: marker.repeat(1_000) })); // oversized
+    client.send(JSON.stringify({ v: 2, type: "chat.send", text: marker.repeat(1_000) })); // oversized
     await client.next();
-    client.send(JSON.stringify({ v: 1, type: "chat.send", matchId, clientMsgId: "m2", text: "‮" }));
+    client.send(JSON.stringify({ v: 2, type: "chat.send", matchId, clientMsgId: "m2", text: "‮" }));
     await client.next();
 
     await runInDurableObject(coordinator(), async (_instance, state) => {

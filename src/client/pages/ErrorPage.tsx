@@ -2,13 +2,14 @@ import { useEffect, useId, useRef, useState } from "react";
 import { documentTitle } from "../../config/branding";
 import { Button, StatusMark } from "../components";
 import {
-  APP_ERROR_COPY,
+  APP_ERROR_COPY_I18N,
   type AppErrorKind,
-  ERROR_HOME_LABEL,
-  ERROR_RETRY_COPY,
+  ERROR_HOME_LABEL_I18N,
+  ERROR_RETRY_COPY_I18N,
 } from "../features/errors/errorView";
 import type { RetryIntent } from "../features/matching/matchingState";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
+import { useCopy } from "../i18n/locale";
 
 export interface ErrorPageProps {
   /**
@@ -37,7 +38,9 @@ export interface ErrorPageProps {
  * (emergency stop) offers no retry, and nothing reconnects automatically.
  */
 export function ErrorPage({ kind, onRetry, onHome, retryAvailable = true }: ErrorPageProps) {
-  const copy = APP_ERROR_COPY[kind];
+  const copy = useCopy(APP_ERROR_COPY_I18N)[kind];
+  const retryCopy = useCopy(ERROR_RETRY_COPY_I18N);
+  const homeLabel = useCopy(ERROR_HOME_LABEL_I18N);
   useDocumentTitle(documentTitle(copy.title));
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -53,8 +56,8 @@ export function ErrorPage({ kind, onRetry, onHome, retryAvailable = true }: Erro
   useEffect(() => {
     if (previousAvailable.current === retryAvailable) return;
     previousAvailable.current = retryAvailable;
-    setAnnouncement(retryAvailable ? ERROR_RETRY_COPY.ready : "");
-  }, [retryAvailable]);
+    setAnnouncement(retryAvailable ? retryCopy.ready : "");
+  }, [retryAvailable, retryCopy.ready]);
 
   const waitId = useId();
   const retry = copy.retry;
@@ -98,12 +101,12 @@ export function ErrorPage({ kind, onRetry, onHome, retryAvailable = true }: Erro
               id={waitId}
               className="min-h-[2lh] text-body text-balance text-muted [word-break:auto-phrase]"
             >
-              {waiting ? ERROR_RETRY_COPY.wait : ""}
+              {waiting ? retryCopy.wait : ""}
             </p>
           )}
           {copy.home && (
             <Button variant={retry ? "ghost" : "secondary"} block onClick={onHome}>
-              {ERROR_HOME_LABEL}
+              {homeLabel}
             </Button>
           )}
         </div>

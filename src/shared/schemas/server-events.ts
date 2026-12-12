@@ -12,6 +12,7 @@ import {
   QueueLeftReasonSchema,
   TimestampSchema,
 } from "./common";
+import { ProfileSchema } from "./profile";
 
 /** Server → client events. Strict objects, like client events. */
 
@@ -42,11 +43,12 @@ export const QueueLeftEventSchema = z.strictObject({
   reason: QueueLeftReasonSchema,
 });
 
-/** A partner was found. Now MATCHED with this match id. */
+/** A partner was found. Now MATCHED with this match id. `partner` is what the partner chose to share. */
 export const MatchFoundEventSchema = z.strictObject({
   v: ProtocolVersionSchema,
   type: z.literal("match.found"),
   matchId: MatchIdSchema,
+  partner: ProfileSchema,
 });
 
 /** A message from the partner. */

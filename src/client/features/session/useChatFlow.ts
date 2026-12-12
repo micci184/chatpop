@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LIMITS } from "../../../config/limits";
 import { PROTOCOL_VERSION } from "../../../shared/protocol";
+import type { Profile } from "../../../shared/schemas";
 import type { ClientEvent, MatchId, ReportReason, ServerEvent } from "../../../shared/types";
 import type { ChatServerEvent } from "../chat/chatState";
 import type { RetryIntent } from "../matching/matchingState";
@@ -22,7 +23,10 @@ export type ChatEventListener = (event: ChatServerEvent) => void;
 export interface ChatFlow {
   state: FlowState;
   /** Landing: the human check passed and the session cookie is set. Connect and join. */
-  start: () => void;
+  /** Landing CTA passed the human check: join with the optional top-screen profile. */
+  start: (profile?: Profile) => void;
+  /** What the current (or last) partner chose to share in `match.found`; `{}` if nothing. */
+  partner: Profile;
   /** Waiting: stop waiting. */
   cancel: () => void;
   /** Waiting / error screen: the user's retry, by intent. */
@@ -119,6 +123,16 @@ export function useChatFlow({
   const delayTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** Local time before which `queue.join` would be rejected (cooldown or `retryAfterMs`). */
   const joinNotBefore = useRef(0);
+  /** The profile from the top screen; kept in memory only, reused by "search again". */
+  const profile = useRef<Profile>({});
+  const [partner, setPartner] = useState<Profile>({});
+  /** `queue.join`, with the profile when one was given. */
+  const joinEvent = useCallback((): ClientEvent => {
+    const given = profile.current;
+    return Object.keys(given).length > 0
+      ? { v: PROTOCOL_VERSION, type: "queue.join", profile: given }
+      : { v: PROTOCOL_VERSION, type: "queue.join" };
+  }, []);
 
   const clearDelay = useCallback(() => {
     if (delayTimer.current !== null) clearTimeout(delayTimer.current);
@@ -140,6 +154,7 @@ export function useChatFlow({
 
       if (event.type === "match.found") {
         channel.current = { matchId: event.matchId, buffer: [], listener: null };
+        setPartner(event.partner);
       }
       const chatEvent = chatEventOf(event);
       const target = channel.current;
@@ -198,7 +213,7 @@ export function useChatFlow({
     closeConnection();
     const conn = openConnection({
       createSocket: options.current.createSocket,
-      onOpen: () => conn.send({ v: PROTOCOL_VERSION, type: "queue.join" }),
+      onOpen: () => conn.send(joinEvent()),
       onEvent: (event) => {
         if (connection.current === conn) handleEvent(event);
       },
@@ -207,7 +222,7 @@ export function useChatFlow({
       },
     });
     connection.current = conn;
-  }, [closeConnection, handleEvent, handleEnd]);
+  }, [closeConnection, handleEvent, handleEnd, joinEvent]);
 
   /**
    * Join the queue: on the open connection, or after a preflight on a new one. Waits first if the
@@ -221,7 +236,7 @@ export function useChatFlow({
       delayTimer.current = null;
       if (current !== attempt.current) return;
       if (connection.current?.isOpen) {
-        send({ v: PROTOCOL_VERSION, type: "queue.join" });
+        send(joinEvent());
         return;
       }
       closeConnection();
@@ -250,16 +265,20 @@ export function useChatFlow({
     const wait = joinNotBefore.current - Date.now();
     if (wait > 0) delayTimer.current = setTimeout(() => void run(), wait);
     else void run();
-  }, [apply, clearDelay, closeConnection, connect, send]);
+  }, [apply, clearDelay, closeConnection, connect, send, joinEvent]);
 
-  const start = useCallback(() => {
-    clearDelay();
-    attempt.current += 1;
-    // A fresh session: its requeue cooldown starts clean.
-    joinNotBefore.current = 0;
-    apply({ type: "search" });
-    connect();
-  }, [apply, clearDelay, connect]);
+  const start = useCallback(
+    (given: Profile = {}) => {
+      profile.current = given;
+      clearDelay();
+      attempt.current += 1;
+      // A fresh session: its requeue cooldown starts clean.
+      joinNotBefore.current = 0;
+      apply({ type: "search" });
+      connect();
+    },
+    [apply, clearDelay, connect],
+  );
 
   const cancel = useCallback(() => {
     const s = stateRef.current;
@@ -308,12 +327,12 @@ export function useChatFlow({
     const s = stateRef.current;
     if (s.screen !== "ended" || s.requeue !== "ready") return;
     if (connection.current?.isOpen) {
-      send({ v: PROTOCOL_VERSION, type: "queue.join" });
+      send(joinEvent());
       apply({ type: "requeue" });
       return;
     }
     search();
-  }, [apply, search, send]);
+  }, [apply, search, send, joinEvent]);
 
   const matchShown = useCallback(
     (matchId: MatchId) => apply({ type: "match_shown", matchId }),
@@ -386,6 +405,7 @@ export function useChatFlow({
   return {
     state,
     start,
+    partner,
     cancel,
     retry,
     searchAgain,

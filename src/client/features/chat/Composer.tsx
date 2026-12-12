@@ -1,5 +1,6 @@
 import { type KeyboardEvent, useId, useRef, useState } from "react";
 import { LIMITS } from "../../../config/limits";
+import { type Localized, useLocale } from "../../i18n/locale";
 import { cx } from "../../lib/cx";
 import { checkDraft, normalizeDraft } from "./draft";
 import { SendIcon } from "./icons";
@@ -10,6 +11,29 @@ export interface ComposerProps {
   /** Local typing state (true while a non-blank draft is being edited). */
   onTyping: (typing: boolean) => void;
 }
+
+const COMPOSER_COPY: Localized<{
+  label: string;
+  placeholder: string;
+  send: string;
+  hintEnterSends: string;
+  hintButtonSends: string;
+}> = {
+  ja: {
+    label: "メッセージ",
+    placeholder: "メッセージを入力",
+    send: "送信",
+    hintEnterSends: "Enterで送信、Shift+Enterで改行します。",
+    hintButtonSends: "改行キーで改行、送信ボタンで送信します。",
+  },
+  en: {
+    label: "Message",
+    placeholder: "Type a message",
+    send: "Send",
+    hintEnterSends: "Enter sends; Shift+Enter adds a line break.",
+    hintButtonSends: "The return key adds a line break; the send button sends.",
+  },
+};
 
 /** The counter appears once a draft uses this share of the length limit. */
 const COUNTER_FROM = Math.floor(LIMITS.messageMaxCodePoints * 0.8);
@@ -45,7 +69,9 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
   const errorId = `${id}-error`;
   const counterId = `${id}-counter`;
 
-  const check = checkDraft(value);
+  const { locale } = useLocale();
+  const copy = COMPOSER_COPY[locale];
+  const check = checkDraft(value, locale);
   const showCounter = check.length >= COUNTER_FROM;
 
   const submit = () => {
@@ -88,14 +114,14 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
         )}
       >
         <label htmlFor={id} className="sr-only">
-          メッセージ
+          {copy.label}
         </label>
         <textarea
           id={id}
           ref={inputRef}
           rows={1}
           value={value}
-          placeholder="メッセージを入力"
+          placeholder={copy.placeholder}
           enterKeyHint={enterSends ? "send" : "enter"}
           autoComplete="off"
           aria-invalid={check.error ? true : undefined}
@@ -121,7 +147,7 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
         />
         <button
           type="submit"
-          aria-label="送信"
+          aria-label={copy.send}
           disabled={!check.sendable}
           className={cx(
             "tap-target grid shrink-0 cursor-pointer place-items-center rounded-pill",
@@ -136,9 +162,7 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
         </button>
       </div>
       <p id={hintId} className="sr-only">
-        {enterSends
-          ? "Enterで送信、Shift+Enterで改行します。"
-          : "改行キーで改行、送信ボタンで送信します。"}
+        {enterSends ? copy.hintEnterSends : copy.hintButtonSends}
       </p>
       {showCounter && (
         <p

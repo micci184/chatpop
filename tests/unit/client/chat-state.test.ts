@@ -29,7 +29,7 @@ describe("chatReducer", () => {
     state = chatReducer(state, {
       type: "server",
       now: 0,
-      event: { v: 1, type: "chat.ack", matchId: MATCH, clientMsgId: "a1", sentAt: 42 },
+      event: { v: 2, type: "chat.ack", matchId: MATCH, clientMsgId: "a1", sentAt: 42 },
     });
     expect(own(state)).toMatchObject({ status: "sent", sentAt: 42 });
   });
@@ -39,13 +39,13 @@ describe("chatReducer", () => {
     const next = chatReducer(state, {
       type: "server",
       now: 0,
-      event: { v: 1, type: "chat.ack", matchId: OTHER_MATCH, clientMsgId: "a1", sentAt: 1 },
+      event: { v: 2, type: "chat.ack", matchId: OTHER_MATCH, clientMsgId: "a1", sentAt: 1 },
     });
     expect(next).toBe(state);
     const message = chatReducer(state, {
       type: "server",
       now: 0,
-      event: { v: 1, type: "chat.message", matchId: OTHER_MATCH, text: "x", sentAt: 1 },
+      event: { v: 2, type: "chat.message", matchId: OTHER_MATCH, text: "x", sentAt: 1 },
     });
     expect(message.messages).toHaveLength(1);
   });
@@ -59,7 +59,7 @@ describe("chatReducer", () => {
           event:
             code === "rate_limited"
               ? {
-                  v: 1,
+                  v: 2,
                   type: "error",
                   code,
                   fatal: false,
@@ -68,7 +68,7 @@ describe("chatReducer", () => {
                   retryAfterMs: 3_000,
                 }
               : {
-                  v: 1,
+                  v: 2,
                   type: "error",
                   code,
                   fatal: false,
@@ -92,12 +92,12 @@ describe("chatReducer", () => {
     let state = chatReducer(sent("first", "a1"), {
       type: "server",
       now: 0,
-      event: { v: 1, type: "error", code: "internal_error", fatal: false, clientMsgId: "a1" },
+      event: { v: 2, type: "error", code: "internal_error", fatal: false, clientMsgId: "a1" },
     });
     state = chatReducer(state, {
       type: "server",
       now: 0,
-      event: { v: 1, type: "chat.message", matchId: MATCH, text: "partner", sentAt: 2 },
+      event: { v: 2, type: "chat.message", matchId: MATCH, text: "partner", sentAt: 2 },
     });
     state = chatReducer(state, { type: "retry", key: "a1" });
     expect(state.messages.map((m) => m.text)).toEqual(["partner", "first"]);
@@ -111,7 +111,7 @@ describe("chatReducer", () => {
     const acked = chatReducer(state, {
       type: "server",
       now: 0,
-      event: { v: 1, type: "chat.ack", matchId: MATCH, clientMsgId: "a1", sentAt: 3 },
+      event: { v: 2, type: "chat.ack", matchId: MATCH, clientMsgId: "a1", sentAt: 3 },
     });
     expect(own(acked).status).toBe("sent");
   });
@@ -121,7 +121,7 @@ describe("chatReducer", () => {
       type: "server",
       now: 0,
       event: {
-        v: 1,
+        v: 2,
         type: "error",
         code: "rate_limited",
         fatal: false,
@@ -139,7 +139,7 @@ describe("chatReducer", () => {
       chatReducer(s, {
         type: "server",
         now: 0,
-        event: { v: 1, type: "chat.typing", matchId: MATCH, typing: value },
+        event: { v: 2, type: "chat.typing", matchId: MATCH, typing: value },
       });
     let state = typing(createChatState(MATCH), true);
     const firstSeq = state.partnerTypingSeq;
@@ -153,7 +153,7 @@ describe("chatReducer", () => {
     const afterMessage = chatReducer(state, {
       type: "server",
       now: 0,
-      event: { v: 1, type: "chat.message", matchId: MATCH, text: "hey", sentAt: 1 },
+      event: { v: 2, type: "chat.message", matchId: MATCH, text: "hey", sentAt: 1 },
     });
     expect(afterMessage.partnerTyping).toBe(false);
   });
@@ -162,21 +162,21 @@ describe("chatReducer", () => {
     const typingOn = chatReducer(createChatState(MATCH), {
       type: "server",
       now: 0,
-      event: { v: 1, type: "chat.typing", matchId: MATCH, typing: true },
+      event: { v: 2, type: "chat.typing", matchId: MATCH, typing: true },
     });
     expect(typingOn.partnerTyping).toBe(true);
     const ended = chatReducer(typingOn, {
       type: "server",
       now: 0,
-      event: { v: 1, type: "chat.ended", matchId: MATCH, reason: "partner_left" },
+      event: { v: 2, type: "chat.ended", matchId: MATCH, reason: "partner_left" },
     });
     expect(ended.partnerTyping).toBe(false);
     expect(ended.messages).toBe(typingOn.messages);
 
-    const foreign = { v: 1, type: "chat.typing", matchId: OTHER_MATCH, typing: true } as const;
+    const foreign = { v: 2, type: "chat.typing", matchId: OTHER_MATCH, typing: true } as const;
     const fresh = createChatState(MATCH);
     expect(chatReducer(fresh, { type: "server", now: 0, event: foreign })).toBe(fresh);
-    const otherEnd = { v: 1, type: "chat.ended", matchId: OTHER_MATCH, reason: "left" } as const;
+    const otherEnd = { v: 2, type: "chat.ended", matchId: OTHER_MATCH, reason: "left" } as const;
     expect(chatReducer(typingOn, { type: "server", now: 0, event: otherEnd })).toBe(typingOn);
   });
 
@@ -184,7 +184,7 @@ describe("chatReducer", () => {
     const typingOn = chatReducer(createChatState(MATCH), {
       type: "server",
       now: 0,
-      event: { v: 1, type: "chat.typing", matchId: MATCH, typing: true },
+      event: { v: 2, type: "chat.typing", matchId: MATCH, typing: true },
     });
     expect(chatReducer(typingOn, { type: "disconnected" }).partnerTyping).toBe(false);
   });
@@ -193,7 +193,7 @@ describe("chatReducer", () => {
     let state = chatReducer(sent("acked", "a1"), {
       type: "server",
       now: 0,
-      event: { v: 1, type: "chat.ack", matchId: MATCH, clientMsgId: "a1", sentAt: 1 },
+      event: { v: 2, type: "chat.ack", matchId: MATCH, clientMsgId: "a1", sentAt: 1 },
     });
     state = chatReducer(state, { type: "send", clientMsgId: "a2", text: "pending" });
     state = chatReducer(state, { type: "disconnected" });
@@ -214,7 +214,7 @@ describe("chatReducer", () => {
     state = chatReducer(state, {
       type: "server",
       now: 0,
-      event: { v: 1, type: "chat.ack", matchId: MATCH, clientMsgId: "a2", sentAt: 1 },
+      event: { v: 2, type: "chat.ack", matchId: MATCH, clientMsgId: "a2", sentAt: 1 },
     });
     expect(state.messages[0]).toBe(first);
 
@@ -222,7 +222,7 @@ describe("chatReducer", () => {
       state = chatReducer(state, {
         type: "server",
         now: 0,
-        event: { v: 1, type: "chat.message", matchId: MATCH, text: `m${i}`, sentAt: i },
+        event: { v: 2, type: "chat.message", matchId: MATCH, text: `m${i}`, sentAt: i },
       });
     }
     expect(state.messages).toHaveLength(MAX_HISTORY);

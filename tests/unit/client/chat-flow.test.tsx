@@ -81,7 +81,7 @@ async function matchInto(socket: FakeWebSocket, matchId: string) {
   server(
     socket,
     { v, type: "queue.waiting", expiresAt: Date.now() + LIMITS.queueTimeoutMs },
-    { v, type: "match.found", matchId },
+    { v, type: "match.found", matchId, partner: {} },
   );
   await screen.findByRole("heading", { level: 1, name: "匿名の相手" });
 }
@@ -94,11 +94,44 @@ function composer() {
   return screen.getByRole("textbox", { name: "メッセージ" }) as HTMLTextAreaElement;
 }
 
+describe("optional profile", () => {
+  it("joins with the top-screen profile and shows the partner's", async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await user.type(screen.getByLabelText("ニックネーム"), "そら");
+    await user.selectOptions(screen.getByLabelText("会話言語"), "ja");
+    await user.click(screen.getByRole("button", { name: "はじめる" }));
+    await waitFor(() => expect(widgets.length).toBeGreaterThan(0));
+    await act(async () => {
+      widgets.at(-1)?.callback?.("token-1");
+    });
+    await waitFor(() => expect(FakeWebSocket.instances.length).toBe(1));
+    const socket = FakeWebSocket.last;
+    act(() => socket.open());
+    expect(socket.events()).toEqual([
+      { v, type: "queue.join", profile: { nickname: "そら", language: "ja" } },
+    ]);
+
+    server(
+      socket,
+      { v, type: "queue.waiting", expiresAt: Date.now() + LIMITS.queueTimeoutMs },
+      { v, type: "match.found", matchId: MATCH_A, partner: { nickname: "うみ", region: "JP" } },
+    );
+    await screen.findByRole("heading", { level: 1, name: "うみ" });
+    expect(screen.getByText(/日本/)).toBeTruthy();
+  });
+
+  it("joins without a profile when nothing was entered", async () => {
+    const { socket } = await startChatFlow();
+    expect(socket.events()).toEqual([{ v, type: "queue.join" }]);
+  });
+});
+
 describe("connecting and matching", () => {
-  it("opens exactly the shared /api/ws?v=1 URL and joins the queue once the socket is open", async () => {
+  it("opens exactly the shared /api/ws?v=2 URL and joins the queue once the socket is open", async () => {
     const { socket } = await startChatFlow();
     expect(socket.url).toBe(websocketUrl(window.location));
-    expect(new URL(socket.url).search).toBe("?v=1");
+    expect(new URL(socket.url).search).toBe("?v=2");
     expect(socket.types()).toEqual(["queue.join"]);
     expect(heading().textContent).toBe("誰かをさがしてるよ");
     // The landing page created a fresh session; no preflight is needed.
@@ -126,7 +159,7 @@ describe("connecting and matching", () => {
     const { socket } = await startChatFlow();
     server(
       socket,
-      { v, type: "match.found", matchId: MATCH_A },
+      { v, type: "match.found", matchId: MATCH_A, partner: {} },
       { v, type: "chat.message", matchId: MATCH_A, text: "early-bird-k3x", sentAt: Date.now() },
     );
     await screen.findByRole("heading", { level: 1, name: "匿名の相手" });
@@ -158,7 +191,7 @@ describe("connecting and matching", () => {
 
     server(
       socket,
-      { v, type: "match.found", matchId: MATCH_A },
+      { v, type: "match.found", matchId: MATCH_A, partner: {} },
       { v, type: "error", code: "invalid_state", fatal: false, rejected: "queue.cancel" },
     );
     expect(socket.events().at(-1)).toEqual({ v, type: "chat.leave", matchId: MATCH_A });
@@ -362,7 +395,9 @@ describe("errors and reconnecting", () => {
 
   it("ignores frames that fail the shared schema by ending the connection", async () => {
     const { socket } = await startChatFlow();
-    act(() => socket.receiveRaw(JSON.stringify({ v, type: "match.found", matchId: "m1" })));
+    act(() =>
+      socket.receiveRaw(JSON.stringify({ v, type: "match.found", matchId: "m1", partner: {} })),
+    );
     expect(heading().textContent).toBe("接続が切れました");
     expect(socket.closedByClient).toBe(1000);
   });

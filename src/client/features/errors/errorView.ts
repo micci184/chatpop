@@ -1,6 +1,7 @@
 import { BRANDING } from "../../../config/branding";
 import type { FatalErrorCode } from "../../../shared/protocol";
 import type { HttpErrorCode } from "../../../shared/types";
+import type { Localized } from "../../i18n/locale";
 import type { RetryIntent } from "../matching/matchingState";
 
 /**
@@ -143,6 +144,70 @@ export const ERROR_RETRY_COPY = {
   /** Announced when the retry becomes usable. */
   ready: "もう一度ためせるようになりました。",
 } as const;
+
+export const APP_ERROR_COPY_I18N: Localized<Record<AppErrorKind, AppErrorCopy>> = {
+  ja: APP_ERROR_COPY,
+  en: {
+    session: {
+      title: "Please start again",
+      body: "We couldn't confirm your connection. Sorry, please complete the check again to start.",
+      retry: { label: "Start again", intent: "verify" },
+      home: true,
+    },
+    replaced: {
+      title: "Open in another tab",
+      body: `${BRANDING.name} works in one tab at a time. To use it in this tab, start again.`,
+      retry: { label: "Use this tab", intent: "takeover" },
+      home: true,
+    },
+    outdated: {
+      title: `${BRANDING.name} has been updated`,
+      body: "Please reload the page to use the new version.",
+      retry: { label: "Reload", intent: "reload" },
+      home: false,
+    },
+    unavailable: {
+      title: "Taking a break",
+      body: "The service is unavailable right now, for example for maintenance. Please come back later.",
+      retry: null,
+      home: true,
+    },
+    busy: {
+      title: "It's busy right now",
+      body: "Please wait a little and try again.",
+      retry: { label: "Try again", intent: "search" },
+      home: true,
+    },
+    too_many_starts: {
+      title: "Just a moment",
+      body: "You can't start that often in a short time. Please wait a little, then try again.",
+      retry: { label: "Try again", intent: "verify" },
+      home: true,
+    },
+    connection: {
+      title: "Connection lost",
+      body: "Your connection seems unstable. Please try again somewhere with a better signal.",
+      retry: { label: "Try again", intent: "search" },
+      home: true,
+    },
+    unknown: {
+      title: "Something went wrong",
+      body: "A problem stopped us from continuing. Please wait a little and try again.",
+      retry: { label: "Try again", intent: "search" },
+      home: true,
+    },
+  },
+};
+
+export const ERROR_HOME_LABEL_I18N: Localized<string> = { ja: ERROR_HOME_LABEL, en: "Home" };
+
+export const ERROR_RETRY_COPY_I18N: Localized<Record<keyof typeof ERROR_RETRY_COPY, string>> = {
+  ja: ERROR_RETRY_COPY,
+  en: {
+    wait: "You can try again after a short wait.",
+    ready: "You can try again now.",
+  },
+};
 
 /**
  * Local time from which a retry makes sense after an error that carried `retryAfterMs`

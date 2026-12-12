@@ -3,6 +3,7 @@ import { CONTACT_PAGE, PRIVACY, TERMS } from "./features/legal/content";
 import { ChatScreen } from "./features/session/ChatScreen";
 import { type ChatFlow, type ChatFlowOptions, useChatFlow } from "./features/session/useChatFlow";
 import { useScreenFocus } from "./hooks/useScreenFocus";
+import { LocaleProvider } from "./i18n/locale";
 import { EndedPage } from "./pages/EndedPage";
 import { ErrorPage } from "./pages/ErrorPage";
 import { LandingPage, type LandingPageProps } from "./pages/LandingPage";
@@ -48,6 +49,7 @@ function renderFlow(flow: ChatFlow, verification: LandingPageProps["verification
         <ChatScreen
           key={state.matchId}
           matchId={state.matchId}
+          partner={flow.partner}
           send={flow.sendChat}
           subscribe={flow.subscribeChat}
           safety={state.safety}
@@ -100,8 +102,15 @@ export interface AppProps {
 export function App({ path = window.location.pathname, flow, verification }: AppProps) {
   const normalized = path.replace(/\/+$/, "") || "/";
   const staticPage = staticPages[normalized];
-  if (staticPage) return <>{staticPage()}</>;
-  return <Flow redirectToRoot={normalized !== "/"} options={flow} verification={verification} />;
+  return (
+    <LocaleProvider>
+      {staticPage ? (
+        staticPage()
+      ) : (
+        <Flow redirectToRoot={normalized !== "/"} options={flow} verification={verification} />
+      )}
+    </LocaleProvider>
+  );
 }
 
 function Flow({

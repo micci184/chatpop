@@ -3,18 +3,19 @@ import { documentTitle } from "../../config/branding";
 import type { ReportReason } from "../../shared/types";
 import { Button, StatusMark } from "../components";
 import {
-  ENDED_ACTIONS,
-  ENDED_COPY,
+  ENDED_ACTIONS_I18N,
+  ENDED_COPY_I18N,
   type EndReason,
   initialSafetyStatus,
   type RequeueStatus,
-  SAFETY_SECTION_COPY,
+  SAFETY_SECTION_COPY_I18N,
   type SafetyActionStatus,
 } from "../features/ended/endedView";
 import { BlockDialog } from "../features/safety/BlockDialog";
 import { ReportDialog } from "../features/safety/ReportDialog";
 import { type SafetyAction, safetyStatusText } from "../features/safety/status";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
+import { type Locale, useLocale } from "../i18n/locale";
 import { cx } from "../lib/cx";
 
 export interface EndedPageProps {
@@ -54,7 +55,10 @@ export function EndedPage({
   onBlock,
   onReport,
 }: EndedPageProps) {
-  const copy = ENDED_COPY[reason];
+  const { locale } = useLocale();
+  const copy = ENDED_COPY_I18N[locale][reason];
+  const actions = ENDED_ACTIONS_I18N[locale];
+  const safetyCopy = SAFETY_SECTION_COPY_I18N[locale];
   useDocumentTitle(documentTitle(copy.title));
   const defaults = initialSafetyStatus(reason);
   const block = blockStatus ?? defaults.block;
@@ -80,8 +84,8 @@ export function EndedPage({
     if (previousRequeue.current === requeue) return;
     const wasCoolingDown = previousRequeue.current === "cooldown";
     previousRequeue.current = requeue;
-    setRequeueAnnouncement(wasCoolingDown && requeue === "ready" ? ENDED_ACTIONS.ready : "");
-  }, [requeue]);
+    setRequeueAnnouncement(wasCoolingDown && requeue === "ready" ? actions.ready : "");
+  }, [requeue, actions.ready]);
 
   // A finished block / report removes its button. Keep focus in the section instead of on <body>.
   const settled = `${block}/${report}`;
@@ -127,17 +131,17 @@ export function EndedPage({
             className={disabledClass}
             onClick={searchDisabled ? undefined : onSearchAgain}
           >
-            {requeue === "joining" ? ENDED_ACTIONS.joining : ENDED_ACTIONS.searchAgain}
+            {requeue === "joining" ? actions.joining : actions.searchAgain}
           </Button>
           {/* The line keeps its height when empty, so nothing jumps when the cooldown ends. */}
           <p
             id={cooldownId}
             className="min-h-[1lh] text-body text-balance text-muted [word-break:auto-phrase]"
           >
-            {requeue === "cooldown" ? ENDED_ACTIONS.cooldown : ""}
+            {requeue === "cooldown" ? actions.cooldown : ""}
           </p>
           <Button variant="ghost" block onClick={onHome}>
-            {ENDED_ACTIONS.home}
+            {actions.home}
           </Button>
           <p role="status" className="sr-only">
             {requeueAnnouncement}
@@ -156,27 +160,27 @@ export function EndedPage({
             tabIndex={-1}
             className={safetyUnavailable ? "text-body text-text" : "sr-only"}
           >
-            {safetyUnavailable ? SAFETY_SECTION_COPY.unavailable : SAFETY_SECTION_COPY.title}
+            {safetyUnavailable ? safetyCopy.unavailable : safetyCopy.title}
           </h2>
           {!safetyUnavailable && (
             <div className="flex flex-wrap items-center justify-center gap-2">
               <SafetyButton
                 status={report}
-                label={SAFETY_SECTION_COPY.report}
+                label={safetyCopy.report}
                 onClick={() => setReportOpen(true)}
               />
               <SafetyButton
                 status={block}
-                label={SAFETY_SECTION_COPY.block}
+                label={safetyCopy.block}
                 onClick={() => setBlockOpen(true)}
               />
             </div>
           )}
           {/* Always rendered so progress and results are announced when they change. */}
           <div role="status">
-            {statusLine(report, "report")}
+            {statusLine(report, "report", locale)}
             {/* After `chat.ended{blocked}` the title already says so. */}
-            {reason !== "blocked" && statusLine(block, "block")}
+            {reason !== "blocked" && statusLine(block, "block", locale)}
           </div>
         </section>
       </div>
@@ -225,8 +229,8 @@ function SafetyButton({
   );
 }
 
-function statusLine(status: SafetyActionStatus, kind: SafetyAction) {
-  const text = safetyStatusText(kind, status);
+function statusLine(status: SafetyActionStatus, kind: SafetyAction, locale: Locale) {
+  const text = safetyStatusText(kind, status, locale);
   if (text === null) return null;
   return (
     <p

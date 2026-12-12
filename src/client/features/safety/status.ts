@@ -1,4 +1,5 @@
-import { SAFETY_STATUS_COPY } from "./copy";
+import type { Locale } from "../../i18n/locale";
+import { SAFETY_STATUS_COPY_I18N } from "./copy";
 
 /**
  * Progress of one block or report for a partner (wired to `chat.block` / `chat.report` and their
@@ -20,8 +21,12 @@ export function canStartSafetyAction(status: SafetyActionStatus): boolean {
 }
 
 /** The progress / result line to show and announce, or null when there is nothing to say. */
-export function safetyStatusText(action: SafetyAction, status: SafetyActionStatus): string | null {
-  const c = SAFETY_STATUS_COPY;
+export function safetyStatusText(
+  action: SafetyAction,
+  status: SafetyActionStatus,
+  locale: Locale = "ja",
+): string | null {
+  const c = SAFETY_STATUS_COPY_I18N[locale];
   switch (status) {
     case "sending":
       return action === "report" ? c.reportSending : c.blockSending;

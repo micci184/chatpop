@@ -1,4 +1,5 @@
 import { PROTOCOL_VERSION } from "../../shared/protocol";
+import type { Profile } from "../../shared/schemas";
 import type { ChatEndedReason, ServerEvent, SessionState } from "../../shared/types";
 
 /**
@@ -7,8 +8,11 @@ import type { ChatEndedReason, ServerEvent, SessionState } from "../../shared/ty
  * changed record into the connection's attachment and sends the returned events; on wake-up it rebuilds
  * the state from the attachments with `restore`.
  *
- * - **No attributes.** A connection is only its internal `sessionId` and its queue / match fields. No
- *   profile, location, language, IP, user agent or similar exists here, and none may be added.
+ * - **Only the optional profile.** A connection is its internal `sessionId`, its queue / match fields
+ *   and, while waiting, the optional profile the user typed on the top screen (nickname, age group,
+ *   region, conversation language; `shared/schemas/profile.ts`). No IP, user agent, location or
+ *   anything inferred about the user exists here, and none may be added. The only filter the profile
+ *   applies is the conversation language; everything else is just handed to the partner.
  * - **Selection is uniformly random** among the eligible waiting connections (`randomIndex`), not
  *   FIFO: the order or time of joining does not decide who meets whom, so two colluding clients cannot
  *   target each other (or a victim) by timing their joins. The queue is still kept oldest first, which
@@ -44,6 +48,11 @@ export interface MatchRecord {
   /** Set while `ENDED`: the previous match and partner, for block / report (protocol §5). */
   readonly lastMatchId: string | null;
   readonly lastPartnerSessionId: string | null;
+  /**
+   * Set while `WAITING`: the profile given with `queue.join` (never logged). It is handed to the partner
+   * in `match.found` and dropped as soon as the connection leaves the queue.
+   */
+  readonly profile: Profile | null;
 }
 
 export interface MatchingState<K> {
@@ -135,6 +144,7 @@ export function idleRecord(sessionId: string): MatchRecord {
     partnerSessionId: null,
     lastMatchId: null,
     lastPartnerSessionId: null,
+    profile: null,
   };
 }
 
@@ -160,7 +170,12 @@ export function addConnection<K>(
  * partner is found, both sides then get `match.found` with the same `matchId`. Joining clears the
  * previous match (`lastMatchId`), so it can no longer be blocked or reported (protocol §8).
  */
-export function join<K>(state: MatchingState<K>, key: K, ctx: JoinContext<K>): Transition<K> {
+export function join<K>(
+  state: MatchingState<K>,
+  key: K,
+  ctx: JoinContext<K>,
+  profile: Profile = {},
+): Transition<K> {
   const record = state.records.get(key);
   if (!record || (record.state !== "IDLE" && record.state !== "ENDED")) {
     return { ok: false, code: "invalid_state" };
@@ -168,7 +183,9 @@ export function join<K>(state: MatchingState<K>, key: K, ctx: JoinContext<K>): T
   const cooldown = ctx.requeueCooldownMs(record.sessionId, ctx.now);
   if (cooldown > 0) return { ok: false, code: "rate_limited", retryAfterMs: cooldown };
 
-  const candidates = state.queue.filter((other) => isEligible(state, key, record, other, ctx));
+  const candidates = state.queue.filter(
+    (other) => isEligible(state, key, record, other, ctx) && sameLanguage(profile, state, other),
+  );
   const expiresAt = ctx.now + ctx.queueTimeoutMs;
   const waiting: Outbound<K> = {
     to: key,
@@ -185,6 +202,7 @@ export function join<K>(state: MatchingState<K>, key: K, ctx: JoinContext<K>): T
       state: "WAITING",
       waitingSince: ctx.now,
       queueExpiresAt: expiresAt,
+      profile,
     });
     return applied({ ...state, records, queue: [...state.queue, key] }, [key], [waiting]);
   }
@@ -207,7 +225,11 @@ export function join<K>(state: MatchingState<K>, key: K, ctx: JoinContext<K>): T
   return applied(
     { records, queue: state.queue.filter((other) => other !== partner), pairs },
     [key, partner],
-    [waiting, { to: key, event: found }, { to: partner, event: found }],
+    [
+      waiting,
+      { to: key, event: { ...found, partner: partnerRecord.profile ?? {} } },
+      { to: partner, event: { ...found, partner: profile } },
+    ],
   );
 }
 
@@ -412,16 +434,28 @@ export function isConsistentRecord(record: MatchRecord): boolean {
   const noLast = record.lastMatchId === null && record.lastPartnerSessionId === null;
   switch (record.state) {
     case "IDLE":
-      return noWaiting && noMatch && noLast;
+      return noWaiting && noMatch && noLast && record.profile === null;
     case "WAITING":
       return waiting && noMatch && noLast;
     case "MATCHED":
-      return noWaiting && matched && noLast && record.partnerSessionId !== record.sessionId;
+      return (
+        noWaiting &&
+        matched &&
+        noLast &&
+        record.profile === null &&
+        record.partnerSessionId !== record.sessionId
+      );
     case "ENDED":
-      return noWaiting && noMatch && last;
+      return noWaiting && noMatch && last && record.profile === null;
     default:
       return false;
   }
+}
+
+/** Two conversation languages fit unless both are set and differ. */
+function sameLanguage<K>(profile: Profile, state: MatchingState<K>, other: K): boolean {
+  const theirs = state.records.get(other)?.profile?.language;
+  return profile.language === undefined || theirs === undefined || theirs === profile.language;
 }
 
 function isEligible<K>(

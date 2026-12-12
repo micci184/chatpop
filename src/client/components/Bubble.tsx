@@ -1,3 +1,4 @@
+import { type Localized, useCopy } from "../i18n/locale";
 import { cx } from "../lib/cx";
 
 export type BubbleAuthor = "own" | "partner";
@@ -9,9 +10,9 @@ export interface BubbleProps {
   className?: string;
 }
 
-const authorLabel: Record<BubbleAuthor, string> = {
-  own: "あなた",
-  partner: "相手",
+const AUTHOR_LABEL: Localized<Record<BubbleAuthor, string>> = {
+  ja: { own: "あなた", partner: "相手" },
+  en: { own: "You", partner: "Them" },
 };
 
 /**
@@ -20,6 +21,7 @@ const authorLabel: Record<BubbleAuthor, string> = {
  */
 export function Bubble({ author, text, className }: BubbleProps) {
   const own = author === "own";
+  const authorLabel = useCopy(AUTHOR_LABEL);
   return (
     <div className={cx("flex w-full", own ? "justify-end" : "justify-start", className)}>
       <p

@@ -56,7 +56,7 @@ function twoPairs(): MatchingState<Key> {
 }
 
 function send(matchId: string, text = "hello", clientMsgId = "m-1"): ChatSendEvent {
-  return { v: 1, type: "chat.send", matchId, clientMsgId, text };
+  return { v: 2, type: "chat.send", matchId, clientMsgId, text };
 }
 
 const ctx: RelayContext<Key> = { now: NOW + 5, isAvailable: () => true };
@@ -70,11 +70,11 @@ describe("relay", () => {
       send: [
         {
           to: "b",
-          event: { v: 1, type: "chat.message", matchId: MATCH_1, text: "hi 👋", sentAt: NOW + 5 },
+          event: { v: 2, type: "chat.message", matchId: MATCH_1, text: "hi 👋", sentAt: NOW + 5 },
         },
         {
           to: "a",
-          event: { v: 1, type: "chat.ack", matchId: MATCH_1, clientMsgId: "c-9", sentAt: NOW + 5 },
+          event: { v: 2, type: "chat.ack", matchId: MATCH_1, clientMsgId: "c-9", sentAt: NOW + 5 },
         },
       ],
     });

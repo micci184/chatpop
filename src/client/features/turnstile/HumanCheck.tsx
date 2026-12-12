@@ -1,30 +1,37 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Button } from "../../components";
+import { useCopy } from "../../i18n/locale";
 import {
   type CreateSessionResult,
   createSession as defaultCreateSession,
 } from "../session/createSession";
-import { VERIFICATION_COPY } from "./copy";
+import { VERIFICATION_COPY_I18N } from "./copy";
 import { TURNSTILE_SITE_KEY } from "./siteKey";
 import { TurnstileWidget, type TurnstileWidgetProblem } from "./TurnstileWidget";
 
+type VerificationMessage = keyof typeof VERIFICATION_COPY_I18N.ja;
+
+/** The message is kept as a key, so it follows a language switch while shown. */
 type Phase =
   | { name: "checking" }
   | { name: "creating" }
-  | { name: "retry"; message: string }
+  | { name: "retry"; message: VerificationMessage }
   | { name: "unavailable" };
 
-const failureMessage: Record<Exclude<CreateSessionResult, { ok: true }>["error"], string> = {
-  turnstile_failed: VERIFICATION_COPY.rejected,
-  rate_limited: VERIFICATION_COPY.busy,
-  service_unavailable: VERIFICATION_COPY.maintenance,
-  failed: VERIFICATION_COPY.failed,
+const failureMessage: Record<
+  Exclude<CreateSessionResult, { ok: true }>["error"],
+  VerificationMessage
+> = {
+  turnstile_failed: "rejected",
+  rate_limited: "busy",
+  service_unavailable: "maintenance",
+  failed: "failed",
 };
 
-const problemMessage: Record<TurnstileWidgetProblem, string> = {
-  expired: VERIFICATION_COPY.expired,
-  timeout: VERIFICATION_COPY.timeout,
-  error: VERIFICATION_COPY.widgetError,
+const problemMessage: Record<TurnstileWidgetProblem, VerificationMessage> = {
+  expired: "expired",
+  timeout: "timeout",
+  error: "widgetError",
 };
 
 export interface HumanCheckProps {
@@ -52,6 +59,7 @@ export function HumanCheck({
   const inFlight = useRef(false);
   const mounted = useRef(true);
   const statusId = useId();
+  const copy = useCopy(VERIFICATION_COPY_I18N);
 
   useEffect(() => {
     mounted.current = true;
@@ -86,21 +94,17 @@ export function HumanCheck({
   };
 
   const status =
-    phase.name === "checking"
-      ? VERIFICATION_COPY.checking
-      : phase.name === "creating"
-        ? VERIFICATION_COPY.creating
-        : "";
+    phase.name === "checking" ? copy.checking : phase.name === "creating" ? copy.creating : "";
   const alert =
     phase.name === "retry"
-      ? phase.message
+      ? copy[phase.message]
       : phase.name === "unavailable"
-        ? VERIFICATION_COPY.unavailable
+        ? copy.unavailable
         : "";
 
   return (
     <section
-      aria-label={VERIFICATION_COPY.groupLabel}
+      aria-label={copy.groupLabel}
       aria-describedby={statusId}
       className="mt-3 flex flex-col items-stretch gap-2"
     >
@@ -128,7 +132,7 @@ export function HumanCheck({
       )}
       {phase.name === "retry" && (
         <Button variant="secondary" onClick={retry} className="self-center">
-          {VERIFICATION_COPY.retry}
+          {copy.retry}
         </Button>
       )}
     </section>

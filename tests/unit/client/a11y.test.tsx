@@ -68,7 +68,7 @@ beforeEach(() => {
     "fetch",
     vi.fn(
       async () =>
-        new Response(JSON.stringify({ v: 1, sessionExpiresAt: Date.now() + 1 }), { status: 201 }),
+        new Response(JSON.stringify({ v: 2, sessionExpiresAt: Date.now() + 1 }), { status: 201 }),
     ),
   );
 });
@@ -427,9 +427,17 @@ async function tab(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe("keyboard operation", () => {
-  it("landing: start, then the footer links, in reading order", async () => {
+  it("landing: language, profile fields, start, then the footer links, in reading order", async () => {
     const user = userEvent.setup();
     render(<LandingPage onStart={noop} />);
+    for (const name of ["日本語", "English"]) {
+      await tab(user);
+      expect(document.activeElement).toBe(screen.getByRole("button", { name }));
+    }
+    for (const name of ["ニックネーム", "年代", "国・地域", "会話言語"]) {
+      await tab(user);
+      expect(document.activeElement).toBe(screen.getByLabelText(name));
+    }
     await tab(user);
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "はじめる" }));
     for (const name of ["利用規約", "プライバシーポリシー"]) {
