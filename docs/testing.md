@@ -1,0 +1,57 @@
+# Testing
+
+How chatpop is tested, and what each suite is responsible for (I-23). All suites run in CI
+(`.github/workflows/ci.yml`) without secrets and without requests to third-party services.
+
+| Suite | Command | Runs in | Covers |
+|---|---|---|---|
+| Unit | `pnpm test:unit` | Node | Pure logic: protocol schemas, matching engine, relay, expiry, rate limits, session tokens, Turnstile Siteverify (mocked `fetch`) |
+| Components | `pnpm test:client` | happy-dom | React screens and the client state machine with a fake WebSocket; accessibility (axe-core) |
+| Integration: Workers | `pnpm test:integration` | workerd (Workers Vitest integration) | Worker routes and the Coordinator Durable Object over real WebSockets: matching races, relay isolation, malformed frames, lifecycle, expiry via `runDurableObjectAlarm`, rate limits, block / report, hibernation restore, nothing stored or logged |
+| Integration: routing | `pnpm test:integration` | Node + local workerd | The Static Assets router (SPA fallback vs. Worker-first paths), headers of a production build |
+| End-to-end | `pnpm test:e2e` | Playwright + Chromium against `vite` dev | Real browsers through the real SPA, Worker and Durable Object |
+
+`pnpm test` runs every Vitest suite; the E2E suite is separate because it needs a browser.
+
+## End-to-end tests (Playwright)
+
+`playwright.config.ts` starts the Vite dev server (`@cloudflare/vite-plugin` runs the Worker and the Durable Object
+in workerd on the same origin) on port 5199 with fixed test values from `tests/e2e/env.ts`: a test-only
+`SESSION_SECRET` and Cloudflare's published "always passes" Turnstile test secret. It never reuses a running
+`pnpm dev`. A local `.dev.vars` is not needed.
+
+Every user is its own browser context, i.e. its own cookie jar and anonymous session, so a test with several
+users is several independent browsers. Tests run one at a time: they share the single Matching Coordinator, and
+parallel tests would pair with each other's users.
+
+**No third-party requests.** Each context aborts every request that does not go to the local server and fails
+the test if there was any (`tests/e2e/fixtures.ts`). The start flow's two contacts with Cloudflare's challenge
+service are replaced in the browser only:
+
+1. the Turnstile script is answered with a stub widget that hands the app the published dummy token;
+2. `POST /api/session` is answered by the fixture, after checking it carries that token, with the `Set-Cookie`
+   the Worker would send (a token signed with the E2E `SESSION_SECRET`), because the real route would call
+   Siteverify.
+
+Everything after that is real: the `GET /api/session` preflight, the WebSocket upgrade with its Origin and session
+checks, matching, relay, typing, block / report and every end of a chat. Turnstile and Siteverify themselves are
+tested in the unit and Workers suites with a mocked `fetch`; the production build's refusal of test keys in
+`tests/integration/routing`.
+
+Scenarios: two browsers match, chat (markup shown as text, never interpreted) and end the chat; a partner closing
+the browser; report and block from the chat, after which the blocked pair waits instead of meeting again while a
+third user still matches; a second tab taking the session over; six simultaneous starts paired exactly once with
+every pair hearing only itself; malformed and forged frames from another browser (binary, non-JSON, unknown event,
+wrong state, guessed match id, client-chosen destination, wrong version → `4000`) leaving a running pair untouched.
+
+## Writing deterministic tests
+
+- No real-time sleeps where a clock can be injected (`now` parameters in pure code) or the alarm can be run
+  (`runDurableObjectAlarm`, with rows or sessions made due directly).
+- Before asserting that nothing arrived, complete a known round trip: a ping the Durable Object answers itself
+  (not byte-identical to the auto-responded heartbeat), or in E2E a message the partner is seen to receive. The DO
+  handles one frame at a time and each socket delivers in order, so anything sent earlier has arrived by then.
+- Absence checks use distinctive strings (`e2e-forged-text-must-never-arrive`), never short ids such as `m1` that a
+  random id could contain.
+- Copy is imported from the client's copy modules rather than repeated in selectors, so a wording change does not
+  silently weaken a test.
