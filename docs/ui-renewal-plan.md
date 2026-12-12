@@ -1,6 +1,6 @@
 # chatpop UI renewal — Claude Code Issue登録指示
 
-対象: micci184/chatpop（既存リポジトリ）。旧実装計画のデザイン節のみ本書と design-guidelines.md で上書きする。完全非営利・広告なし・OSS・Cloudflare構成・既存セキュリティ要件は維持。時間制限・リアクション・二択・オンライン人数・Live Typingは未確定、音声・画像・動画は対象外。
+対象: micci184/chatpop（既存リポジトリ）。旧実装計画のデザイン節のみ本書と design-guidelines.md で上書きする。完全非営利・広告なし・OSS・Cloudflare構成・既存セキュリティ要件は維持。時間制限・二択・オンライン人数・Live Typingは未確定（リアクションは POP Reactions として別途承認: docs/pop-reactions-plan.md）、音声・画像・動画は対象外。
 
 ## 今回の作業
 Issue登録のみ。実装、コミット、PR、デプロイ、既存Issueの無断クローズは行わない。git remote -v / gh auth status / gh repo view で対象確認。既存main・作業ブランチ・Issue（closed含む）・Milestone・ラベル・デザイン関連ファイルを確認し、旧I-05/I-13〜18/I-25/I-29等との重複を調査。重複する未完了Issueは内容の差分を追記して再利用、完了済みなら変更用の新Issueを作成。計画IDはGitHub実番号と区別。依存は実リンクへ変換。既存の進捗や本文を壊さない。必要なら UI Renewal milestone を作成。件数は既存Issueと照合後に確定する。
@@ -43,7 +43,7 @@ Acceptance: 画像と実装の整合、架空の動作や数値なし、公開�
 Testing: リンク・アセット確認、実通信によるデモ検証。
 
 ## 別Issue候補（今回は登録しない）
-3〜5分の会話上限、POPリアクション、二択ゲーム、オンライン人数、Live Typing。運営者が仕様を承認した後に別途設計する。特に時間制限はサーバーの期限管理、終了競合、アクセシビリティ、通報機能への影響を評価する。
+3〜5分の会話上限、二択ゲーム、オンライン人数、Live Typing。POPリアクションは承認済みで docs/pop-reactions-plan.md と Milestone「POP Reactions」で扱う。ほかは運営者が仕様を承認した後に別途設計する。特に時間制限はサーバーの期限管理、終了競合、アクセシビリティ、通報機能への影響を評価する。
 
 ## 共通の受入条件（2026-12-12 追記）
 ui-reference.pngを完成イメージとし、各画面IssueでPlaywrightによる実画面スクリーンショット（390px・1440px）を参考画像と並べて比較し、レイアウト・文字・余白・形状・情報階層の差分を修正してからPRに添付する。#70〜#75はpriority:P0で、この順に進める。本番公開前の法務・セキュリティ・運用要件（#29〜#36）は維持する。
