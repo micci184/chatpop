@@ -112,6 +112,7 @@ Sources of truth: `AGENTS.md` (rules), `docs/threat-model.md`, `docs/protocol.md
 ### Before deploying or publishing
 
 - `pnpm check:deploy` has no errors and every warning is accepted by the operator.
+- Every deploy and every publication step needs the operator's explicit approval (`.claude/skills/deploy`).
 - A public deployment starts with `EMERGENCY_STOP=on`; opening it needs the operator's recorded approval and the
   gates in `docs/implementation-plan.md` §14 and I-31–I-36 (legal, moderation, monitoring and cost).
 - Test environments are access-restricted and separated from production; unused test resources are removed.

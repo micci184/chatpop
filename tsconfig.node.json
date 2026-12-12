@@ -1,5 +1,6 @@
 {
-  // Node-side code: tool configs and tests that drive workerd from Node (Wrangler test harness).
+  // Node-side code: tool configs, tests that drive workerd from Node (Wrangler test harness), and the
+  // Agent Skills check, which reads the repository with node:fs.
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "lib": ["ES2023"],
@@ -7,5 +8,11 @@
     // scripts/ runs directly in Node (type stripping), which needs explicit `.ts` import extensions.
     "allowImportingTsExtensions": true
   },
-  "include": ["vite.config.ts", "vitest.config.ts", "tests/integration/routing", "scripts"]
+  "include": [
+    "vite.config.ts",
+    "vitest.config.ts",
+    "tests/integration/routing",
+    "tests/unit/skills.test.ts",
+    "scripts"
+  ]
 }
