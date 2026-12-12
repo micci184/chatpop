@@ -55,9 +55,10 @@ imports from it, never the other way round.
 | Per-connection state (below) | WebSocket attachment | Connection |
 | Queue order, pair index | In-memory, rebuilt from attachments | Until hibernation / eviction |
 | Session: `sessionId` + expiry, HMAC-signed (ADR-007) | The browser's cookie only; no server-side record | `LIMITS.sessionTtlMs` |
-| Block records: pair of `sessionId`s | DO SQLite (I-21) | Lifetime of the blocking session |
-| Explicit reports | Defined by I-21 (content, TTL, access) | I-21 |
-| Per-session limit state: message / typing / report counters, requeue cooldown (`lastQueueExitAt`) | DO, keyed by `sessionId` (in memory, persisted to DO SQLite so it survives hibernation; mechanism: I-20) | Session; deleted at `sessionExpiresAt` |
+| Block records: blocker and blocked `sessionId` (table `blocks`, see "Blocks and reports") | DO SQLite (I-21) | Until the blocking session expires; deleted by the expiry alarm |
+| Explicit reports: reason, `matchId`, reporter and reported `sessionId` (table `reports`) | DO SQLite (I-21) | `LIMITS.reportTtlMs` (30 days, provisional); deleted by the expiry alarm |
+| Per-session limit state: message / typing counters, requeue cooldown (`lastQueueExitAt`) | DO, keyed by `sessionId` (in memory, persisted to DO SQLite so it survives hibernation; mechanism: I-20) | Session; deleted at `sessionExpiresAt` |
+| Per-session report limit | Counted from the session's rows in `reports` (no separate counter) | As the reports |
 | Message bodies | **Nowhere** | Relayed in memory only |
 
 ### Connection attachment
@@ -103,10 +104,14 @@ WebSocket, never by `sessionId`, so ending an old connection cannot touch a newe
   one connection plus those that are excluded from each other, because a join pairs at once whenever it can.
 - **Eligible** means `WAITING`, not past `queueExpiresAt`, still available (the DO: socket `OPEN` and not ended, so a
   waiter whose close event has not run yet is never picked), not the joiner itself, not another connection of the
-  same session, and not excluded by the I-21 predicate in either direction (`PairExclusion`; the default excludes
-  nothing). Expired waiters are skipped here and removed with `queue.left{expired}` by `expireWaiters` (I-12).
-- **Previous partner.** Two sessions whose chat just ended can be matched again at once if both search again.
-  Avoiding the immediate previous partner (plan F-07 "new partner") is deferred to a later issue (I-21 or I-16).
+  same session, and not separated by a block in either direction (`PairExclusion`, supplied by the DO from the
+  `blocks` table once per join, I-21). Expired waiters are skipped here and removed with `queue.left{expired}` by
+  `expireWaiters` (I-12).
+- **Previous partner (decided in I-21: not avoided).** Two sessions whose chat just ended can be matched again if
+  both search again and nobody else is eligible. Plan F-07 only asks for a new search, and with the MVP's few
+  concurrent users avoiding the previous partner would leave both waiting until the queue timeout instead of
+  matching. A user who does not want to meet that partner again blocks them, which excludes the pair for the
+  blocking session's lifetime. Selection stays uniformly random (CSPRNG) among the eligible waiters either way.
 - **Answers.** An accepted `queue.join` always gets `queue.waiting` first; when a partner is found in the same step,
   both sides then get `match.found` with the same `matchId` (`crypto.randomUUID()`, never reused).
 - **Queue cap.** `queue_full` (with `LIMITS.queueFullRetryAfterMs`) applies only to a join that would have to wait
@@ -134,7 +139,7 @@ Every end of a chat is one pure transition, `endChat(state, key, { self, partner
 | `chat.leave` for the current match | `leave` | `chat.ended{left}` | `chat.ended{partner_left}` |
 | Close, error, `session_replaced`, `session_expired` (alarm or frame), invalid attachment | `removeConnection` (DO `endConnection`) | — (connection gone) | `chat.ended{partner_disconnected}` |
 | Broken pair found at restore | `restore` | each remaining side: `chat.ended{partner_disconnected}` | |
-| `chat.block` during a chat (I-21 hook) | `endChat` | `chat.ended{blocked}` | `chat.ended{partner_left}` |
+| `chat.block` during a chat (I-21) | `endChat` | `chat.ended{blocked}`, then `chat.blocked` | `chat.ended{partner_left}` |
 
 - **No half-commits.** `apply` writes every changed attachment before it adopts the new state and sends. A socket
   whose attachment cannot be read or written gets none of the transition's events and is ended at once (`4500`), so
@@ -197,17 +202,77 @@ session expiry of the live connections or `queueExpiresAt` of the waiters in `st
   chat ends with the partner's `chat.ended{partner_disconnected}`; an `ENDED` side's `lastMatchId` /
   `lastPartnerSessionId` go with its record, and the socket's attachment becomes the ended marker); (2) records memory
   still holds for a socket that is not live (not `OPEN`, ended or unreadable) are swept like a lost connection, so a
-  missed close event cannot leave an orphaned queue entry or half pair; (3) expired waiters get `queue.left{expired}`.
+  missed close event cannot leave an orphaned queue entry or half pair; (3) expired waiters get `queue.left{expired}`;
+  (4) blocks and reports past `expires_at` are deleted.
   A late, early or repeated alarm is harmless: what is not due stays, what was handled is no longer due.
 - **Frames check too.** Every frame first ends its own connection if its session expired and expires every due waiter,
   so answers never depend on alarm timing: an expired waiter is never matched (selection also skips it) or counted
   toward `queue_full`, and a `queue.cancel` crossing the timeout gets `queue.left{expired}` then `invalid_state`.
-- **Nothing else grows.** All server state is per connection (memory + attachment) and goes with the connection; the
-  only DO storage in use is the alarm. Per-session limit state (I-20) must be deleted at `sessionExpiresAt` through this
-  same alarm, and a queue expiry counts as leaving the queue for the requeue cooldown (hook in `expireQueue`).
+- **Nothing else grows.** All matching state is per connection (memory + attachment) and goes with the connection.
+  The only DO storage besides the alarm is the `blocks` / `reports` tables (I-21), both bounded, whose `expires_at`
+  deadlines are multiplexed into the same alarm (`SafetyStore.nextExpiry`) and deleted by its run (step 4,
+  `purgeExpired`). Per-session limit state (I-20) must be deleted at `sessionExpiresAt` through this same alarm, and a
+  queue expiry counts as leaving the queue for the requeue cooldown (hook in `expireQueue`).
 - **Not detected:** a client that vanished without the edge ever closing its socket. Heartbeats are auto-responded, so
   such a socket stays until the edge closes it or its session expires (24 h). Heartbeat-based sweeping
   (`getWebSocketAutoResponseTimestamp`) would need periodic wake-ups and is left for later if this is seen in practice.
+
+### Blocks and reports (I-21)
+
+Both act on the target match of protocol §5 rule 1 (the current match while `MATCHED`, the last one while `ENDED`),
+and the other party is always taken from the server's own record (`partnerSessionId` / `lastPartnerSessionId`), never
+from the client. They are kept in the Coordinator's SQLite storage by `SafetyStore`
+(`src/server/durable-objects/safety-store.ts`), read and written synchronously so blocks can be consulted inside a
+matching transition. The tables are created on the first block or report; an object that never had one stores nothing.
+
+**Block** (`chat.block`). The block is stored first; if that fails the event is answered `internal_error` and the chat
+goes on. During a chat, `endChat` then ends it (sender `chat.ended{blocked}`, partner `chat.ended{partner_left}`), and
+the sender gets `chat.blocked`. Blocking again is idempotent. Matching never pairs two sessions with a block between
+them in either direction, for any of their connections (a block is per session, so a reload or second tab does not
+lift it).
+
+| `blocks` column | Content |
+|---|---|
+| `blocker_session_id` | Internal `sessionId` of the blocking session |
+| `blocked_session_id` | Internal `sessionId` of the blocked session |
+| `created_at` | When the block was stored (epoch ms) |
+| `expires_at` | The blocker's `sessionExpiresAt`: after it that `sessionId` can never connect again |
+
+Bound: `LIMITS.blockMaxPerSession` (100) rows per blocker; a further block replaces that session's oldest block, so
+blocking never fails. A session needs that many matches to get there.
+
+**Report** (`chat.report`). Stored only on that explicit user action; it does not end the chat. Checks, in order:
+a second report by the same session for the same match is acked (`chat.reported`) and changes nothing; over
+`LIMITS.reportRate` (5 per hour per session, counted from the session's stored reports, so reconnecting does not reset
+it) → `rate_limited`; `LIMITS.reportMaxStored` (10,000) reports already stored → `rate_limited` with
+`LIMITS.reportStoreFullRetryAfterMs`, and one log line `{event:"report_rejected", category:"store_full"}` for the
+operator. Otherwise the row is stored and the sender gets `chat.reported`, which says nothing about any outcome.
+
+| `reports` column | Content |
+|---|---|
+| `id` | Fresh random UUID, the operator's handle for one report (not the `matchId`) |
+| `created_at` / `expires_at` | When it was filed; `created_at + LIMITS.reportTtlMs` (30 days, provisional) |
+| `reason` | The `ReportReason` enum value the user chose |
+| `match_id` | The reported match; ties together reports both sides filed about the same chat |
+| `reporter_session_id` | Internal `sessionId` of the reporting session (report-abuse review, rate limit) |
+| `reported_session_id` | Internal `sessionId` of the reported session (several reports against one session) |
+
+Not stored, by design: message bodies or any part of the conversation, `clientMsgId`s, free text, session tokens or
+cookies, Turnstile tokens, IPs, user agents or any other attribute. A `sessionId` is not a credential (ADR-007) and
+links to nothing outside chatpop; after the session expires (24 h) it only groups reports. What a report says is the
+reporter's claim: it is not verified and the service does not present it as established.
+
+**Retention and deletion.** Every row is deleted by the single expiry alarm (I-12) once `expires_at` has passed: the
+alarm is always armed for the earliest of all deadlines, including the earliest `expires_at` in either table, and a
+run deletes everything due. Deleting a single report earlier is a `DELETE FROM reports WHERE id = ?` by the operator.
+
+**Operator access.** There is no HTTP endpoint, route or admin UI for blocks or reports, and the Coordinator answers
+nothing but the Worker's internal connect request; the Worker exposes no path to them (tested). Reports are read only
+by people who are members of the operator's Cloudflare account with access to its Durable Objects, through the
+Cloudflare dashboard's storage viewer for SQLite-backed Durable Objects (the single `MatchingCoordinator` instance),
+for example `SELECT id, created_at, reason, match_id, reported_session_id FROM reports ORDER BY created_at`. Access
+is governed by Cloudflare account membership and roles, not by chatpop. Who reviews reports, how often, and what
+action follows is the moderation workflow (I-33); the privacy and legal review of this data is I-31.
 
 ## Architecture decision records
 

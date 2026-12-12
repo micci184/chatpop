@@ -37,7 +37,9 @@ Vulnerabilities are reported privately (SECURITY.md / GitHub Private Vulnerabili
 | Text spoofing and invisible messages (bidi overrides such as RLO, control characters, separators, deprecated format characters, noncharacters, hidden ASCII in tag characters, messages made only of invisible characters, line-break flooding) | Rejected by `MessageTextSchema` / `findTextProblem` (visible-character requirement, line-break cap); bubbles use `dir="auto"` + `unicode-bidi: plaintext` | protocol §3 |
 | Inconsistent state after hibernation | Attachments restored and validated; inconsistent connections are ended (`partner_disconnected`); the expiry alarm sweeps records whose socket is no longer live | ADR-003, I-07/I-12 |
 | Multi-tab confusion / session sharing | One active connection per session, newest wins, old one closed with `session_replaced` | protocol §7 |
-| Abuse of reporting | Reports allowed only for the current or last match of the reporting session; rate-limited; restricted storage, TTL and access; operator review | I-21/I-33 |
+| Abuse of reporting | Reports allowed only for the current or last match of the reporting session (partner taken from server state); one per match; `LIMITS.reportRate` per session and a global cap `LIMITS.reportMaxStored`; minimal fields (no conversation, tokens or IPs); deleted after `LIMITS.reportTtlMs` by the expiry alarm; no HTTP path, readable only through the operator's Cloudflare account; operator review | architecture.md "Blocks and reports", I-21/I-33 |
+| Report store as a target (pairing data, pseudonymous ids) | Holds only internal `sessionId`s, `matchId`, reason and times; nothing links a `sessionId` to a person, cookie or IP; bounded and time-limited; not reachable from any endpoint | architecture.md "Blocks and reports", I-21 |
+| Re-pairing with a blocked partner | Blocks keyed by `sessionId` (not connection), checked in both directions inside the matching transition; stored in DO SQLite so they survive hibernation and reconnects | architecture.md "Blocks and reports", I-21 |
 | Retaliation against blockers | The blocked side sees `partner_left`, indistinguishable from a normal leave | protocol §5 |
 | Partner identification | No partner identifier, IP, location or session id is ever sent; `matchId` is random per chat; the partner's internal `sessionId` stays server-side | protocol §3 |
 | Limit evasion by reconnecting / opening tabs | Rate counters and requeue cooldown are keyed by `sessionId`, not by connection | architecture.md, I-20 |
@@ -51,7 +53,12 @@ Vulnerabilities are reported privately (SECURITY.md / GitHub Private Vulnerabili
 - Blocking is tied to anonymous sessions; clearing cookies or a new Turnstile pass evades it.
 - Infrastructure providers may process IP addresses; chatpop does not claim absolute anonymity or end-to-end encryption.
 - A user can copy or screenshot a conversation; "not stored" refers to chatpop's servers only.
-- Reports reflect what the reporter submits; their authenticity is not overstated.
+- Reports reflect what the reporter submits; their authenticity is not overstated, and since no conversation text is
+  stored the operator cannot verify a report's content.
+- The previous partner is not avoided by matching (only blocked partners are); two sessions that both search again
+  right after a chat may meet again (architecture.md "Matching").
+- A block is evaded by the blocked person starting a new session (new Turnstile pass, cleared cookies); a blocker
+  with more than `LIMITS.blockMaxPerSession` blocks loses the oldest one.
 - A single Coordinator DO is a throughput limit and a single point of failure (ADR-001).
 - Block and report are only possible for the current or last match on the same connection. After a reload, reconnect
   or second tab (ADR-004/005) the previous partner can no longer be blocked or reported, because nothing about past

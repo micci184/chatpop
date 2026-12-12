@@ -87,7 +87,7 @@ export type Transition<K> = Applied<K> | Rejection;
  */
 export type PairExclusion = (sessionId: string, otherSessionId: string) => boolean;
 
-/** Default exclusion until I-21: none. */
+/** Excludes nothing (tests and tools; the DO supplies blocks from its `blocks` table, I-21). */
 export const noExclusion: PairExclusion = () => false;
 
 /**
@@ -237,7 +237,7 @@ export interface ChatEndReasons {
  * The one transition that ends a chat (I-10): `key`'s pair is removed from the index and both sides
  * become `ENDED` in the same step, each keeping the match as `lastMatchId` / `lastPartnerSessionId` for
  * block / report (protocol §5, §8). Every end goes through here — `chat.leave` (`leave`), a lost
- * connection (`removeConnection`) and, in I-21, `chat.block` with `{ self: "blocked", partner:
+ * connection (`removeConnection`) and `chat.block` (I-21, DO) with `{ self: "blocked", partner:
  * "partner_left" }` — so `chat.ended` is sent at most once per side and match: afterwards neither side
  * is `MATCHED` any more, so a second end, a late close or a crossing `chat.send` finds nothing to end
  * or relay. Events are ordered self first, then partner.

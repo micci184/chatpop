@@ -240,11 +240,12 @@ Rejected events never change state. After decoding (§6), the server authorizes 
 | `chat.send` | `matchId`, `clientMsgId`, `text` | `MATCHED`, current match | Partner gets `chat.message`; sender gets `chat.ack`. Over `LIMITS.messageRate` → `rate_limited`. |
 | `chat.typing` | `matchId`, `typing: boolean` | `MATCHED`, current match | Partner gets `chat.typing`. Clients send at most one per `LIMITS.typingMinIntervalMs`; the server forwards at most one per connection and match per `typingMinIntervalMs − typingIntervalToleranceMs` and drops the excess silently (no answer). Also dropped silently if the partner's connection is already closing. Never stored or logged. |
 | `chat.leave` | `matchId` | `MATCHED`, current match | Both → `ENDED`: sender `chat.ended{left}`, partner `chat.ended{partner_left}` |
-| `chat.block` | `matchId` | `MATCHED` current match, or `ENDED` with `matchId` = last match | Records the block (I-21). If the chat is active: sender `chat.ended{blocked}`, partner `chat.ended{partner_left}`. Then sender `chat.blocked`. |
-| `chat.report` | `matchId`, `reason` | same as `chat.block` | Records the report (I-21). Sender `chat.reported`. Does not end the chat. Report limits → `rate_limited`. |
+| `chat.block` | `matchId` | `MATCHED` current match, or `ENDED` with `matchId` = last match | Records the block (I-21). If the chat is active: sender `chat.ended{blocked}`, partner `chat.ended{partner_left}`. Then sender `chat.blocked`. Repeating it is acked again. The two sessions are never paired again while the blocking session lives. |
+| `chat.report` | `matchId`, `reason` | same as `chat.block` | Records the report (I-21). Sender `chat.reported`. Does not end the chat. A repeat for the same match is acked without storing anything. Over `LIMITS.reportRate` per session, or while `LIMITS.reportMaxStored` reports are stored → `rate_limited`. |
 
-`reason` ∈ `spam | harassment | sexual_content | hate_speech | child_safety | dangerous_or_illegal | other`
-(initial list; I-21 decides what a report stores).
+`reason` ∈ `spam | harassment | sexual_content | hate_speech | child_safety | dangerous_or_illegal | other`.
+A report stores only the reason, the `matchId`, the two internal `sessionId`s and its times, never any part of the
+conversation, and is deleted after `LIMITS.reportTtlMs` (architecture.md "Blocks and reports").
 
 ### Server → client
 
@@ -361,6 +362,9 @@ tabs); they show "chatpop is open in another tab".
 | Typing indicator | `typingTtlMs` | Receiver clears it locally (also on a partner message, `typing:false` and `chat.ended`); the server keeps no typing state to expire |
 | Requeue cooldown | `requeueCooldownMs` (3 s) | `queue.join` before it → `rate_limited` + `retryAfterMs`. Counted per session, so it survives a new tab or reconnect. |
 | Heartbeat | `pingIntervalMs` / `pongTimeoutMs` | Client treats the connection as lost |
+| Report rate | `reportRate` (5 per hour per session, provisional) | `chat.report` → `rate_limited` + `retryAfterMs` until enough of the session's reports are older than the window. Counted per session. |
+| Stored report | `reportTtlMs` (30 days, provisional) | Deleted by the DO alarm (server-side only, nothing is sent) |
+| Block | the blocking session's `sessionExpiresAt` | Deleted by the DO alarm; the two sessions may then meet again only if the blocked one still exists |
 
 A `matchId` dies when its chat ends. It is still accepted for `chat.block` / `chat.report` while the session is
 `ENDED` with that `lastMatchId`, and never after the next `queue.join` or a reconnect (a known limitation: blocking

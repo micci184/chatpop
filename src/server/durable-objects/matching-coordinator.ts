@@ -17,6 +17,7 @@ import {
   cancel,
   earliestQueueExpiry,
   emptyMatchingState,
+  endChat,
   expireWaiters,
   type JoinContext,
   join,
@@ -25,8 +26,8 @@ import {
   newMatchId,
   nextDeadline,
   noCooldown,
-  noExclusion,
   OVERDUE_RETRY_MS,
+  type PairExclusion,
   partnerOf,
   relay,
   relayTyping,
@@ -53,6 +54,7 @@ import {
   readSocket,
   writeAttachment,
 } from "./connection";
+import { type SafetyLimits, SafetyStore } from "./safety-store";
 
 /**
  * Why a connection ended. Every cause is a real connection loss (ADR-004): the queue entry or chat
@@ -85,7 +87,8 @@ export type ConnectionEndCause = "closed" | "error" | "replaced" | "expired" | "
  * changed socket (both sides of a pair) and sends the resulting events in one synchronous step. There is
  * no `await` between reading and writing matching state, so the input gate cannot interleave another
  * event in the middle and no connection can be paired twice. Keep it that way: hooks called from a
- * transition (exclusion for I-21, cooldown for I-20) must be synchronous, using in-memory data.
+ * transition (block exclusion, I-21; cooldown, I-20) must be synchronous, using in-memory data or the
+ * synchronous DO SQLite API.
  *
  * Hibernation vs. connection loss: when the runtime evicts this object while sockets are open
  * (hibernation), the sockets stay connected and the next event re-runs the constructor, which restores
@@ -106,7 +109,14 @@ export type ConnectionEndCause = "closed" | "error" | "replaced" | "expired" | "
  * due at that moment, so a late or repeated alarm is harmless. The same checks run when a frame arrives
  * (session expiry for the sender, queue expiry for everyone), so the answer to an event never depends on
  * whether the alarm has run yet: an expired waiter is never matched and its `queue.cancel` is too late.
- * Nothing else is stored: no DO storage keys exist besides the alarm.
+ * Blocks and reports (I-21) are the only rows in DO storage besides the alarm (`SafetyStore`, SQLite, read and
+ * written synchronously). Their `expires_at` deadlines are multiplexed into the same alarm, which deletes them.
+ *
+ * Block / report (I-21): both target the current match while `MATCHED` or the last one while `ENDED`. A block
+ * is stored first and then, during a chat, ends it through `endChat` (sender `chat.ended{blocked}`, partner
+ * `chat.ended{partner_left}`), then the sender gets `chat.blocked`. Matching never pairs two sessions with a block
+ * between them in either direction (`joinContext`). A report is stored (or refused by its limits) without
+ * changing matching state, and the sender gets `chat.reported`.
  *
  * Never store or log chat message bodies, tokens, cookies, secrets or raw IPs in this object's
  * storage, WebSocket attachments or logs.
@@ -135,8 +145,26 @@ export class MatchingCoordinator extends DurableObject<Env> {
    */
   private nextQueueExpiry: number | null = null;
 
+  /** Block and report records (I-21) in this object's SQLite storage. */
+  private readonly safety: SafetyStore;
+
+  /**
+   * Report and block limits (`LIMITS`).
+   *
+   * @internal Test seam only, like `queueTimeoutMs`: integration tests shorten the report TTL or rate on
+   * their own instance. Production code never assigns it.
+   */
+  safetyLimits: SafetyLimits = {
+    reportRate: LIMITS.reportRate,
+    reportTtlMs: LIMITS.reportTtlMs,
+    reportMaxStored: LIMITS.reportMaxStored,
+    reportStoreFullRetryAfterMs: LIMITS.reportStoreFullRetryAfterMs,
+    blockMaxPerSession: LIMITS.blockMaxPerSession,
+  };
+
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
+    this.safety = new SafetyStore(ctx.storage.sql);
     // Answered by the runtime without waking a hibernated object (protocol §3 "Heartbeat").
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING_FRAME, PONG_FRAME));
     this.restoreConnections();
@@ -219,7 +247,8 @@ export class MatchingCoordinator extends DurableObject<Env> {
    * `chat.ended{partner_disconnected}`, an `ENDED` side's last match is dropped with its record);
    * (2) connections memory still holds although their socket is no longer live are swept like a lost
    * connection, so no orphaned queue entry or half pair outlives a missed close event; (3) waiters past
-   * `queueExpiresAt` get `queue.left{expired}` and return to `IDLE`. Idempotent: nothing is handled twice.
+   * `queueExpiresAt` get `queue.left{expired}` and return to `IDLE`; (4) blocks and reports past `expires_at`
+   * are deleted (I-21). Idempotent: nothing is handled twice.
    */
   override async alarm(): Promise<void> {
     const now = Date.now();
@@ -229,12 +258,14 @@ export class MatchingCoordinator extends DurableObject<Env> {
     }
     this.sweepOrphans();
     this.expireQueue(now);
+    this.safety.purgeExpired(now);
     await this.scheduleExpiryAlarm(now);
   }
 
   /**
-   * Arm the alarm for the earliest session expiry (live attachments, as `alarm` reads them) or queue
-   * expiry (memory, as `expireQueue` reads it), or clear it if there is none. Writes only when the
+   * Arm the alarm for the earliest session expiry (live attachments, as `alarm` reads them), queue
+   * expiry (memory, as `expireQueue` reads it) or block / report expiry (storage, as `purgeExpired` reads
+   * it), or clear it if there is none. Writes only when the
    * deadline changed, so it is cheap to call after every transition.
    *
    * `afterRunAt` is set by `alarm` once it has handled everything due at that time. A deadline that is
@@ -248,6 +279,8 @@ export class MatchingCoordinator extends DurableObject<Env> {
       const attachment = this.liveAttachment(ws);
       if (attachment) sessionExpiries.push(attachment.sessionExpiresAt);
     }
+    const stored = this.safety.nextExpiry();
+    if (stored !== null) sessionExpiries.push(stored);
     let next = nextDeadline(sessionExpiries, this.matching);
     if (afterRunAt !== undefined && next !== null && next <= afterRunAt) {
       console.error(
@@ -269,6 +302,7 @@ export class MatchingCoordinator extends DurableObject<Env> {
 
   override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     const before = this.matching;
+    const stored = this.safety.revision;
     try {
       this.receive(ws, message);
     } catch (err) {
@@ -276,8 +310,11 @@ export class MatchingCoordinator extends DurableObject<Env> {
       console.error(JSON.stringify({ event: "ws_message_failed", category: errorCategory(err) }));
       this.send(ws, errorEvent("internal_error"));
     }
-    // A join adds a queue deadline; a cancel, match, end or expiry removes one. Relaying changes nothing.
-    if (this.matching !== before) await this.scheduleExpiryAlarm();
+    // A join adds a queue deadline; a cancel, match, end or expiry removes one; a stored block or report
+    // adds its `expires_at`. Relaying changes nothing.
+    if (this.matching !== before || this.safety.revision !== stored) {
+      await this.scheduleExpiryAlarm();
+    }
   }
 
   override async webSocketClose(ws: WebSocket, _code: number, _reason: string): Promise<void> {
@@ -328,7 +365,7 @@ export class MatchingCoordinator extends DurableObject<Env> {
       return;
     }
     try {
-      this.handleEvent(ws, decoded.event);
+      this.handleEvent(ws, attachment, decoded.event);
     } catch (err) {
       // Never log the event: it may carry message text. Echo `rejected` / `clientMsgId` so the client
       // can settle the event (a `chat.send` would otherwise stay "sending").
@@ -381,14 +418,14 @@ export class MatchingCoordinator extends DurableObject<Env> {
    * events against the target match (`stale_match`), then queue events against the state
    * (`invalid_state`), then limits (`rate_limited`, `queue_full`).
    */
-  private handleEvent(ws: WebSocket, event: ClientEvent): void {
+  private handleEvent(ws: WebSocket, attachment: ConnectionAttachment, event: ClientEvent): void {
     switch (event.type) {
       case "ping":
         // A ping that is not byte-identical to PING_FRAME reaches the object; answer it ourselves.
         safeSend(ws, PONG_FRAME);
         return;
       case "queue.join":
-        this.transition(ws, event.type, join(this.matching, ws, this.joinContext()));
+        this.transition(ws, event.type, join(this.matching, ws, this.joinContext(attachment)));
         return;
       case "queue.cancel":
         this.transition(ws, event.type, cancel(this.matching, ws));
@@ -457,26 +494,68 @@ export class MatchingCoordinator extends DurableObject<Env> {
           // Dropped (throttled, or the partner is going away): silently, per protocol §5.
           return;
         }
-        // TODO(I-21 block / report): handle the event for the target match. I-21 ends an
-        // active chat on block with `endChat(state, ws, { self: "blocked", partner: "partner_left" })`.
-        // Until then it is refused without changing state.
-        this.send(ws, errorEvent("internal_error", details));
+        // Block / report: the partner of the target match, from server state only (never from the client).
+        const partnerSessionId =
+          record?.state === "MATCHED" ? record.partnerSessionId : record?.lastPartnerSessionId;
+        if (!partnerSessionId) throw new Error("target match without partner");
+        const now = Date.now();
+        if (event.type === "chat.block") {
+          // Stored before anything changes: if the write fails, the event is answered `internal_error`
+          // and the chat goes on untouched.
+          this.safety.addBlock(
+            attachment.sessionId,
+            partnerSessionId,
+            attachment.sessionExpiresAt,
+            now,
+            this.safetyLimits.blockMaxPerSession,
+          );
+          const ended = endChat(this.matching, ws, { self: "blocked", partner: "partner_left" });
+          if (ended) this.apply(ended);
+          this.send(ws, { v: PROTOCOL_VERSION, type: "chat.blocked", matchId: event.matchId });
+          return;
+        }
+        const outcome = this.safety.fileReport(
+          {
+            reporterSessionId: attachment.sessionId,
+            reportedSessionId: partnerSessionId,
+            matchId: event.matchId,
+            reason: event.reason,
+            now,
+          },
+          this.safetyLimits,
+        );
+        if (outcome.kind === "recorded" || outcome.kind === "duplicate") {
+          this.send(ws, { v: PROTOCOL_VERSION, type: "chat.reported", matchId: event.matchId });
+          return;
+        }
+        if (outcome.kind === "store_full") {
+          // The operator must notice a full store; category only, no ids.
+          console.error(JSON.stringify({ event: "report_rejected", category: "store_full" }));
+        }
+        this.send(
+          ws,
+          errorEvent("rate_limited", { ...details, retryAfterMs: outcome.retryAfterMs }),
+        );
         return;
       }
     }
   }
 
   /** Inputs of `queue.join`. Everything a transition calls must be synchronous (class invariant). */
-  private joinContext(): JoinContext<WebSocket> {
+  private joinContext(joiner: ConnectionAttachment): JoinContext<WebSocket> {
+    const now = Date.now();
     return {
-      now: Date.now(),
+      now,
       queueTimeoutMs: this.queueTimeoutMs,
       queueMaxLength: LIMITS.queueMaxLength,
       queueFullRetryAfterMs: LIMITS.queueFullRetryAfterMs,
       randomIndex: secureRandomIndex,
       newMatchId,
-      // Hook for I-21: exclude blocked pairs (both directions) from candidate selection.
-      isExcluded: noExclusion,
+      // Blocks (I-21) keep both sides apart, whoever blocked whom.
+      isExcluded: blockExclusion(
+        joiner.sessionId,
+        this.safety.excludedPeers(joiner.sessionId, now),
+      ),
       // Hook for I-20: requeue cooldown per sessionId (`lastQueueExitAt`, protocol §8).
       requeueCooldownMs: noCooldown,
       // A waiter whose socket is closing (its webSocketClose has not run yet) must not be matched.
@@ -591,6 +670,14 @@ export class MatchingCoordinator extends DurableObject<Env> {
   private send(ws: WebSocket, event: ServerEvent): void {
     safeSend(ws, encodeEvent(event));
   }
+}
+
+/**
+ * The exclusion for one `queue.join`: `joiner`'s blocked / blocking peers, read once per join. The engine
+ * only asks about pairs that include the joiner (in both orders).
+ */
+function blockExclusion(joiner: string, peers: ReadonlySet<string>): PairExclusion {
+  return (a, b) => (a === joiner && peers.has(b)) || (b === joiner && peers.has(a));
 }
 
 /** `rejected` (and `clientMsgId` for `chat.send`) for an `error` answering `event`. */
