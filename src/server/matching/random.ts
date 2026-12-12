@@ -20,3 +20,8 @@ export function secureRandomIndex(n: number): number {
 export function newMatchId(): string {
   return crypto.randomUUID();
 }
+
+/** A new reaction id for `chat.reaction` (POP Reactions): a UUID v4 like `newMatchId`, never client-chosen. */
+export function newReactionId(): string {
+  return crypto.randomUUID();
+}

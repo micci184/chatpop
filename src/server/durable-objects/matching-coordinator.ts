@@ -24,11 +24,13 @@ import {
   leave,
   type MatchingState,
   newMatchId,
+  newReactionId,
   nextDeadline,
   OVERDUE_RETRY_MS,
   type PairExclusion,
   partnerOf,
   relay,
+  relayReaction,
   relayTyping,
   removeConnection,
   restore,
@@ -44,7 +46,9 @@ import {
   DEFAULT_RATE_LIMITS,
   emptyLimitState,
   type RateLimitConfig,
+  reactionRetryAfterMs,
   recordQueueExit,
+  recordReaction,
   recordReport,
   recordSend,
   recordViolation,
@@ -508,7 +512,7 @@ export class MatchingCoordinator extends DurableObject<Env> {
     try {
       this.handleEvent(ws, attachment, decoded.event, now);
     } catch (err) {
-      // Never log the event: it may carry message text. Echo `rejected` / `clientMsgId` so the client
+      // Never log the event: it may carry message text. Echo `rejected` / the client id so the client
       // can settle the event (a `chat.send` would otherwise stay "sending").
       console.error(JSON.stringify({ event: "ws_message_failed", category: errorCategory(err) }));
       this.send(ws, errorEvent("internal_error", rejectionDetails(decoded.event)));
@@ -644,7 +648,8 @@ export class MatchingCoordinator extends DurableObject<Env> {
       case "chat.typing":
       case "chat.leave":
       case "chat.block":
-      case "chat.report": {
+      case "chat.report":
+      case "chat.react": {
         const details = rejectionDetails(event);
         // Rule 1: the target is the current match, or for block / report in ENDED the last one.
         const record = this.matching.records.get(ws);
@@ -680,6 +685,32 @@ export class MatchingCoordinator extends DurableObject<Env> {
           }
           // Counted (and written) before the message goes out.
           if (this.updateLimits(ws, (l) => ({ state: recordSend(l, now, this.rateLimits) }))) {
+            for (const { to, event: out } of result.send) this.send(to, out);
+          }
+          return;
+        }
+        if (event.type === "chat.react") {
+          // Like `chat.send`: rule 3 after the match check, with one limit for every reaction kind
+          // (`reactionRate` + `reactionMinIntervalMs`). Only relayed reactions count; nothing is stored
+          // but their times in the session's limit state (never the kind, never an id).
+          const limits = this.liveAttachment(ws)?.limits ?? emptyLimitState();
+          const retryAfterMs = reactionRetryAfterMs(limits, now, this.rateLimits);
+          if (retryAfterMs > 0) {
+            this.reject(ws, "rate_limited", { ...details, retryAfterMs }, now);
+            return;
+          }
+          this.endBrokenPartner(ws);
+          const result = relayReaction(this.matching, ws, event, {
+            now,
+            isAvailable: (key) => this.liveAttachment(key) !== null,
+            newReactionId,
+          });
+          if (!result.ok) {
+            this.reject(ws, result.code, details, now);
+            return;
+          }
+          // Counted (and written) before the reaction goes out.
+          if (this.updateLimits(ws, (l) => ({ state: recordReaction(l, now, this.rateLimits) }))) {
             for (const { to, event: out } of result.send) this.send(to, out);
           }
           return;
@@ -943,9 +974,11 @@ function inQueueOrChat(record: { readonly state: string } | undefined): boolean 
   return record?.state === "WAITING" || record?.state === "MATCHED";
 }
 
-/** `rejected` (and `clientMsgId` for `chat.send`) for an `error` answering `event`. */
+/** `rejected` (and the client id of a `chat.send` / `chat.react`) for an `error` answering `event`. */
 function rejectionDetails(event: ClientEvent): ErrorDetails {
-  return event.type === "chat.send"
-    ? { rejected: event.type, clientMsgId: event.clientMsgId }
-    : { rejected: event.type };
+  if (event.type === "chat.send") return { rejected: event.type, clientMsgId: event.clientMsgId };
+  if (event.type === "chat.react") {
+    return { rejected: event.type, clientReactionId: event.clientReactionId };
+  }
+  return { rejected: event.type };
 }

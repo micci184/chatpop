@@ -35,6 +35,12 @@ export const SessionLimitStateSchema = z.strictObject({
    * Defaults to empty so limit state saved before I-21 still parses.
    */
   reports: z.array(TimestampSchema).max(LIMITS.reportRate.count).default([]),
+  /**
+   * Times of the relayed `chat.react`s inside the sliding window, oldest first (`LIMITS.reactionRate` and
+   * `reactionMinIntervalMs`, all reaction kinds together). Times only: never which reaction it was.
+   * Defaults to empty so limit state saved before POP Reactions still parses.
+   */
+  reactions: z.array(TimestampSchema).max(LIMITS.reactionRate.count).default([]),
   /** Accepted connections (`LIMITS.connectRate`). */
   connects: WindowCountSchema.nullable(),
   /** When the session last left the queue or a chat; starts the requeue cooldown. */
@@ -56,6 +62,9 @@ export interface RateLimitConfig {
   readonly violationRate: Rate;
   readonly connectRate: Rate;
   readonly reportRate: Rate;
+  readonly reactionRate: Rate;
+  readonly reactionMinIntervalMs: number;
+  readonly reactionIntervalToleranceMs: number;
   readonly requeueCooldownMs: number;
 }
 
@@ -66,6 +75,9 @@ export const DEFAULT_RATE_LIMITS: RateLimitConfig = {
   violationRate: LIMITS.violationRate,
   connectRate: LIMITS.connectRate,
   reportRate: LIMITS.reportRate,
+  reactionRate: LIMITS.reactionRate,
+  reactionMinIntervalMs: LIMITS.reactionMinIntervalMs,
+  reactionIntervalToleranceMs: LIMITS.reactionIntervalToleranceMs,
   requeueCooldownMs: LIMITS.requeueCooldownMs,
 };
 
@@ -74,6 +86,7 @@ export function emptyLimitState(): SessionLimitState {
     frames: null,
     sends: [],
     reports: [],
+    reactions: [],
     errors: null,
     violations: null,
     connects: null,
@@ -194,6 +207,39 @@ export function recordReport(
   return { ...state, reports: [...recent(state.reports, now, rate), now].slice(-rate.count) };
 }
 
+/**
+ * How long until one more `chat.react` is allowed; `0` if now. Two rules, shared by every reaction kind
+ * (so alternating kinds gains nothing): at most `reactionRate.count` per sliding `reactionRate.windowMs`,
+ * and at least `reactionMinIntervalMs - reactionIntervalToleranceMs` after the previous accepted reaction
+ * (the tolerance absorbs network jitter for a client that waits the full interval). Checking changes nothing: only
+ * relayed reactions are recorded (`recordReaction`). A previous reaction in the future (clock went
+ * backwards) keeps the interval closed until then (fail closed).
+ */
+export function reactionRetryAfterMs(
+  state: SessionLimitState,
+  now: number,
+  config: RateLimitConfig = DEFAULT_RATE_LIMITS,
+): number {
+  const byCount = slidingRetryAfterMs(state.reactions, now, config.reactionRate);
+  const interval = config.reactionMinIntervalMs - config.reactionIntervalToleranceMs;
+  const last = state.reactions.length > 0 ? Math.max(...state.reactions) : null;
+  const byInterval =
+    last === null || now - last >= interval
+      ? 0
+      : Math.max(1, last + interval - Math.max(now, last));
+  return Math.max(byCount, byInterval);
+}
+
+/** Record a relayed `chat.react`; keeps at most `reactionRate.count` times (no kind, no ids). */
+export function recordReaction(
+  state: SessionLimitState,
+  now: number,
+  config: RateLimitConfig = DEFAULT_RATE_LIMITS,
+): SessionLimitState {
+  const rate = config.reactionRate;
+  return { ...state, reactions: [...recent(state.reactions, now, rate), now].slice(-rate.count) };
+}
+
 /** Admission of one non-fatal `error` reply (`LIMITS.errorReplyRate`): `send` false means drop it. */
 export function admitErrorReply(
   state: SessionLimitState,
@@ -264,6 +310,9 @@ export function limitStateIdleAt(
   add(state.connects, config.connectRate);
   for (const at of state.sends) ends.push(at + config.messageRate.windowMs);
   for (const at of state.reports) ends.push(at + config.reportRate.windowMs);
+  for (const at of state.reactions) {
+    ends.push(at + Math.max(config.reactionRate.windowMs, config.reactionMinIntervalMs));
+  }
   if (state.lastQueueExitAt !== null) ends.push(state.lastQueueExitAt + config.requeueCooldownMs);
   return ends.length === 0 ? null : Math.max(...ends);
 }

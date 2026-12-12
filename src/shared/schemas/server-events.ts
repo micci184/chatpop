@@ -10,6 +10,8 @@ import {
   ProtocolErrorCodeSchema,
   ProtocolVersionSchema,
   QueueLeftReasonSchema,
+  ReactionIdSchema,
+  ReactionSchema,
   TimestampSchema,
 } from "./common";
 import { ProfileSchema } from "./profile";
@@ -99,6 +101,26 @@ export const ChatReportedEventSchema = z.strictObject({
   matchId: MatchIdSchema,
 });
 
+/** The server accepted and relayed a `chat.react` (answer to the sender). Not a delivery receipt. */
+export const ChatReactedEventSchema = z.strictObject({
+  v: ProtocolVersionSchema,
+  type: z.literal("chat.reacted"),
+  matchId: MatchIdSchema,
+  clientReactionId: ClientMessageIdSchema,
+  reaction: ReactionSchema,
+  sentAt: TimestampSchema,
+});
+
+/** The partner's POP reaction. `reactionId` is the server's, unique per relayed reaction. */
+export const ChatReactionEventSchema = z.strictObject({
+  v: ProtocolVersionSchema,
+  type: z.literal("chat.reaction"),
+  matchId: MatchIdSchema,
+  reactionId: ReactionIdSchema,
+  reaction: ReactionSchema,
+  sentAt: TimestampSchema,
+});
+
 /**
  * A rejected event or a server-side condition. `fatal` is fixed per code (FATAL_ERROR_CLOSE_CODES); `fatal: true` means the server closes the
  * connection right after this frame (see CloseCode); the client must reset to IDLE.
@@ -113,6 +135,8 @@ export const ErrorEventSchema = z
     rejected: ClientEventTypeSchema.optional(),
     /** Echoed for a rejected `chat.send`, so the client can mark that message as failed. */
     clientMsgId: ClientMessageIdSchema.optional(),
+    /** Echoed for a rejected `chat.react`, so the client knows which reaction was refused. */
+    clientReactionId: ClientMessageIdSchema.optional(),
     /** Required for `rate_limited` / `queue_full` / `server_busy`, absent otherwise. */
     retryAfterMs: DurationMsSchema.optional(),
   })
@@ -122,6 +146,13 @@ export const ErrorEventSchema = z
         code: "custom",
         path: ["fatal"],
         message: "fatal does not match the error code",
+      });
+    }
+    if (event.clientReactionId !== undefined && event.rejected !== "chat.react") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["clientReactionId"],
+        message: "clientReactionId is only echoed for a rejected chat.react",
       });
     }
     if ((event.retryAfterMs !== undefined) !== requiresRetryAfter(event.code)) {
@@ -145,6 +176,8 @@ export const ServerEventSchema = z.discriminatedUnion("type", [
   ChatEndedEventSchema,
   ChatBlockedEventSchema,
   ChatReportedEventSchema,
+  ChatReactedEventSchema,
+  ChatReactionEventSchema,
   ErrorEventSchema,
 ]);
 
@@ -160,6 +193,8 @@ export const SERVER_EVENT_TYPES = [
   "chat.ended",
   "chat.blocked",
   "chat.reported",
+  "chat.reacted",
+  "chat.reaction",
   "error",
 ] as const;
 

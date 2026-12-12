@@ -92,7 +92,7 @@ ACKは通常数十msで届くので体感の遅れは小さい。
 
 | 方向 | `type` | ペイロード（`v`・`type` 以外） |
 |---|---|---|
-| C→S | `chat.react` | `matchId`、`clientReactionId`（UUID）、`reaction`（`good \| heart \| pop`） |
+| C→S | `chat.react` | `matchId`、`clientReactionId`（`clientMsgId` と同じ形式。UUIDを推奨）、`reaction`（`good \| heart \| pop`） |
 | S→送信者 | `chat.reacted` | `matchId`、`clientReactionId`、`reaction`、`sentAt` |
 | S→相手 | `chat.reaction` | `matchId`、`reactionId`（サーバーが生成するUUID）、`reaction`、`sentAt` |
 
@@ -116,9 +116,10 @@ ACKは通常数十msで届くので体感の遅れは小さい。
 
 ### 設定値（暫定・`src/config/limits.ts` の `LIMITS` に集約し `LimitsSchema` で検証）
 
-| キー（案） | 初期値 | 意味 |
+| キー | 初期値 | 意味 |
 |---|---|---|
 | `reactionMinIntervalMs` | 700 | 同一セッションの受理済みリアクションの最短間隔 |
+| `reactionIntervalToleranceMs` | 200 | 通信の揺らぎの許容幅。サーバーは 500 ms から受理する（拒否は違反に数えるため）。クライアントは 700 ms 待つ |
 | `reactionRate` | `{ count: 5, windowMs: 10_000 }` | 任意の連続10秒（スライディングウィンドウ）で5回まで |
 | `reactionMaxConcurrent` | 3 | クライアントの同時描画数（送受信の合計） |
 | `reactionAnimationMs` | 1,500（1,200〜1,600で検証） | 演出の長さの上限 |

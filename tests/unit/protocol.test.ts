@@ -44,6 +44,9 @@ const validClientEvents: ClientEvent[] = [
   { v, type: "chat.leave", matchId: MATCH_ID },
   { v, type: "chat.block", matchId: MATCH_ID },
   { v, type: "chat.report", matchId: MATCH_ID, reason: "harassment" },
+  { v, type: "chat.react", matchId: MATCH_ID, clientReactionId: "r-1", reaction: "good" },
+  { v, type: "chat.react", matchId: MATCH_ID, clientReactionId: "r-2", reaction: "heart" },
+  { v, type: "chat.react", matchId: MATCH_ID, clientReactionId: "r-3", reaction: "pop" },
 ];
 
 const validServerEvents: ServerEvent[] = [
@@ -59,6 +62,22 @@ const validServerEvents: ServerEvent[] = [
   { v, type: "chat.ended", matchId: MATCH_ID, reason: "partner_disconnected" },
   { v, type: "chat.blocked", matchId: MATCH_ID },
   { v, type: "chat.reported", matchId: MATCH_ID },
+  {
+    v,
+    type: "chat.reacted",
+    matchId: MATCH_ID,
+    clientReactionId: "r-1",
+    reaction: "pop",
+    sentAt: 1,
+  },
+  {
+    v,
+    type: "chat.reaction",
+    matchId: MATCH_ID,
+    reactionId: "0b6f1a7e-2c3d-4e5f-8a9b-0c1d2e3f4a5b",
+    reaction: "heart",
+    sentAt: 1,
+  },
   {
     v,
     type: "error",
@@ -77,6 +96,15 @@ const validServerEvents: ServerEvent[] = [
     fatal: false,
     rejected: "chat.send",
     clientMsgId: "m-2",
+  },
+  {
+    v,
+    type: "error",
+    code: "rate_limited",
+    fatal: false,
+    rejected: "chat.react",
+    clientReactionId: "r-1",
+    retryAfterMs: 500,
   },
 ];
 
@@ -105,8 +133,8 @@ describe("client events: valid", () => {
   });
 
   it("accepts the heartbeat frame byte-for-byte", () => {
-    expect(PING_FRAME).toBe('{"v":2,"type":"ping"}');
-    expect(PONG_FRAME).toBe('{"v":2,"type":"pong"}');
+    expect(PING_FRAME).toBe('{"v":3,"type":"ping"}');
+    expect(PONG_FRAME).toBe('{"v":3,"type":"pong"}');
     expect(decodeClientEvent(PING_FRAME)).toEqual({ ok: true, event: { v, type: "ping" } });
     expect(decodeServerEvent(PONG_FRAME)).toEqual({ ok: true, event: { v, type: "pong" } });
   });
@@ -136,7 +164,7 @@ describe("client events: invalid", () => {
     });
   });
 
-  it.each([0, 1, 3, 1.5, -1])(
+  it.each([0, 1, 2, 4, 1.5, -1])(
     "rejects other numeric protocol version %j as unsupported",
     (version) => {
       expect(decodeClientEvent(frame({ v: version, type: "queue.join" }))).toEqual({
@@ -184,6 +212,27 @@ describe("client events: invalid", () => {
     { v, type: "chat.typing", matchId: MATCH_ID, typing: "yes" },
     { v, type: "chat.report", matchId: MATCH_ID },
     { v, type: "chat.report", matchId: MATCH_ID, reason: "dislike" },
+    { v, type: "chat.react", matchId: MATCH_ID, clientReactionId: "r" },
+    { v, type: "chat.react", matchId: MATCH_ID, clientReactionId: "r", reaction: "like" },
+    { v, type: "chat.react", matchId: MATCH_ID, clientReactionId: "r", reaction: "GOOD" },
+    { v, type: "chat.react", matchId: MATCH_ID, clientReactionId: "r", reaction: "👍" },
+    {
+      v,
+      type: "chat.react",
+      matchId: MATCH_ID,
+      clientReactionId: "r",
+      reaction: "<svg onload=alert(1)>",
+    },
+    {
+      v,
+      type: "chat.react",
+      matchId: MATCH_ID,
+      clientReactionId: "r",
+      reaction: "https://example.com/x.png",
+    },
+    { v, type: "chat.react", matchId: MATCH_ID, clientReactionId: "a b", reaction: "pop" },
+    { v, type: "chat.react", clientReactionId: "r", reaction: "pop" },
+    { v, type: "chat.react", matchId: MATCH_ID, clientReactionId: "r", reaction: "pop", to: "x" },
   ])("rejects missing or mistyped fields: $type", (event) => {
     expect(decodeClientEvent(frame(event))).toMatchObject({ ok: false, code: "invalid_event" });
   });
@@ -213,6 +262,29 @@ describe("client events: invalid", () => {
       expect(result).not.toHaveProperty("clientMsgId");
     },
   );
+});
+
+describe("reaction rejections", () => {
+  it("echoes a well-formed clientReactionId of an invalid chat.react, and only that", () => {
+    expect(
+      decodeClientEvent(
+        frame({ v, type: "chat.react", matchId: MATCH_ID, clientReactionId: "r-7", reaction: "x" }),
+      ),
+    ).toEqual({
+      ok: false,
+      code: "invalid_event",
+      rejected: "chat.react",
+      clientReactionId: "r-7",
+    });
+    const bad = decodeClientEvent(
+      frame({ v, type: "chat.react", matchId: MATCH_ID, clientReactionId: "a b", reaction: "x" }),
+    );
+    expect(bad).not.toHaveProperty("clientReactionId");
+    const other = decodeClientEvent(
+      frame({ v, type: "chat.typing", matchId: MATCH_ID, clientReactionId: "r-7" }),
+    );
+    expect(other).not.toHaveProperty("clientReactionId");
+  });
 });
 
 describe("message text", () => {
@@ -356,12 +428,12 @@ describe("server events", () => {
       ok: false,
       code: "unknown_event",
     });
-    expect(decodeServerEvent(frame({ v: 3, type: "pong" }))).toEqual({
+    expect(decodeServerEvent(frame({ v: 4, type: "pong" }))).toEqual({
       ok: false,
       code: "unsupported_version",
     });
     // A frame of the previous version (before the profile fields) is refused, not half-understood.
-    expect(decodeServerEvent(frame({ v: 1, type: "match.found", matchId: MATCH_ID }))).toEqual({
+    expect(decodeServerEvent(frame({ v: 2, type: "match.found", matchId: MATCH_ID }))).toEqual({
       ok: false,
       code: "unsupported_version",
     });
@@ -399,6 +471,14 @@ describe("server events", () => {
     ["non-fatal code marked fatal", { code: "invalid_state", fatal: true }],
     ["rate_limited without retryAfterMs", { code: "rate_limited", fatal: false }],
     ["server_busy without retryAfterMs", { code: "server_busy", fatal: true }],
+    [
+      "clientReactionId for another event",
+      { code: "stale_match", fatal: false, rejected: "chat.send", clientReactionId: "r-1" },
+    ],
+    [
+      "clientReactionId without rejected",
+      { code: "stale_match", fatal: false, clientReactionId: "r" },
+    ],
     [
       "retryAfterMs on a code that does not retry",
       { code: "invalid_event", fatal: false, retryAfterMs: 1 },
@@ -470,7 +550,7 @@ describe("websocketUrl", () => {
   });
 
   it("never carries the page's path, query or fragment", () => {
-    const page = new URL("https://chatpop.example/chat?gallery&v=3#x");
+    const page = new URL("https://chatpop.example/chat?gallery&v=4#x");
     const url = new URL(websocketUrl(page));
     expect(url.pathname).toBe("/api/ws");
     expect(url.search).toBe(WEBSOCKET_QUERY);

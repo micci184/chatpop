@@ -24,6 +24,17 @@ export const ClientMessageIdSchema = z
   .string()
   .regex(/^[A-Za-z0-9_-]{1,36}$/, "invalid client message id");
 
+/**
+ * Server-generated id of one relayed reaction (UUID v4), so the receiver can draw each reaction once.
+ * Never chosen by a client.
+ */
+export const ReactionIdSchema = z
+  .string()
+  .regex(
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+    "invalid reaction id",
+  );
+
 /** Server time as integer milliseconds since the Unix epoch. */
 export const TimestampSchema = z.int().nonnegative();
 
@@ -118,6 +129,13 @@ export const ChatEndedReasonSchema = z.enum([
   "partner_disconnected",
   "blocked",
 ]);
+
+/**
+ * POP reaction kinds (docs/pop-reactions-plan.md §2). Fixed, language-independent ids: the client maps
+ * them to its own icons and labels, and nothing else (text, markup, URLs) is ever accepted.
+ */
+export const REACTIONS = ["good", "heart", "pop"] as const;
+export const ReactionSchema = z.enum(REACTIONS);
 
 /** Initial report categories; I-21 may refine them (with a protocol version bump). */
 export const ReportReasonSchema = z.enum([

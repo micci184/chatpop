@@ -142,6 +142,11 @@ See [operations.md §1](operations.md#1-emergency-stop). For this workflow:
 publication approval. During a stop, prefer redeploying stopped (deploy skill §7, operations.md §1). Durable Object
 data and applied migrations do not roll back.
 
+Rolling back across a change that adds a field to the stored per-session limit state (for example `reactions`,
+added with POP Reactions) closes every connected socket: the older Worker's strict schema refuses the new field, so
+it treats those connection attachments as broken (`internal_error`, 4500) and discards the saved limit rows (they
+start empty again). Users reconnect and start over; plan such a rollback for a quiet time, or redeploy forward.
+
 Durable Object migrations in `wrangler.jsonc` are append-only and irreversible once deployed: a reviewer approving
 a deploy that adds one should know it.
 

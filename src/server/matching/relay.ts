@@ -101,3 +101,57 @@ export function relay<K>(
     ],
   };
 }
+
+export type ChatReactEvent = ClientEventOf<"chat.react">;
+
+export interface ReactionRelayContext<K> extends RelayContext<K> {
+  /** A fresh server-side reaction id (UUID v4); the client's `clientReactionId` is never forwarded. */
+  readonly newReactionId: () => string;
+}
+
+/**
+ * Route one validated `chat.react` (POP Reactions) from `from` to its partner, exactly like a `chat.send`:
+ * the destination comes from the pair index, a stale match or a partner going away is `stale_match`, and
+ * nothing is stored. The partner gets `chat.reaction` with a server `reactionId`; the sender gets
+ * `chat.reacted` with its own `clientReactionId`. Limits are checked by the caller before this.
+ */
+export function relayReaction<K>(
+  state: MatchingState<K>,
+  from: K,
+  event: ChatReactEvent,
+  ctx: ReactionRelayContext<K>,
+): RelayResult<K> {
+  const partner = resolvePartner(state, from, event.matchId, ctx.isAvailable);
+  if (!partner.ok) return STALE;
+  const { to } = partner;
+
+  const { matchId, clientReactionId, reaction } = event;
+  const sentAt = ctx.now;
+  return {
+    ok: true,
+    send: [
+      {
+        to,
+        event: {
+          v: PROTOCOL_VERSION,
+          type: "chat.reaction",
+          matchId,
+          reactionId: ctx.newReactionId(),
+          reaction,
+          sentAt,
+        },
+      },
+      {
+        to: from,
+        event: {
+          v: PROTOCOL_VERSION,
+          type: "chat.reacted",
+          matchId,
+          clientReactionId,
+          reaction,
+          sentAt,
+        },
+      },
+    ],
+  };
+}
