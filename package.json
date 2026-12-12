@@ -17,6 +17,7 @@
     "test:unit": "vitest run --project unit",
     "test:client": "vitest run --project client",
     "test:integration": "vitest run --project 'integration:*'",
+    "check:deploy": "node scripts/check-deploy-config.ts",
     "cf-typegen": "wrangler types src/server/worker-configuration.d.ts",
     "lint": "biome check --formatter-enabled=false --error-on-warnings .",
     "lint:fix": "biome check --formatter-enabled=false --write .",

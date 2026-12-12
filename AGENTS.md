@@ -24,8 +24,9 @@ WebSocket Hibernation) with a React / TypeScript / Vite client. Nonprofit, no ad
 | Lint (Biome; `pnpm lint:fix` to apply safe fixes) | `pnpm lint` |
 | Format / check formatting | `pnpm format` / `pnpm format:check` |
 | Regenerate Worker types after editing `wrangler.jsonc` | `pnpm cf-typegen` |
+| Check deployment config for misconfiguration (no values printed) | `pnpm check:deploy` |
 
-CI (`.github/workflows/ci.yml`) runs lint, format check, typecheck, test and build on every PR and push to `main`.
+CI (`.github/workflows/ci.yml`) runs lint, format check, typecheck, the deploy config check, test and build on every PR and push to `main`.
 
 Requirements: Node.js >= 22.19 (see `.nvmrc`), pnpm 11 (via Corepack, pinned in `package.json`).
 
