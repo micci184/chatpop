@@ -1,6 +1,6 @@
 # chatpop POP Reactions — 設計・実装計画
 
-状態: 計画（未実装）。運営者の承認を受けて追加する機能で、UI Renewal（#74・#75）の完了後に着手する。
+状態: サーバー（#82）とボタン・演出（#83）を実装済み。読み上げと受信表示の設定（#84）、検証と文書（#85）が残る。運営者の承認を受けて追加する機能で、UI Renewal（#74・#75）の完了後に着手する。
 GitHub Milestone「POP Reactions」で管理し、REACT-01〜04は計画IDであってGitHubのIssue番号ではない（対応表は §12）。
 この文書は実装前の設計であり、実装後は `docs/protocol.md`・`docs/architecture.md`・`docs/threat-model.md`・
 `docs/design-guidelines.md` が正となる（REACT-01・REACT-04で反映する）。

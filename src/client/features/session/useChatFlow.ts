@@ -5,6 +5,7 @@ import type { Profile } from "../../../shared/schemas";
 import type { ClientEvent, MatchId, ReportReason, ServerEvent } from "../../../shared/types";
 import type { ChatServerEvent } from "../chat/chatState";
 import type { RetryIntent } from "../matching/matchingState";
+import type { ReactionServerEvent } from "../reactions/store";
 import { checkSession as defaultCheckSession, type SessionCheck } from "./checkSession";
 import { type Connection, type ConnectionEnd, openConnection } from "./connection";
 import { type FlowAction, type FlowState, flowReducer, initialFlowState } from "./flow";
@@ -18,7 +19,10 @@ export interface ChatFlowOptions {
   reload?: (() => void) | undefined;
 }
 
-export type ChatEventListener = (event: ChatServerEvent) => void;
+/** Events for the chat screen: the conversation's and POP Reactions'. */
+export type ChatScreenEvent = ChatServerEvent | ReactionServerEvent;
+
+export type ChatEventListener = (event: ChatScreenEvent) => void;
 
 export interface ChatFlow {
   state: FlowState;
@@ -52,15 +56,17 @@ export interface ChatFlow {
 /** Chat events of one match, buffered until the chat screen subscribes. */
 interface ChatChannel {
   matchId: MatchId;
-  buffer: ChatServerEvent[];
+  buffer: ChatScreenEvent[];
   listener: ChatEventListener | null;
 }
 
 /** Upper bound on buffered chat events (the transition lasts well under a second). */
 const MAX_BUFFERED_CHAT_EVENTS = 100;
 
-function chatEventOf(event: ServerEvent): ChatServerEvent | null {
+function chatEventOf(event: ServerEvent): ChatScreenEvent | null {
   switch (event.type) {
+    case "chat.reacted":
+    case "chat.reaction":
     case "chat.message":
     case "chat.ack":
     case "chat.typing":
@@ -69,6 +75,7 @@ function chatEventOf(event: ServerEvent): ChatServerEvent | null {
     case "error":
       return event.rejected === "chat.send" ||
         event.rejected === "chat.typing" ||
+        event.rejected === "chat.react" ||
         event.rejected === "chat.leave"
         ? event
         : null;

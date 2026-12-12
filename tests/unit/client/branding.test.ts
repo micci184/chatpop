@@ -55,6 +55,9 @@ describe("limits", () => {
       "reactionRate.count",
     ],
     ["a reaction interval of 0", { reactionMinIntervalMs: 0 }, "reactionMinIntervalMs"],
+    ["no reaction on screen", { reactionMaxConcurrent: 0 }, "reactionMaxConcurrent"],
+    ["a reaction flash", { reactionAnimationMs: 100 }, "reactionAnimationMs"],
+    ["an endless reaction", { reactionAnimationMs: 60_000 }, "reactionAnimationMs"],
     [
       "a negative reaction tolerance",
       { reactionIntervalToleranceMs: -1 },

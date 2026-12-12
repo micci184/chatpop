@@ -27,14 +27,14 @@ to the installed production closure; the build ships their license texts (`THIRD
 | @testing-library/react / dom / user-event | 16.3.3 / 10.4.2 / 14.6.14 | I-05. Component tests (render, keyboard, focus) |
 | happy-dom | 21.0.4 | I-05. DOM environment for component tests; implements `HTMLDialogElement.showModal` |
 | @playwright/test | 1.66.0 | I-23. End-to-end tests in real browsers (`pnpm test:e2e`, `docs/testing.md`). Apache-2.0, dev-only, no install scripts: browsers are downloaded explicitly (`playwright install chromium`, in CI as its own step), so `allowBuilds` is unchanged. Chosen as the plan's E2E runner (§13); one package covers browser control, multiple independent contexts, request interception and the dev-server lifecycle |
+| lucide-react | 1.90.0 | #83. POP reaction icons (`ThumbsUp`, `Heart`, `Zap`; plan §3 names Lucide for icons). ISC, no dependencies, peer `react ^16.5.1 \|\| … \|\| ^19`, no install scripts. Named imports only, so the build carries just those three icons: the SPA's JS grew by 9.5 kB (3.5 kB gzip) with all of #83, icons and reaction code together (418.4 → 427.9 kB, 127.2 → 130.8 kB gzip). 1.90.0 rather than 1.91.0 because 1.91.0 was younger than pnpm's minimum release age, which is kept rather than excluded. Existing icons are not migrated |
 | axe-core | 4.14.1 | I-17. Automated accessibility checks in the component tests (`tests/unit/client/axe.ts`). Used directly, without `vitest-axe` / `jest-axe` wrappers; verified to run under happy-dom 21.0.4 (all rules except `color-contrast`, which needs layout and is reported as incomplete there). No dependencies, no install scripts. MPL-2.0, dev-only: not bundled into the SPA |
 
 No package is used for Cloudflare Turnstile (I-19): the Worker calls Siteverify with `fetch`, and the SPA loads
 Cloudflare's script from `challenges.cloudflare.com` at runtime (Cloudflare requires it not to be bundled, proxied or
 cached), with a small typed wrapper in `src/client/features/turnstile`.
 
-Motion and Lucide (plan §3) are not installed yet: no current component needs them.
-They are added with the screens that use them.
+Motion (plan §3) is not installed: the reaction animations are CSS keyframes (`src/client/features/reactions/reactions.css`).
 
 Worker runtime types are generated from `wrangler.jsonc` into `src/server/worker-configuration.d.ts`
 (`pnpm cf-typegen`, workerd 1.20261207.1, `compatibility_date` 2026-12-07) instead of using `@cloudflare/workers-types`.

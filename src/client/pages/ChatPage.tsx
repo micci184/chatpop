@@ -7,6 +7,9 @@ import { Composer } from "../features/chat/Composer";
 import type { ChatMessage } from "../features/chat/chatState";
 import { CHAT_DOCUMENT_TITLE_I18N } from "../features/chat/copy";
 import { MessageList } from "../features/chat/MessageList";
+import { ReactionBar } from "../features/reactions/ReactionBar";
+import { ReactionOverlay } from "../features/reactions/ReactionOverlay";
+import type { ReactionStore } from "../features/reactions/store";
 import { BlockDialog } from "../features/safety/BlockDialog";
 import { ReportDialog } from "../features/safety/ReportDialog";
 import {
@@ -50,6 +53,11 @@ export interface ChatPageProps {
    * chat (`chat.ended{blocked}`), so `done` is normally replaced by the end screen right away.
    */
   blockStatus?: SafetyActionStatus | undefined;
+  /**
+   * POP Reactions of this match (#83): the buttons above the composer and the floating layer over the
+   * messages. Left out (gallery, previews), the screen has no reactions.
+   */
+  reactions?: ReactionStore | undefined;
 }
 
 interface ViewportBox {
@@ -101,6 +109,7 @@ export function ChatPage({
   onReport,
   reportStatus = "available",
   blockStatus = "available",
+  reactions,
 }: ChatPageProps) {
   const { locale } = useLocale();
   useDocumentTitle(CHAT_DOCUMENT_TITLE_I18N[locale]);
@@ -132,7 +141,13 @@ export function ChatPage({
           reportStatus={reportStatus}
         />
         <SafetyNotice reportStatus={reportStatus} blockStatus={blockStatus} />
-        <MessageList messages={messages} partnerTyping={partnerTyping} onRetry={onRetry} />
+        <MessageList
+          messages={messages}
+          partnerTyping={partnerTyping}
+          onRetry={onRetry}
+          overlay={reactions && <ReactionOverlay store={reactions} />}
+        />
+        {reactions && <ReactionBar store={reactions} />}
         <Composer onSend={onSend} onTyping={onTyping} />
         <ChatAnnouncer messages={messages} />
         <BlockDialog

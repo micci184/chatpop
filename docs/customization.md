@@ -92,7 +92,8 @@ changing it means adding a pinned font package (docs/dependencies.md).
   turn the protection off).
 - the POP reaction limits: `reactionRate` (1–30 per window of 1 s–1 min) and `reactionMinIntervalMs`
   (100 ms–10 s) with `reactionIntervalToleranceMs` (smaller than the interval: the jitter the server forgives), where `reactionMinIntervalMs × reactionRate.count` must fit in the window (or the count would
-  never apply); the `frameRate` check above also leaves room for a full reaction burst;
+  never apply); the `frameRate` check above also leaves room for a full reaction burst. Client only:
+  `reactionMaxConcurrent` (1–10 animations at once) and `reactionAnimationMs` (600 ms–3 s);
 - the safety limits (`reportRate`, `reportTtlMs`, `reportMaxPerSession`, `reportMaxStored`,
   `blockMaxPerSession`) must keep reporting and blocking working and bounded: every count is at least 1,
   reports are kept at least a day and at most a bounded period, storage caps have upper bounds, and the

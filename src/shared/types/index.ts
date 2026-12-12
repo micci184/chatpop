@@ -9,6 +9,7 @@ import type {
   HttpErrorCodeSchema,
   ProtocolErrorCodeSchema,
   QueueLeftReasonSchema,
+  ReactionSchema,
   ReportReasonSchema,
   ServerEventSchema,
   ServerEventTypeSchema,
@@ -38,6 +39,8 @@ export type ClientState = SessionState | "VERIFYING";
 export type QueueLeftReason = z.infer<typeof QueueLeftReasonSchema>;
 export type ChatEndedReason = z.infer<typeof ChatEndedReasonSchema>;
 export type ReportReason = z.infer<typeof ReportReasonSchema>;
+/** A POP reaction kind (`good` | `heart` | `pop`). */
+export type Reaction = z.infer<typeof ReactionSchema>;
 export type ProtocolErrorCode = z.infer<typeof ProtocolErrorCodeSchema>;
 
 export type CreateSessionRequest = z.infer<typeof CreateSessionRequestSchema>;
