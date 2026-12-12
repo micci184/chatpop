@@ -16,15 +16,17 @@ deleted. Mechanism and wire behaviour: [protocol.md §9](protocol.md#9-emergency
 
 **Who:** only the operator, or someone acting with the operator's explicit approval for that step, with deploy
 rights on the Cloudflare account. AI agents never run these steps themselves (AGENTS.md); they may propose a stop
-and prepare the commands, and the deploy skill (`.claude/skills/deploy`) asks for approval of each one. There is
-deliberately no HTTP switch.
+and prepare the commands, and the deploy skill (`.claude/skills/deploy`, §7 "Stop, roll back, remove") asks for
+approval of each one. When there is abuse, a leak or runaway cost, a stop is proposed at once; the operator can
+approve it with one word. There is deliberately no HTTP switch.
 
 **Why the stop is fragile until it is committed.** `wrangler.jsonc` commits `"EMERGENCY_STOP": "off"` (the
-local-development value) and does not set `keep_vars`. Every ordinary deploy therefore resets the variable to the
-committed `off`: a value set in the dashboard or with `--var EMERGENCY_STOP:on` is silently reverted by the next
-manual or CI deploy (I-28), and the service resumes in the middle of the incident. A rollback likewise restores the
-target version's variables, so rolling back to a version deployed with `off` re-opens the service. Hence the
-deploy freeze and the commit below.
+local-development value) and does not set `keep_vars`. Every deploy that does not pass `--var EMERGENCY_STOP:on`
+therefore resets the variable to the committed `off`: a value set in the dashboard or with `--var` is silently
+reverted by the next such manual or CI deploy (I-28), and the service resumes in the middle of the incident. (Before
+publication approval the deploy skill passes `--var EMERGENCY_STOP:on` on every deploy, its rule 6; after it, an
+ordinary deploy uses the committed value.) A rollback likewise restores the target version's variables, so rolling
+back to a version deployed with `off` re-opens the service. Hence the deploy freeze and the commit below.
 
 ### Turn it on
 
@@ -41,7 +43,8 @@ deploy freeze and the commit below.
    Setting the variable to `on` in the Cloudflare dashboard has the same effect and the same fragility. Change no
    other setting in the same step. Prefer this redeploy over a rollback while the stop is on (see above).
 2. **Freeze every other deploy** while the stop is on: pause the CI deploy workflow (I-28) and do not run manual
-   deploys or rollbacks, until step 4 has landed or the stop is lifted. Any of them would reset the value to `off`.
+   deploys or rollbacks (except as in "Rolling back during a stop" below), until step 4 has landed or the stop is
+   lifted. Any of them could reset the value to `off`.
 3. **Verify** from outside (any machine):
    - `GET /api/session` and `POST /api/session` answer `503` with `{"error":"service_unavailable"}`;
    - the landing page shows the "service unavailable" screen when starting (docs/end-and-error-screens.md).
@@ -57,6 +60,17 @@ deploy freeze and the commit below.
 Any value other than `off` also stops the service (fail closed), with one log line
 `{"event":"emergency_stop_misconfigured","category":"unknown_value"}`. So a typo never leaves the service running,
 but it should be corrected to exactly `on`.
+
+### Rolling back during a stop
+
+As in the deploy skill: prefer fixing forward with `pnpm wrangler deploy --var EMERGENCY_STOP:on` over a rollback.
+If a rollback is still needed (approval gate):
+
+1. Find the version with `pnpm wrangler deployments list`, and read its `EMERGENCY_STOP` value with
+   `pnpm wrangler versions view <version-id>` (both read-only). The value goes into the approval request.
+2. If the target's value is `off`, the rollback re-opens the service: it needs the publication approval below, not
+   only a rollback approval. Otherwise `pnpm wrangler rollback <version-id>`.
+3. Code rolls back; Durable Object data and applied migrations do not. Verify as in step 3 above.
 
 ### Turn it off
 
