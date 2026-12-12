@@ -85,7 +85,10 @@ const MOCK_EVENTS: Array<[label: string, action: MatchingAction]> = [
   ["queue.waiting", { v, type: "queue.waiting", expiresAt: 0 }],
   ["left: cancelled", { v, type: "queue.left", reason: "cancelled" }],
   ["left: expired", { v, type: "queue.left", reason: "expired" }],
-  ["match.found", { v, type: "match.found", matchId: "00000000-0000-4000-8000-000000000000" }],
+  [
+    "match.found",
+    { v, type: "match.found", matchId: "00000000-0000-4000-8000-000000000000", partner: {} },
+  ],
   [
     "queue_full",
     {

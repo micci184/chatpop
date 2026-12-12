@@ -125,7 +125,7 @@ async function pair(a: TestClient, b: TestClient): Promise<string> {
   const found = await b.next();
   expect(found.type).toBe("match.found");
   const { matchId } = found as { matchId: string };
-  expect(await a.next()).toEqual({ v: 1, type: "match.found", matchId });
+  expect(await a.next()).toEqual({ v: 1, type: "match.found", matchId, partner: {} });
   return matchId;
 }
 
@@ -431,7 +431,7 @@ describe("after the end", () => {
     expect(found.type).toBe("match.found");
     const next = (found as { matchId: string }).matchId;
     expect(next).not.toBe(matchId);
-    expect(await c.next()).toEqual({ v: 1, type: "match.found", matchId: next });
+    expect(await c.next()).toEqual({ v: 1, type: "match.found", matchId: next, partner: {} });
     expect(await attachment(stub, b)).toMatchObject({
       state: "MATCHED",
       matchId: next,

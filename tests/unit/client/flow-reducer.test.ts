@@ -18,7 +18,7 @@ const run = (...actions: FlowAction[]): FlowState => actions.reduce(flowReducer,
 const chatting: FlowAction[] = [
   { type: "search" },
   server({ v, type: "queue.waiting", expiresAt: NOW + 1 }),
-  server({ v, type: "match.found", matchId: MATCH }),
+  server({ v, type: "match.found", matchId: MATCH, partner: {} }),
   { type: "match_shown", matchId: MATCH },
 ];
 

@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 import { BRANDING, documentTitle } from "../../config/branding";
-import { Blob, Button, Logo } from "../components";
+import { Button, Logo, Swoosh } from "../components";
 import { LANDING_COPY } from "../features/landing/copy";
 import { HumanCheck, type HumanCheckProps } from "../features/turnstile/HumanCheck";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
@@ -18,9 +18,9 @@ export interface LandingPageProps {
 }
 
 const linkClass = cx(
-  "tap-target inline-flex items-center justify-center rounded-control px-3",
-  "font-bold text-primary underline underline-offset-4",
-  "transition-colors ease-standard duration-fast hover:bg-accent",
+  "tap-target inline-flex items-center justify-center rounded-control px-2",
+  "text-body text-muted underline-offset-4",
+  "transition-colors ease-standard duration-fast hover:text-text hover:underline",
 );
 
 function ArrowIcon() {
@@ -42,9 +42,9 @@ function ArrowIcon() {
 }
 
 /**
- * Top screen (docs/design-guidelines.md › Landing, docs/ui-reference.png): the wordmark, the tagline as
- * the headline, one lime blob in the open space, then the usage notes, the start CTA and the consent
- * line. No online count (none is implemented).
+ * Top screen (docs/design-guidelines.md › Landing, docs/ui-reference.png): the wordmark and the
+ * tagline centered, one lime paint stroke through the open space, then the start CTA and the consent line.
+ * No online count (none is implemented). The usage rules are shown at the top of each conversation.
  */
 export function LandingPage({ onStart, verification }: LandingPageProps) {
   // The human check runs after the CTA.
@@ -54,39 +54,24 @@ export function LandingPage({ onStart, verification }: LandingPageProps) {
 
   return (
     <div className="relative isolate flex min-h-dvh flex-col overflow-hidden bg-background">
-      {/* Wide screens: two large blobs at the edges, clear of the centered column. */}
-      <Blob className="absolute -top-40 -right-40 -z-10 hidden w-[28rem] lg:block" />
-      <Blob className="absolute -bottom-48 -left-44 -z-10 hidden w-[26rem] rotate-180 lg:block" />
-
-      <div className="mx-auto flex w-full max-w-content flex-1 flex-col pr-[max(1.5rem,env(safe-area-inset-right))] pl-[max(1.5rem,env(safe-area-inset-left))] pt-[max(3rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] lg:pt-[max(5rem,env(safe-area-inset-top))]">
-        <main className="flex flex-1 flex-col">
-          <header className="flex flex-col gap-10 sm:gap-12">
+      <div className="mx-auto flex w-full max-w-content flex-1 flex-col pr-[max(1.5rem,env(safe-area-inset-right))] pl-[max(1.5rem,env(safe-area-inset-left))] pt-[max(5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] lg:pt-[max(4rem,env(safe-area-inset-top))]">
+        <main className="flex flex-1 flex-col lg:justify-center">
+          <header className="flex flex-col items-center gap-10 text-center sm:gap-12">
             <h1 className="m-0">
-              <Logo width={176} className="w-36 sm:w-44" />
+              <Logo width={220} className="w-48 sm:w-56" />
             </h1>
-            <p className="font-display text-[2.25rem] leading-tight font-extrabold text-balance text-text [word-break:auto-phrase] sm:text-[2.75rem]">
+            <p className="font-display text-[2rem] leading-tight font-extrabold text-balance text-text [word-break:auto-phrase] sm:text-[2.5rem]">
               {BRANDING.taglineJa}
             </p>
           </header>
 
-          {/* Open space for the blob on phones and tablets. The blob is sized by this space's height,
-              so on short screens it shrinks instead of running behind text. */}
-          <div className="relative min-h-40 flex-1 lg:min-h-0 lg:flex-none lg:h-12">
-            <Blob className="absolute inset-y-4 -right-20 h-[calc(100%-2rem)] max-h-80 w-auto sm:-right-28 lg:hidden" />
+          {/* Open space: the paint stroke runs edge to edge through it (bleeding past the page
+              padding), never behind text. */}
+          <div className="relative min-h-36 flex-1 lg:h-56 lg:flex-none">
+            <Swoosh className="absolute inset-y-6 -right-6 -left-6 h-[calc(100%-3rem)] w-[calc(100%+3rem)] lg:right-auto lg:left-[calc(50%-50vw)] lg:w-screen" />
           </div>
 
-          <section aria-labelledby={`${consentId}-title`} className="flex flex-col gap-2">
-            <h2 id={`${consentId}-title`} className="text-body font-bold text-text">
-              {LANDING_COPY.noticeTitle}
-            </h2>
-            <ul className="flex list-disc flex-col gap-1 pl-5 text-body text-pretty text-text marker:text-muted [word-break:auto-phrase]">
-              {LANDING_COPY.notices.map((notice) => (
-                <li key={notice}>{notice}</li>
-              ))}
-            </ul>
-          </section>
-
-          <div className="mt-6 flex flex-col items-center gap-2">
+          <div className="flex flex-col items-center gap-3">
             {/* While the check runs the CTA stays focusable (aria-disabled), so keyboard focus is not lost. */}
             <Button
               size="lg"
@@ -99,7 +84,6 @@ export function LandingPage({ onStart, verification }: LandingPageProps) {
               {LANDING_COPY.cta}
               <ArrowIcon />
             </Button>
-            <p className="text-body text-muted">{LANDING_COPY.facts}</p>
             <p
               id={consentId}
               className="text-center text-body text-balance text-muted [word-break:auto-phrase]"
@@ -110,9 +94,9 @@ export function LandingPage({ onStart, verification }: LandingPageProps) {
           </div>
         </main>
 
-        <footer className="mt-6">
+        <footer className="-mx-4 mt-4">
           <nav aria-label="サイト情報">
-            <ul className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
+            <ul className="flex flex-wrap items-center justify-center">
               <li>
                 <a href="/terms" className={linkClass}>
                   利用規約

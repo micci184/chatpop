@@ -10,6 +10,10 @@ export interface MessageListProps {
   onRetry: (key: string) => void;
 }
 
+/** Shown at the top of every conversation (the landing page links the Terms that hold the full rules). */
+export const CHAT_SAFETY_NOTE =
+  "名前や連絡先は送らないでね。出会い目的・嫌がらせ・勧誘は禁止です。";
+
 /** Within this distance of the bottom the list counts as "at the bottom" and follows new messages. */
 export const NEAR_BOTTOM_PX = 48;
 
@@ -185,8 +189,12 @@ export function MessageList({ messages, partnerTyping, onRetry }: MessageListPro
         // inside: outside it would be clipped by the screen's edges.
         className="relative h-full overflow-y-auto overscroll-contain px-5 py-4 focus-visible:-outline-offset-3"
       >
+        {/* The usage rules, where they matter: at the top of every conversation, scrolling with it. */}
+        <p className="mx-auto mb-4 w-fit max-w-full rounded-control bg-accent px-4 py-2 text-center text-body text-balance text-text [word-break:auto-phrase]">
+          {CHAT_SAFETY_NOTE}
+        </p>
         {messages.length === 0 && (
-          <p className="py-8 text-center text-body text-muted">
+          <p className="py-4 text-center text-body text-muted">
             マッチしました。気軽にあいさつしてみよう。
           </p>
         )}

@@ -110,7 +110,7 @@ async function pair(a: TestClient, b: TestClient): Promise<string> {
   const found = await b.next();
   expect(found.type).toBe("match.found");
   const { matchId } = found as { matchId: string };
-  expect(await a.next()).toEqual({ v: 1, type: "match.found", matchId });
+  expect(await a.next()).toEqual({ v: 1, type: "match.found", matchId, partner: {} });
   return matchId;
 }
 

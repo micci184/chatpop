@@ -81,7 +81,7 @@ async function matchInto(socket: FakeWebSocket, matchId: string) {
   server(
     socket,
     { v, type: "queue.waiting", expiresAt: Date.now() + LIMITS.queueTimeoutMs },
-    { v, type: "match.found", matchId },
+    { v, type: "match.found", matchId, partner: {} },
   );
   await screen.findByRole("heading", { level: 1, name: "匿名の相手" });
 }
@@ -126,7 +126,7 @@ describe("connecting and matching", () => {
     const { socket } = await startChatFlow();
     server(
       socket,
-      { v, type: "match.found", matchId: MATCH_A },
+      { v, type: "match.found", matchId: MATCH_A, partner: {} },
       { v, type: "chat.message", matchId: MATCH_A, text: "early-bird-k3x", sentAt: Date.now() },
     );
     await screen.findByRole("heading", { level: 1, name: "匿名の相手" });
@@ -158,7 +158,7 @@ describe("connecting and matching", () => {
 
     server(
       socket,
-      { v, type: "match.found", matchId: MATCH_A },
+      { v, type: "match.found", matchId: MATCH_A, partner: {} },
       { v, type: "error", code: "invalid_state", fatal: false, rejected: "queue.cancel" },
     );
     expect(socket.events().at(-1)).toEqual({ v, type: "chat.leave", matchId: MATCH_A });
@@ -362,7 +362,9 @@ describe("errors and reconnecting", () => {
 
   it("ignores frames that fail the shared schema by ending the connection", async () => {
     const { socket } = await startChatFlow();
-    act(() => socket.receiveRaw(JSON.stringify({ v, type: "match.found", matchId: "m1" })));
+    act(() =>
+      socket.receiveRaw(JSON.stringify({ v, type: "match.found", matchId: "m1", partner: {} })),
+    );
     expect(heading().textContent).toBe("接続が切れました");
     expect(socket.closedByClient).toBe(1000);
   });

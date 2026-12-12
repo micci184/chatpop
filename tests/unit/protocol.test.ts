@@ -52,7 +52,7 @@ const validServerEvents: ServerEvent[] = [
   { v, type: "queue.waiting", expiresAt: 1_800_000_000_000 },
   { v, type: "queue.left", reason: "expired" },
   { v, type: "queue.left", reason: "cancelled" },
-  { v, type: "match.found", matchId: MATCH_ID },
+  { v, type: "match.found", matchId: MATCH_ID, partner: {} },
   { v, type: "chat.message", matchId: MATCH_ID, text: "hi", sentAt: 1 },
   { v, type: "chat.ack", matchId: MATCH_ID, clientMsgId: "m-1", sentAt: 1 },
   { v, type: "chat.typing", matchId: MATCH_ID, typing: false },

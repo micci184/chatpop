@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../../src/client/App";
@@ -62,26 +62,17 @@ function getCta() {
 }
 
 describe("LandingPage", () => {
-  it("renders the logo heading, the fixed copy and every usage notice", () => {
+  it("renders the logo heading, the headline, the CTA and the consent line only", () => {
     render(<LandingPage onStart={() => {}} />);
     expect(screen.getByRole("heading", { level: 1, name: "chatpop" })).toBeTruthy();
     expect(screen.getByText(BRANDING.taglineJa)).toBeTruthy();
-    expect(screen.getByRole("heading", { level: 2, name: LANDING_COPY.noticeTitle })).toBeTruthy();
-    const notice = screen.getByRole("region", { name: LANDING_COPY.noticeTitle });
-    const items = within(notice)
-      .getAllByRole("listitem")
-      .map((item) => item.textContent);
-    expect(items).toEqual([...LANDING_COPY.notices]);
-  });
-
-  it("shows the headline, the plain facts and no online count", () => {
-    render(<LandingPage onStart={() => {}} />);
-    expect(screen.getByText(BRANDING.taglineJa)).toBeTruthy();
-    expect(screen.getByText(LANDING_COPY.facts)).toBeTruthy();
+    expect(screen.getByText(LANDING_COPY.consent)).toBeTruthy();
+    // The usage rules moved to the top of each conversation; no online count is shown.
+    expect(screen.queryByRole("list", { name: /はじめる前に/ })).toBeNull();
     expect(screen.queryByText(/オンライン|人が/)).toBeNull();
   });
 
-  it("hides the decorative bubble motif from assistive tech", () => {
+  it("hides the decorative paint stroke from assistive tech", () => {
     const { container } = render(<LandingPage onStart={() => {}} />);
     const svg = container.querySelector("svg");
     expect(svg?.getAttribute("aria-hidden")).toBe("true");

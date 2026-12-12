@@ -102,6 +102,7 @@ describe("chat.leave", () => {
         partnerSessionId: null,
         lastMatchId: matchId,
         lastPartnerSessionId: sid(partner),
+        profile: null,
       });
       expect(isConsistentRecord(record as never)).toBe(true);
     }

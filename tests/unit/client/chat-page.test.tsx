@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatServerEvent } from "../../../src/client/features/chat/chatState";
+import { CHAT_SAFETY_NOTE } from "../../../src/client/features/chat/MessageList";
 import {
   type ChatController,
   useChatController,
@@ -79,6 +80,16 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+});
+
+describe("ChatPage: usage rules", () => {
+  it("shows the safety note at the top of the conversation, before and after messages", () => {
+    setup();
+    const log = screen.getByRole("region", { name: "会話" });
+    expect(log.firstElementChild?.textContent).toBe(CHAT_SAFETY_NOTE);
+    act(() => partnerSays("こんにちは"));
+    expect(log.firstElementChild?.textContent).toBe(CHAT_SAFETY_NOTE);
+  });
 });
 
 describe("ChatPage: sending", () => {

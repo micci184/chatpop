@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { MatchIdSchema, SessionStateSchema, TimestampSchema } from "../../shared/schemas";
+import {
+  MatchIdSchema,
+  ProfileSchema,
+  SessionStateSchema,
+  TimestampSchema,
+} from "../../shared/schemas";
 import { emptyLimitState, SessionLimitStateSchema } from "../security/rate-limit";
 import type { Session } from "../session";
 
@@ -50,13 +55,13 @@ export function parseConnectRequest(request: Request): Session | null {
 }
 
 /** Attachment format version; bump it when the shape changes so old sockets are recognised on restore. */
-export const ATTACHMENT_VERSION = 2;
+export const ATTACHMENT_VERSION = 3;
 
 /**
  * Everything the DO knows about one connection, stored with `serializeAttachment` on every change so it
  * survives hibernation (limit: 2,048 bytes). The fields are exactly those of docs/architecture.md
- * "Connection attachment": ids, state, match ids, expiries and the session's limit counters — never message
- * text, tokens, cookies or IPs. Limit state is per session: it is carried here only while this is the
+ * "Connection attachment": ids, state, match ids, expiries, the waiting profile and the session's limit counters —
+ * never message text, tokens, cookies or IPs. Limit state is per session: it is carried here only while this is the
  * session's live connection, and moves to DO storage between connections (`LimitStore`, I-20).
  */
 export const ConnectionAttachmentSchema = z.strictObject({
@@ -76,6 +81,8 @@ export const ConnectionAttachmentSchema = z.strictObject({
   /** Previous match and partner, for block/report while `ENDED` (protocol §5). */
   lastMatchId: MatchIdSchema.nullable(),
   lastPartnerSessionId: SessionIdSchema.nullable(),
+  /** The optional profile given with `queue.join`, while `WAITING` only (never logged). */
+  profile: ProfileSchema.nullable(),
   /** The session's rate-limit counters and requeue cooldown (I-20). */
   limits: SessionLimitStateSchema,
 });
@@ -98,6 +105,7 @@ export function newAttachment(session: Session, limits = emptyLimitState()): Con
     partnerSessionId: null,
     lastMatchId: null,
     lastPartnerSessionId: null,
+    profile: null,
     limits,
   };
 }
