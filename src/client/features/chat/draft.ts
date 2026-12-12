@@ -23,7 +23,7 @@ export interface DraftCheck {
 
 type DraftProblem = Exclude<TextProblem, "empty"> | "invisible";
 
-const problemMessage: Localized<Record<DraftProblem, string>> = {
+export const problemMessage: Localized<Record<DraftProblem, string>> = {
   ja: {
     too_long: `${LIMITS.messageMaxCodePoints}文字以内で入力してください。`,
     too_many_lines: `改行は${LIMITS.messageMaxLineBreaks}回までです。`,

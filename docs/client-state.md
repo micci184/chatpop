@@ -97,5 +97,9 @@ architecture.md "Blocks and reports"; the report dialog states the same (`REPORT
 
 ## Privacy
 
+The display language is the only thing kept in the browser: one `localStorage` key (`chatpop.locale`), written only
+when the user switches by hand and read back only if it is one of `LOCALES`. A language detected from the browser
+is not stored. Switching re-renders the copy in place; it keeps the typed profile and opens no connection.
+
 Message bodies live only in the chat screen's controller state and are discarded with it; they, the session cookie
 and tokens are never logged or persisted, and frames are never logged. Chat text is rendered as plain text (I-15).

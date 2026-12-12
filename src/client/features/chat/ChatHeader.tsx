@@ -26,7 +26,7 @@ export interface ChatHeaderProps {
   reactions?: ReactionStore | undefined;
 }
 
-const HEADER_COPY: Localized<{
+export const HEADER_COPY: Localized<{
   anonymous: string;
   live: string;
   menu: string;

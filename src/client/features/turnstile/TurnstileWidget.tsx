@@ -1,5 +1,7 @@
 import { useEffect, useRef } from "react";
 import { TURNSTILE_ACTION } from "../../../shared/turnstile";
+import { turnstileLanguage } from "../../i18n/format";
+import { useLocale } from "../../i18n/locale";
 import { loadTurnstile } from "./loadTurnstile";
 
 export type TurnstileWidgetProblem = "expired" | "timeout" | "error";
@@ -21,6 +23,10 @@ export function TurnstileWidget({ siteKey, onToken, onProblem, className }: Turn
   const container = useRef<HTMLDivElement>(null);
   const handlers = useRef({ onToken, onProblem });
   handlers.current = { onToken, onProblem };
+  // The widget's language is set when it renders; a later switch does not restart a running check.
+  const { locale } = useLocale();
+  const localeRef = useRef(locale);
+  localeRef.current = locale;
 
   useEffect(() => {
     let cancelled = false;
@@ -33,7 +39,7 @@ export function TurnstileWidget({ siteKey, onToken, onProblem, className }: Turn
           const widgetId = turnstile.render(element, {
             sitekey: siteKey,
             action: TURNSTILE_ACTION,
-            language: "ja",
+            language: turnstileLanguage(localeRef.current),
             size: "flexible",
             appearance: "interaction-only",
             "response-field": false,

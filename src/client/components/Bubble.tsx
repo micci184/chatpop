@@ -10,7 +10,7 @@ export interface BubbleProps {
   className?: string;
 }
 
-const AUTHOR_LABEL: Localized<Record<BubbleAuthor, string>> = {
+export const AUTHOR_LABEL: Localized<Record<BubbleAuthor, string>> = {
   ja: { own: "あなた", partner: "相手" },
   en: { own: "You", partner: "Them" },
 };

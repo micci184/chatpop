@@ -32,6 +32,8 @@ export default defineConfig({
   use: {
     ...devices["Desktop Chrome"],
     baseURL: E2E_BASE_URL,
+    // The display language follows the browser (I18N-01); the specs use the Japanese copy.
+    locale: "ja-JP",
     trace: "retain-on-failure",
   },
   webServer: {
