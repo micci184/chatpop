@@ -21,11 +21,13 @@ WebSocket Hibernation) with a React / TypeScript / Vite client. Nonprofit, no ad
 | Unit tests only (Node) | `pnpm test:unit` |
 | Component tests only (happy-dom) | `pnpm test:client` |
 | Integration tests only (workerd: routing, Worker, Durable Objects) | `pnpm test:integration` |
+| End-to-end tests (Playwright, real browsers against `vite` dev; once: `pnpm exec playwright install chromium`) | `pnpm test:e2e` |
 | Lint (Biome; `pnpm lint:fix` to apply safe fixes) | `pnpm lint` |
 | Format / check formatting | `pnpm format` / `pnpm format:check` |
 | Regenerate Worker types after editing `wrangler.jsonc` | `pnpm cf-typegen` |
 
-CI (`.github/workflows/ci.yml`) runs lint, format check, typecheck, test and build on every PR and push to `main`.
+CI (`.github/workflows/ci.yml`) runs lint, format check, typecheck, test and build on every PR and push to `main`,
+and the Playwright E2E suite in a parallel job (see `docs/testing.md`).
 
 Requirements: Node.js >= 22.19 (see `.nvmrc`), pnpm 11 (via Corepack, pinned in `package.json`).
 

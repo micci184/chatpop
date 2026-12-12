@@ -23,6 +23,7 @@ Checked on 2026-12-11 (I-01) with Node.js 22.20.0 and pnpm 11.9.0.
 | @fontsource/nunito | 5.3.1 | I-05. Self-hosted Nunito 800 (Latin subset), SIL OFL 1.1; avoids external font requests. See `docs/design-tokens.md` |
 | @testing-library/react / dom / user-event | 16.3.3 / 10.4.2 / 14.6.14 | I-05. Component tests (render, keyboard, focus) |
 | happy-dom | 21.0.4 | I-05. DOM environment for component tests; implements `HTMLDialogElement.showModal` |
+| @playwright/test | 1.66.0 | I-23. End-to-end tests in real browsers (`pnpm test:e2e`, `docs/testing.md`). Apache-2.0, dev-only, no install scripts: browsers are downloaded explicitly (`playwright install chromium`, in CI as its own step), so `allowBuilds` is unchanged. Chosen as the plan's E2E runner (§13); one package covers browser control, multiple independent contexts, request interception and the dev-server lifecycle |
 | axe-core | 4.14.1 | I-17. Automated accessibility checks in the component tests (`tests/unit/client/axe.ts`). Used directly, without `vitest-axe` / `jest-axe` wrappers; verified to run under happy-dom 21.0.4 (all rules except `color-contrast`, which needs layout and is reported as incomplete there). No dependencies, no install scripts. MPL-2.0, dev-only: not bundled into the SPA |
 
 No package is used for Cloudflare Turnstile (I-19): the Worker calls Siteverify with `fetch`, and the SPA loads
