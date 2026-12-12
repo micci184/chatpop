@@ -96,8 +96,9 @@ In a browser at `http://localhost:5173` (use `localhost`, not a LAN IP: the Turn
 accepted for a development build on a loopback host):
 
 1. The landing page shows the logo and taglines.
-2. Pressing the start button runs the human check (the test sitekey passes automatically; it needs
-   network access to Cloudflare) and moves to the waiting screen.
+2. Tick the consent checkbox (terms and privacy policy), then press the start button. It runs the human
+   check (the test sitekey passes automatically after a few seconds; it needs network access to Cloudflare),
+   `POST /api/session` answers 201, and the waiting screen appears.
 3. To see a match, open a second, separate browser session (a private window or another browser, so it has
    its own session cookie) and start there too. Both move to the chat; messages, typing and "end" work.
 
