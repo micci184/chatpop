@@ -9,8 +9,9 @@ import { isTurnstileTestKey, TURNSTILE_TEST_SITE_KEYS } from "../../../shared/tu
  * - Production builds have no fallback and never use a test sitekey: without a real one the start flow
  *   reports that verification is unavailable (the deployed key is set in I-32), so CI needs no secrets.
  *
- * TODO(I-32): `pnpm build` succeeds without a sitekey on purpose; the deploy workflow must check that
- * `VITE_TURNSTILE_SITE_KEY` is set (and not a test key) before building a deployable bundle.
+ * `pnpm build` succeeds without a sitekey on purpose; the deploy workflow's guard (I-28,
+ * scripts/deploy-guard-rules.ts) refuses to deploy with the service open unless `VITE_TURNSTILE_SITE_KEY` is
+ * set and is not a test key.
  */
 export function resolveSiteKey(
   configured: string | undefined,

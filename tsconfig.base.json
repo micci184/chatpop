@@ -12,6 +12,9 @@
     "verbatimModuleSyntax": true,
     "isolatedModules": true,
     "skipLibCheck": true,
-    "noEmit": true
+    "noEmit": true,
+    // scripts/ runs directly in Node (type stripping), so its modules import each other with `.ts`
+    // extensions; unit tests import those modules too.
+    "allowImportingTsExtensions": true
   }
 }

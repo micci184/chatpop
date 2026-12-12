@@ -62,6 +62,9 @@ Sources of truth: `AGENTS.md` (rules), `docs/threat-model.md`, `docs/protocol.md
 - Turnstile test keys work only in development builds on loopback (`src/server/security/human-verification.ts`);
   no runtime switch relaxes Turnstile; a production build never embeds a test sitekey.
 - `SESSION_SECRET` is used only for session HMAC.
+- `.github/workflows/deploy.yml` starts only by manual dispatch, deploys only from the job gated by the
+  `cloudflare` environment, reads credentials only from environment secrets in the deploy step, keeps Wrangler's
+  output out of the public log and defaults to `EMERGENCY_STOP` `on` (`tests/unit/deploy-workflow.test.ts`).
 - Dependencies are pinned to exact versions with a reason in `docs/dependencies.md`; CI actions are pinned
   by commit SHA; the CI workflow keeps `permissions: contents: read` and needs no secrets.
 
