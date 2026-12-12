@@ -94,6 +94,13 @@ function freshCoordinator(): Stub {
   return env.MATCHING_COORDINATOR.getByName(`lifecycle-test-${Date.now()}-${++instances}`);
 }
 
+/** Turn off the requeue cooldown (I-20) on this instance, for tests about something else. */
+function disableCooldown(stub: Stub): Promise<void> {
+  return runInDurableObject<MatchingCoordinator, void>(stub, (instance) => {
+    instance.rateLimits = { ...instance.rateLimits, requeueCooldownMs: 0 };
+  });
+}
+
 async function newSession(issuedAt = Date.now()): Promise<Session> {
   return (await createSessionToken(TEST_SECRET, issuedAt, LIMITS.sessionTtlMs)).session;
 }
@@ -296,8 +303,11 @@ describe("failures while committing a transition", () => {
 
     await runInDurableObject<MatchingCoordinator, unknown>(stub, async (instance, state) => {
       const [wsA] = state.getWebSockets(a.session.sessionId) as [WebSocket];
-      vi.spyOn(wsA, "serializeAttachment").mockImplementation(() => {
-        throw new Error("storage failure");
+      // Only the write that ends the chat fails; the frame's limit counters (I-20) are written fine.
+      const write = wsA.serializeAttachment.bind(wsA);
+      vi.spyOn(wsA, "serializeAttachment").mockImplementation((value) => {
+        if ((value as { state?: string }).state === "ENDED") throw new Error("storage failure");
+        write(value);
       });
       await instance.webSocketMessage(wsA, JSON.stringify({ v: 1, type: "chat.leave", matchId }));
     });
@@ -330,8 +340,11 @@ describe("failures while committing a transition", () => {
 
     await runInDurableObject<MatchingCoordinator, unknown>(stub, async (instance, state) => {
       const [wsB] = state.getWebSockets(b.session.sessionId) as [WebSocket];
-      vi.spyOn(wsB, "serializeAttachment").mockImplementation(() => {
-        throw new Error("storage failure");
+      // Only the write that pairs b fails; the frame's limit counters (I-20) are written fine.
+      const write = wsB.serializeAttachment.bind(wsB);
+      vi.spyOn(wsB, "serializeAttachment").mockImplementation((value) => {
+        if ((value as { state?: string }).state === "MATCHED") throw new Error("storage failure");
+        write(value);
       });
       await instance.webSocketMessage(wsB, JOIN);
     });
@@ -396,6 +409,7 @@ describe("session expiry while MATCHED", () => {
 describe("after the end", () => {
   it("never starts a new chat on its own, and requeues on queue.join with a new matchId", async () => {
     const stub = freshCoordinator();
+    await disableCooldown(stub);
     const a = await connect(stub);
     const b = await connect(stub);
     const c = await connect(stub);

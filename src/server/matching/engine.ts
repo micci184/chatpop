@@ -91,12 +91,12 @@ export type PairExclusion = (sessionId: string, otherSessionId: string) => boole
 export const noExclusion: PairExclusion = () => false;
 
 /**
- * Milliseconds the session must still wait before it may join again; `0` if it may join now.
- * Hook for I-20 (requeue cooldown per `sessionId`, protocol §8). Must be synchronous.
+ * Milliseconds the session must still wait before it may join again; `0` if it may join now. The DO
+ * answers from the session's limit state (I-20, protocol §8). Must be synchronous.
  */
 export type RequeueCooldown = (sessionId: string, now: number) => number;
 
-/** Default cooldown until I-20: none. */
+/** No cooldown (engine tests). */
 export const noCooldown: RequeueCooldown = () => 0;
 
 export interface JoinContext<K> {

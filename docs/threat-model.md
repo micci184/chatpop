@@ -1,6 +1,6 @@
 # chatpop threat model
 
-Status: initial version (I-03), from plan §7.1 and §7.2. Updated by I-19–I-22 (security headers: docs/security-headers.md) and verified in I-24.
+Status: initial version (I-03), from plan §7.1 and §7.2. Updated by I-19–I-22 (rate limits and emergency stop: I-20) (security headers: docs/security-headers.md) and verified in I-24.
 Vulnerabilities are reported privately (SECURITY.md / GitHub Private Vulnerability Reporting), never in public issues.
 
 ## Assets
@@ -28,8 +28,9 @@ Vulnerabilities are reported privately (SECURITY.md / GitHub Private Vulnerabili
 | Double match / race | Single Coordinator DO; synchronous state transitions without `await` in between; race rules defined; concurrency tests | ADR-001/003, I-08 |
 | Targeted matching (colluders or a stalker timing their joins to meet a chosen person) | Partner chosen uniformly at random (CSPRNG) among eligible waiters, not by join order; no attributes used; blocked pairs excluded in both directions (I-21) | architecture.md "Matching", I-08/I-21 |
 | Replay of stale events | `matchId` dies when a chat ends (`stale_match`); events checked against state (`invalid_state`) and session expiry; heartbeat cannot change state | protocol §5, §8 |
-| Bots / spam | Turnstile Siteverify on session creation (one-time tokens, hostname + action checked, replay guard, fail closed; test keys refused in production builds); per-session message, typing, requeue and report limits in the DO, not only per-location Worker limits | I-19/I-20 |
-| Resource exhaustion | `LIMITS.frameMaxBytes` checked before parsing; message length; `maxConnections`; connection cap (`server_busy`); queue cap `LIMITS.queueMaxLength` (`queue_full`); queue and session expiry; repeated violations close with `4008`; emergency stop | `src/config/limits.ts`, I-20 |
+| Bots / spam | Turnstile Siteverify on session creation (one-time tokens, hostname + action checked, replay guard, fail closed; test keys refused in production builds); per-session frame, message, requeue-cooldown and connection limits in the DO (keyed by the internal session id, counted across reconnects and hibernation), not only per-location Worker limits; typing is throttled per match; report limits come with reporting (I-21) | protocol §8, I-19/I-20 |
+| Resource exhaustion | Per-session frame budget checked before decoding; `LIMITS.frameMaxBytes` checked before parsing; message length; `maxConnections` and per-session `connectRate` (`server_busy`); queue cap `LIMITS.queueMaxLength` (`queue_full`); queue and session expiry; repeated violations close with `4008` (`violationRate`); emergency stop (`EMERGENCY_STOP`, only changeable with deploy rights) | protocol §8/§9, `src/config/limits.ts`, I-20 |
+| Error-reply flooding (stale `chat.typing` / `chat.send` or malformed frames sent only to make the server answer) | Non-fatal error replies capped per session (`errorReplyRate`); frames over the budget get one reply per window; every rejected event counts toward `4008` | protocol §6/§8, I-20 |
 | XSS via chat text | Text is rendered as plain text only; no HTML/Markdown; CSP without `'unsafe-inline'`/`'unsafe-eval'`, scripts only from self and Turnstile, `object-src`/`base-uri 'none'` | protocol §3, I-15/I-22, docs/security-headers.md |
 | Clickjacking / framing | `frame-ancestors 'none'` + `X-Frame-Options: DENY` on every response | docs/security-headers.md |
 | Content sniffing, cross-origin embedding or window handles | `X-Content-Type-Options: nosniff`, `Cross-Origin-Resource-Policy` and `-Opener-Policy: same-origin` | docs/security-headers.md |
@@ -40,11 +41,11 @@ Vulnerabilities are reported privately (SECURITY.md / GitHub Private Vulnerabili
 | Abuse of reporting | Reports allowed only for the current or last match of the reporting session; rate-limited; restricted storage, TTL and access; operator review | I-21/I-33 |
 | Retaliation against blockers | The blocked side sees `partner_left`, indistinguishable from a normal leave | protocol §5 |
 | Partner identification | No partner identifier, IP, location or session id is ever sent; `matchId` is random per chat; the partner's internal `sessionId` stays server-side | protocol §3 |
-| Limit evasion by reconnecting / opening tabs | Rate counters and requeue cooldown are keyed by `sessionId`, not by connection | architecture.md, I-20 |
+| Limit evasion by reconnecting / opening tabs | Rate counters, violations and the requeue cooldown are keyed by `sessionId`, not by connection: carried to the replacing connection, and saved in DO storage between connections; connections per session are capped (`connectRate`) | architecture.md, I-20 |
 | Reconnect storms during an emergency stop or overload | Upgrade rejections are sent as fatal `error` + 4xxx close (browsers hide handshake statuses); `GET /api/session` preflight returns 503 during a stop; no reconnect loops | protocol §2, §6 |
 | Leakage through logs / storage | No message bodies, tokens, cookies, secrets or raw IPs in logs, DO storage or attachments; every application log line is `{event, category}` with a fixed category (`errorCategory`), never a message, stack, request or header; error bodies carry codes only | ADR-002, I-22/I-24 |
 | Version confusion | Strict schemas plus `v` on every frame and on the upgrade URL; mismatch is fatal | protocol §10 |
-| Cost increase | Usage monitoring, application limits, Free plan as baseline; application limits are not a billing hard cap | I-34 |
+| Cost increase | Usage monitoring, application limits, Free plan as baseline; application limits are not a billing hard cap. Rate-limit state costs at most one storage row write per ended connection (none for refused attempts) | I-20/I-34 |
 
 ## Residual risks (accepted)
 
@@ -59,5 +60,10 @@ Vulnerabilities are reported privately (SECURITY.md / GitHub Private Vulnerabili
 - `Strict-Transport-Security` has no `includeSubDomains` / `preload` until the operator decides for the production
   domain (I-32). The platform's own request logs (Workers observability) are outside the application's log rules
   and are reviewed with the deployment (I-24/I-32).
+- Rate limits are tied to anonymous sessions, like blocking, and chatpop deliberately keeps no IP-based state. Their
+  effectiveness against determined automation therefore rests on Turnstile and on platform-level protections, which
+  are reviewed in I-24. Application limits are not a hard cap on the Cloudflare bill.
+- The emergency stop takes effect through a configuration deploy; it is not instantaneous, and is operated only by
+  someone with deploy rights (there is deliberately no HTTP switch).
 - Default-ignorable and combining characters are still allowed next to visible text (needed for real scripts and
   emoji); zalgo-style stacking is bounded only by the code point limit.
