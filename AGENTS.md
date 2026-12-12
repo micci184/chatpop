@@ -36,7 +36,8 @@ Requirements: Node.js >= 22.19 (see `.nvmrc`), pnpm 11 (via Corepack, pinned in 
 - `src/client` — React SPA (`components/` base UI; dev-only gallery at `/?gallery`, tokens in `docs/design-tokens.md`)
 - `src/server` — Worker (Hono API under `/api`, Durable Objects)
 - `src/shared` — protocol / Zod schemas / types shared by client and server
-- `src/config` — branding, theme, limits
+- `src/config` — branding, theme, limits, all validated (how to rebrand: `docs/customization.md`)
+- `examples/themes` — example alternative themes (not shipped)
 - `public/assets` — brand assets (logo, favicons, `theme.css`); do not replace the logo without review
 - `tests/{unit,integration,e2e}` — `tests/integration/workerd` runs inside workerd (Workers Vitest integration),
   `tests/integration/routing` drives the Static Assets router through Wrangler's test harness,

@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { BRANDING } from "../../config/branding";
+import { BRANDING, documentTitle } from "../../config/branding";
 import { Button, Card, Logo } from "../components";
 import { LANDING_COPY } from "../features/landing/copy";
 import { TwoBubbles } from "../features/landing/TwoBubbles";
@@ -31,7 +31,7 @@ export function LandingPage({ onStart, verification }: LandingPageProps) {
   const [started, setStarted] = useState(false);
   const consentId = useId();
   const hintId = useId();
-  useDocumentTitle(BRANDING.name);
+  useDocumentTitle(documentTitle());
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-content flex-col safe-px pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pt-[max(2rem,env(safe-area-inset-top))]">

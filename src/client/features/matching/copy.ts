@@ -1,3 +1,4 @@
+import { BRANDING } from "../../../config/branding";
 import type { MatchingErrorKind, MatchingViewState, RetryIntent } from "./matchingState";
 
 /**
@@ -35,12 +36,12 @@ export const ERROR_COPY: Record<MatchingErrorKind, ErrorCopy> = {
   },
   replaced: {
     title: "別のタブで開かれています",
-    body: "chatpop は同時にひとつのタブでだけ使えます。こちらのタブで使うときは、もう一度はじめてください。",
+    body: `${BRANDING.name} は同時にひとつのタブでだけ使えます。こちらのタブで使うときは、もう一度はじめてください。`,
     retry: { label: "このタブで使う", intent: "takeover" },
     home: true,
   },
   outdated: {
-    title: "chatpop が更新されました",
+    title: `${BRANDING.name} が更新されました`,
     body: "新しいバージョンを使うため、ページを再読み込みしてください。",
     retry: { label: "再読み込みする", intent: "reload" },
     home: false,

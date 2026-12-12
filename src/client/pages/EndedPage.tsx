@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { documentTitle } from "../../config/branding";
 import type { ReportReason } from "../../shared/types";
 import { Button, Card } from "../components";
 import { FlagIcon, PartnerIcon } from "../features/chat/icons";
@@ -55,7 +56,7 @@ export function EndedPage({
   onReport,
 }: EndedPageProps) {
   const copy = ENDED_COPY[reason];
-  useDocumentTitle(`${copy.title} | chatpop`);
+  useDocumentTitle(documentTitle(copy.title));
   const defaults = initialSafetyStatus(reason);
   const block = blockStatus ?? defaults.block;
   const report = reportStatus ?? defaults.report;
