@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { PROTOCOL_VERSION } from "../../shared/protocol";
 import type { ClientEvent } from "../../shared/types";
 import type { ChatMessage, ChatServerEvent } from "../features/chat/chatState";
 import { useChatController } from "../features/chat/useChatController";
@@ -89,14 +90,16 @@ function ChatDemo() {
     const receive = receiveRef.current;
     const { clientMsgId, text } = event;
     const reject = (code: "internal_error" | "stale_match") =>
-      later(500, () => receive({ v: 1, type: "error", code, fatal: false, clientMsgId }));
+      later(500, () =>
+        receive({ v: PROTOCOL_VERSION, type: "error", code, fatal: false, clientMsgId }),
+      );
     const command = text.split(/\s/, 1)[0];
     if (command === "/fail") return reject("internal_error");
     if (command === "/end") return reject("stale_match");
     if (command === "/rate") {
       later(500, () =>
         receive({
-          v: 1,
+          v: PROTOCOL_VERSION,
           type: "error",
           code: "rate_limited",
           fatal: false,
@@ -107,12 +110,26 @@ function ChatDemo() {
       return;
     }
     later(400, () =>
-      receive({ v: 1, type: "chat.ack", matchId: MATCH_ID, clientMsgId, sentAt: Date.now() }),
+      receive({
+        v: PROTOCOL_VERSION,
+        type: "chat.ack",
+        matchId: MATCH_ID,
+        clientMsgId,
+        sentAt: Date.now(),
+      }),
     );
-    later(900, () => receive({ v: 1, type: "chat.typing", matchId: MATCH_ID, typing: true }));
+    later(900, () =>
+      receive({ v: PROTOCOL_VERSION, type: "chat.typing", matchId: MATCH_ID, typing: true }),
+    );
     later(2_200, () => {
       const reply = replies[replyIndex.current++ % replies.length] ?? "";
-      receive({ v: 1, type: "chat.message", matchId: MATCH_ID, text: reply, sentAt: Date.now() });
+      receive({
+        v: PROTOCOL_VERSION,
+        type: "chat.message",
+        matchId: MATCH_ID,
+        text: reply,
+        sentAt: Date.now(),
+      });
     });
   };
 
@@ -122,7 +139,12 @@ function ChatDemo() {
   // Show the partner typing indicator in the seeded state (refreshed before the TTL ends).
   useEffect(() => {
     const typing = () =>
-      receiveRef.current({ v: 1, type: "chat.typing", matchId: MATCH_ID, typing: true });
+      receiveRef.current({
+        v: PROTOCOL_VERSION,
+        type: "chat.typing",
+        matchId: MATCH_ID,
+        typing: true,
+      });
     typing();
     const first = setTimeout(typing, 4_000);
     const pending = timers.current;

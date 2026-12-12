@@ -23,7 +23,7 @@ import type { ServerEvent } from "../../../src/shared/types";
 // between the deadline and the assertions made before it.
 
 const TEST_SECRET = "integration-test-session-secret-0123456789";
-const JOIN = '{"v":1,"type":"queue.join"}';
+const JOIN = '{"v":2,"type":"queue.join"}';
 const SECRET_TEXT = "expiry-body-must-never-be-stored";
 
 type Stub = DurableObjectStub<MatchingCoordinator>;
@@ -73,11 +73,11 @@ class TestClient {
   }
 
   chat(matchId: string, clientMsgId: string, text = SECRET_TEXT): void {
-    this.send(JSON.stringify({ v: 1, type: "chat.send", matchId, clientMsgId, text }));
+    this.send(JSON.stringify({ v: 2, type: "chat.send", matchId, clientMsgId, text }));
   }
 
   leave(matchId: string): void {
-    this.send(JSON.stringify({ v: 1, type: "chat.leave", matchId }));
+    this.send(JSON.stringify({ v: 2, type: "chat.leave", matchId }));
   }
 
   async close(): Promise<void> {
@@ -126,7 +126,7 @@ async function pair(a: TestClient, b: TestClient): Promise<string> {
   const found = await b.next();
   expect(found.type).toBe("match.found");
   const { matchId } = found as { matchId: string };
-  expect(await a.next()).toEqual({ v: 1, type: "match.found", matchId, partner: {} });
+  expect(await a.next()).toEqual({ v: 2, type: "match.found", matchId, partner: {} });
   return matchId;
 }
 
@@ -143,11 +143,11 @@ function attachment(stub: Stub, client: TestClient): Promise<ConnectionAttachmen
 /** Give the DO a moment to deliver anything it might (wrongly) still send. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
 
-const ended = (matchId: string, reason: string) => ({ v: 1, type: "chat.ended", matchId, reason });
+const ended = (matchId: string, reason: string) => ({ v: 2, type: "chat.ended", matchId, reason });
 
-const CANCEL = '{"v":1,"type":"queue.cancel"}';
-const LEFT_EXPIRED = { v: 1, type: "queue.left", reason: "expired" };
-const SESSION_EXPIRED = { v: 1, type: "error", code: "session_expired", fatal: true };
+const CANCEL = '{"v":2,"type":"queue.cancel"}';
+const LEFT_EXPIRED = { v: 2, type: "queue.left", reason: "expired" };
+const SESSION_EXPIRED = { v: 2, type: "error", code: "session_expired", fatal: true };
 
 /** Shorten the queue timeout of this instance only, so its real alarm fires within the test. */
 function setQueueTimeout(stub: Stub, ms: number): Promise<void> {
@@ -317,7 +317,7 @@ describe("queue timeout", () => {
     const { expiresAt } = (await a.next()) as { expiresAt: number };
     expect(await scheduledAlarm(stub)).toBe(expiresAt);
     a.send(CANCEL);
-    expect(await a.next()).toEqual({ v: 1, type: "queue.left", reason: "cancelled" });
+    expect(await a.next()).toEqual({ v: 2, type: "queue.left", reason: "cancelled" });
     expect(await scheduledAlarm(stub)).toBe(a.session.expiresAt);
   });
 
@@ -359,7 +359,7 @@ describe("queue timeout", () => {
     a.send(CANCEL);
     expect(await a.next()).toEqual(LEFT_EXPIRED);
     expect(await a.next()).toEqual({
-      v: 1,
+      v: 2,
       type: "error",
       code: "invalid_state",
       fatal: false,

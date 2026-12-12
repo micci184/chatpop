@@ -7,7 +7,7 @@ truth for matching; the client only shows what server events, connection ends an
 
 | Piece | File | Role |
 |---|---|---|
-| Connection | `src/client/features/session/connection.ts` | One socket to `websocketUrl(location)` (`/api/ws?v=1`, the only place the URL is built). Decodes every frame with the shared schemas, heartbeats with `PING_FRAME`, ends on a fatal error, close code, missed pong, `offline` event or undecodable frame. Never reconnects. |
+| Connection | `src/client/features/session/connection.ts` | One socket to `websocketUrl(location)` (`/api/ws?v=2`, the only place the URL is built). Decodes every frame with the shared schemas, heartbeats with `PING_FRAME`, ends on a fatal error, close code, missed pong, `offline` event or undecodable frame. Never reconnects. |
 | Preflight | `src/client/features/session/checkSession.ts` | `GET /api/session` before a reconnect: `valid` / `invalid` / `unavailable` / `failed`. |
 | State machine | `src/client/features/session/flow.ts` | Pure `flowReducer`: one `FlowState` per screen (`landing`, `waiting`, `chat`, `ended`, `error`). Reuses `matchingReducer` (I-14) for the waiting screen. |
 | Owner | `src/client/features/session/useChatFlow.ts` | Holds the connection and the state, routes events, turns intents into client events, runs the cooldown / retry timers. |

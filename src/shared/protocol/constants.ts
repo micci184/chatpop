@@ -6,7 +6,7 @@
  * Protocol version carried as `v` in every frame and as `?v=` on the WebSocket URL.
  * Any change to the wire format (new event, new field, changed meaning) bumps it.
  */
-export const PROTOCOL_VERSION = 1 as const;
+export const PROTOCOL_VERSION = 2 as const;
 export type ProtocolVersion = typeof PROTOCOL_VERSION;
 
 /** Same-origin API paths. */
@@ -24,7 +24,7 @@ export const WEBSOCKET_QUERY = `?v=${PROTOCOL_VERSION}` as const;
 
 /**
  * The WebSocket URL for a page at `location` (same origin, `wss:` on HTTPS, `ws:` on plain HTTP):
- * `wss://<host>/api/ws?v=1`. Takes only the scheme and host, so no path, query or fragment of the page
+ * `wss://<host>/api/ws?v=2`. Takes only the scheme and host, so no path, query or fragment of the page
  * can leak into the upgrade URL.
  */
 export function websocketUrl(location: {

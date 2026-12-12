@@ -90,6 +90,26 @@ export const ConnectionAttachmentSchema = z.strictObject({
 export type ConnectionAttachment = z.infer<typeof ConnectionAttachmentSchema>;
 
 /**
+ * The previous format (v2): the same fields without `profile`. Sockets that hibernated under the
+ * previous Worker still carry it after a deploy; they are read as v3 with no profile instead of being
+ * closed with `4500`, so they end the normal way (their v1 client gets `unsupported_version` and reloads).
+ */
+const AttachmentV2Schema = ConnectionAttachmentSchema.omit({ av: true, profile: true }).extend({
+  av: z.literal(2),
+});
+
+function isEndedV2(raw: unknown): boolean {
+  return z.strictObject({ av: z.literal(2), ended: z.literal(true) }).safeParse(raw).success;
+}
+
+function upgradeAttachment(raw: unknown): ConnectionAttachment | null {
+  const current = ConnectionAttachmentSchema.safeParse(raw);
+  if (current.success) return current.data;
+  const v2 = AttachmentV2Schema.safeParse(raw);
+  return v2.success ? { ...v2.data, av: ATTACHMENT_VERSION, profile: null } : null;
+}
+
+/**
  * The attachment of a freshly accepted connection: always `IDLE` (protocol §4), continuing the session's
  * limit state.
  */
@@ -141,8 +161,9 @@ export function readSocket(ws: WebSocket): SocketRecord {
     return { kind: "invalid" };
   }
   if (EndedAttachmentSchema.safeParse(raw).success) return { kind: "ended" };
-  const parsed = ConnectionAttachmentSchema.safeParse(raw);
-  return parsed.success ? { kind: "live", attachment: parsed.data } : { kind: "invalid" };
+  if (isEndedV2(raw)) return { kind: "ended" };
+  const attachment = upgradeAttachment(raw);
+  return attachment ? { kind: "live", attachment } : { kind: "invalid" };
 }
 
 /** The validated attachment of a live connection, or `null` if it ended or is unreadable. */

@@ -58,7 +58,7 @@ function receive(event: ChatServerEvent) {
 }
 
 function partnerSays(text: string) {
-  receive({ v: 1, type: "chat.message", matchId: MATCH, text, sentAt: 1 });
+  receive({ v: 2, type: "chat.message", matchId: MATCH, text, sentAt: 1 });
 }
 
 const sends = () =>
@@ -126,12 +126,12 @@ describe("ChatPage: sending", () => {
 
     expect(sends()).toHaveLength(1);
     const [event] = sends();
-    expect(event).toMatchObject({ v: 1, type: "chat.send", matchId: MATCH, text: "こんにちは" });
+    expect(event).toMatchObject({ v: 2, type: "chat.send", matchId: MATCH, text: "こんにちは" });
     expect(input.value).toBe("");
     expect(screen.getByText("送信中…")).toBeTruthy();
 
     receive({
-      v: 1,
+      v: 2,
       type: "chat.ack",
       matchId: MATCH,
       clientMsgId: event?.clientMsgId ?? "",
@@ -270,7 +270,7 @@ describe("ChatPage: failures", () => {
     const input = setup();
     const id = sendOne(input);
     receive({
-      v: 1,
+      v: 2,
       type: "error",
       code: "rate_limited",
       fatal: false,
@@ -298,7 +298,7 @@ describe("ChatPage: failures", () => {
   it("offers retry after a generic error but not after the chat ended", () => {
     const input = setup();
     const first = sendOne(input, "one");
-    receive({ v: 1, type: "error", code: "internal_error", fatal: false, clientMsgId: first });
+    receive({ v: 2, type: "error", code: "internal_error", fatal: false, clientMsgId: first });
     expect(screen.getByText("送信できませんでした。")).toBeTruthy();
     expect((screen.getByRole("button", { name: "再送信" }) as HTMLButtonElement).disabled).toBe(
       false,
@@ -307,7 +307,7 @@ describe("ChatPage: failures", () => {
     cleanup();
     const input2 = setup();
     const second = sendOne(input2, "two");
-    receive({ v: 1, type: "error", code: "stale_match", fatal: false, clientMsgId: second });
+    receive({ v: 2, type: "error", code: "stale_match", fatal: false, clientMsgId: second });
     expect(screen.getByText("会話が終了したため送信できませんでした。")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "再送信" })).toBeNull();
   });
@@ -324,7 +324,7 @@ describe("ChatPage: failures", () => {
   it("announces a failed send in the live region", () => {
     const input = setup();
     const id = sendOne(input);
-    receive({ v: 1, type: "error", code: "internal_error", fatal: false, clientMsgId: id });
+    receive({ v: 2, type: "error", code: "internal_error", fatal: false, clientMsgId: id });
     const live = document.querySelector('[aria-live="polite"][aria-atomic="true"]');
     expect(live?.textContent).toBe("メッセージを送信できませんでした。");
   });
@@ -334,12 +334,12 @@ describe("ChatPage: typing", () => {
   it("shows the partner typing indicator until it expires", () => {
     vi.useFakeTimers();
     setup();
-    receive({ v: 1, type: "chat.typing", matchId: MATCH, typing: true });
+    receive({ v: 2, type: "chat.typing", matchId: MATCH, typing: true });
     expect(screen.getByText("相手が入力中…")).toBeTruthy();
 
     act(() => vi.advanceTimersByTime(LIMITS.typingTtlMs - 1_000));
     // A refresh restarts the TTL.
-    receive({ v: 1, type: "chat.typing", matchId: MATCH, typing: true });
+    receive({ v: 2, type: "chat.typing", matchId: MATCH, typing: true });
     act(() => vi.advanceTimersByTime(LIMITS.typingTtlMs - 1));
     expect(screen.getByText("相手が入力中…")).toBeTruthy();
     act(() => vi.advanceTimersByTime(1));
@@ -370,15 +370,15 @@ describe("ChatPage: typing", () => {
 describe("ChatPage: typing and the end of the chat", () => {
   it("hides the partner typing indicator on chat.ended", () => {
     setup();
-    receive({ v: 1, type: "chat.typing", matchId: MATCH, typing: true });
+    receive({ v: 2, type: "chat.typing", matchId: MATCH, typing: true });
     expect(screen.getByText("相手が入力中…")).toBeTruthy();
-    receive({ v: 1, type: "chat.ended", matchId: MATCH, reason: "partner_left" });
+    receive({ v: 2, type: "chat.ended", matchId: MATCH, reason: "partner_left" });
     expect(screen.queryByText("相手が入力中…")).toBeNull();
   });
 
   it("ignores typing for another match", () => {
     setup();
-    receive({ v: 1, type: "chat.typing", matchId: OTHER_MATCH, typing: true });
+    receive({ v: 2, type: "chat.typing", matchId: OTHER_MATCH, typing: true });
     expect(screen.queryByText("相手が入力中…")).toBeNull();
   });
 
@@ -389,7 +389,7 @@ describe("ChatPage: typing and the end of the chat", () => {
     fireEvent.change(input, { target: { value: "" } });
     expect(typings()).toEqual([true]);
 
-    receive({ v: 1, type: "chat.ended", matchId: MATCH, reason: "partner_left" });
+    receive({ v: 2, type: "chat.ended", matchId: MATCH, reason: "partner_left" });
     act(() => vi.advanceTimersByTime(LIMITS.typingMinIntervalMs * 2));
     fireEvent.change(input, { target: { value: "after" } });
     act(() => vi.advanceTimersByTime(LIMITS.typingMinIntervalMs * 2));
@@ -410,10 +410,10 @@ describe("ChatPage: typing and the end of the chat", () => {
     setup();
     const live = () => document.querySelector('[aria-live="polite"][aria-atomic="true"]');
     for (let i = 0; i < 5; i++) {
-      receive({ v: 1, type: "chat.typing", matchId: MATCH, typing: i % 2 === 0 });
+      receive({ v: 2, type: "chat.typing", matchId: MATCH, typing: i % 2 === 0 });
       act(() => vi.advanceTimersByTime(LIMITS.typingMinIntervalMs));
     }
-    receive({ v: 1, type: "chat.typing", matchId: MATCH, typing: true });
+    receive({ v: 2, type: "chat.typing", matchId: MATCH, typing: true });
     const indicator = screen.getByText("相手が入力中…");
     expect(indicator.closest("[aria-live], [role=status], [role=alert], [role=log]")).toBeNull();
     expect(live()?.textContent).toBe("");
@@ -541,7 +541,7 @@ describe("ChatPage: end menu", () => {
     await user.click(screen.getByRole("button", { name: "会話を終了する" }));
     expect(sendSpy).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "終了する" }));
-    expect(sendSpy).toHaveBeenCalledWith({ v: 1, type: "chat.leave", matchId: MATCH });
+    expect(sendSpy).toHaveBeenCalledWith({ v: 2, type: "chat.leave", matchId: MATCH });
   });
 
   it("blocks only after the block dialog is confirmed", async () => {

@@ -36,7 +36,8 @@ export const LANDING_COPY_I18N: Localized<LandingCopy> = {
     profileLegend: "相手に表示するプロフィール（すべて任意）",
     nickname: "ニックネーム",
     nicknamePlaceholder: "未入力なら「匿名」",
-    nicknameInvalid: "16文字以内で、記号だけ・空白だけにしないでください。",
+    nicknameInvalid:
+      "16文字以内で、空白だけにせず、改行や制御文字などの使えない文字を含めないでください。",
     ageGroup: "年代",
     region: "国・地域",
     language: "会話言語",
@@ -54,7 +55,8 @@ export const LANDING_COPY_I18N: Localized<LandingCopy> = {
     profileLegend: "Shown to your partner (all optional)",
     nickname: "Nickname",
     nicknamePlaceholder: "“Anonymous” if left empty",
-    nicknameInvalid: "Use up to 16 characters, not only spaces.",
+    nicknameInvalid:
+      "Use up to 16 characters, not only spaces, and no control or other unsupported characters.",
     ageGroup: "Age",
     region: "Country / region",
     language: "Chat language",

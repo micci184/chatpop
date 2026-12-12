@@ -15,7 +15,7 @@ import type { ServerEvent } from "../../../src/shared/types";
 // itself is unit-tested in tests/unit/protocol.test.ts; here we check it is enforced on the wire.
 
 const TEST_SECRET = "integration-test-session-secret-0123456789";
-const JOIN = '{"v":1,"type":"queue.join"}';
+const JOIN = '{"v":2,"type":"queue.join"}';
 
 type Stub = DurableObjectStub<MatchingCoordinator>;
 
@@ -64,7 +64,7 @@ class TestClient {
   }
 
   chat(matchId: string, clientMsgId: string, text: string): void {
-    this.send(JSON.stringify({ v: 1, type: "chat.send", matchId, clientMsgId, text }));
+    this.send(JSON.stringify({ v: 2, type: "chat.send", matchId, clientMsgId, text }));
   }
 
   async close(): Promise<void> {
@@ -110,7 +110,7 @@ async function pair(a: TestClient, b: TestClient): Promise<string> {
   const found = await b.next();
   expect(found.type).toBe("match.found");
   const { matchId } = found as { matchId: string };
-  expect(await a.next()).toEqual({ v: 1, type: "match.found", matchId, partner: {} });
+  expect(await a.next()).toEqual({ v: 2, type: "match.found", matchId, partner: {} });
   return matchId;
 }
 
@@ -119,7 +119,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
 
 function staleMatch(clientMsgId: string) {
   return {
-    v: 1,
+    v: 2,
     type: "error",
     code: "stale_match",
     fatal: false,
@@ -136,9 +136,9 @@ async function expectRelayed(
   text: string,
 ): Promise<void> {
   const message = await to.next();
-  expect(message).toMatchObject({ v: 1, type: "chat.message", matchId, text });
+  expect(message).toMatchObject({ v: 2, type: "chat.message", matchId, text });
   const ack = await from.next();
-  expect(ack).toMatchObject({ v: 1, type: "chat.ack", matchId, clientMsgId });
+  expect(ack).toMatchObject({ v: 2, type: "chat.ack", matchId, clientMsgId });
   expect((ack as { sentAt: number }).sentAt).toBe((message as { sentAt: number }).sentAt);
 }
 
@@ -160,14 +160,14 @@ describe("message relay over real sockets", () => {
     for (const [i, text] of texts.entries()) {
       const message = await b.next();
       expect(message).toEqual({
-        v: 1,
+        v: 2,
         type: "chat.message",
         matchId,
         text,
         sentAt: expect.any(Number),
       });
       expect(await a.next()).toEqual({
-        v: 1,
+        v: 2,
         type: "chat.ack",
         matchId,
         clientMsgId: `a-${i}`,
@@ -261,7 +261,7 @@ describe("message relay over real sockets", () => {
 
       a.chat(matchId, "bad", text);
       expect(await a.next()).toEqual({
-        v: 1,
+        v: 2,
         type: "error",
         code: "message_invalid",
         fatal: false,
@@ -296,7 +296,7 @@ describe("message relay over real sockets", () => {
     const b = await connect(stub);
     const matchId = await pair(a, b);
     a.chat(matchId, "huge", "x".repeat(LIMITS.frameMaxBytes));
-    expect(await a.next()).toEqual({ v: 1, type: "error", code: "frame_too_large", fatal: false });
+    expect(await a.next()).toEqual({ v: 2, type: "error", code: "frame_too_large", fatal: false });
     await settle();
     expect(b.frames).toEqual([]);
     a.chat(matchId, "after", "still here");
@@ -309,7 +309,7 @@ describe("message relay over real sockets", () => {
     const b = await connect(stub);
     const matchId = await pair(a, b);
     a.send(
-      JSON.stringify({ v: 1, type: "chat.send", matchId, clientMsgId: "m", text: "hi", to: "x" }),
+      JSON.stringify({ v: 2, type: "chat.send", matchId, clientMsgId: "m", text: "hi", to: "x" }),
     );
     expect(await a.next()).toMatchObject({ code: "invalid_event", rejected: "chat.send" });
     await settle();
@@ -343,7 +343,7 @@ describe("message relay over real sockets", () => {
       expect(wsB.readyState).not.toBe(WebSocket.OPEN);
       await instance.webSocketMessage(
         wsA,
-        JSON.stringify({ v: 1, type: "chat.send", matchId, clientMsgId: "ghost", text: "hi" }),
+        JSON.stringify({ v: 2, type: "chat.send", matchId, clientMsgId: "ghost", text: "hi" }),
       );
     });
     expect(await a.next()).toEqual(staleMatch("ghost"));
@@ -368,7 +368,7 @@ describe("message relay over real sockets", () => {
     });
     a.chat(matchId, "m1", "hello?");
     expect(await a.next()).toEqual({
-      v: 1,
+      v: 2,
       type: "chat.ended",
       matchId,
       reason: "partner_disconnected",
@@ -405,7 +405,7 @@ describe("message relay over real sockets", () => {
     });
     a.chat(matchId, "ghost", "hi");
     expect(await a.next()).toEqual({
-      v: 1,
+      v: 2,
       type: "chat.ended",
       matchId,
       reason: "partner_disconnected",
@@ -442,11 +442,11 @@ describe("message relay over real sockets", () => {
       });
       await instance.webSocketMessage(
         wsA,
-        JSON.stringify({ v: 1, type: "chat.send", matchId, clientMsgId: "m-x", text: "secret" }),
+        JSON.stringify({ v: 2, type: "chat.send", matchId, clientMsgId: "m-x", text: "secret" }),
       );
     });
     expect(await a.next()).toEqual({
-      v: 1,
+      v: 2,
       type: "error",
       code: "internal_error",
       fatal: false,
@@ -478,7 +478,7 @@ describe("message relay over real sockets", () => {
       if (!oldA) throw new Error("no old socket");
       await instance.webSocketMessage(
         oldA,
-        JSON.stringify({ v: 1, type: "chat.send", matchId, clientMsgId: "old", text: "hi" }),
+        JSON.stringify({ v: 2, type: "chat.send", matchId, clientMsgId: "old", text: "hi" }),
       );
     });
     // The new connection starts IDLE: the old match is stale for it too.

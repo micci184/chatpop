@@ -67,6 +67,8 @@ Stored with `ws.serializeAttachment()` (2 KiB limit) and read back with `ws.dese
 Contents are restricted to what restoring requires; never message text, cookies, tokens, Turnstile tokens or IPs.
 I-07 implements it with a Zod schema and an attachment format version (`ConnectionAttachmentSchema` in
 `src/server/durable-objects/connection.ts`); a socket whose attachment fails the schema on restore is closed with `4500`.
+The previous format (v2, before the optional profile) is still read after a deploy, as v3 with `profile: null`, so
+sockets that hibernated under the old Worker end the normal way (their old client gets `unsupported_version`).
 
 | Field | Type | Purpose |
 |---|---|---|

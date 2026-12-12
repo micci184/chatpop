@@ -15,7 +15,7 @@ import type { ServerEvent } from "../../../src/shared/types";
 // exactly-once `chat.ended`, no message after the end, requeue, replacement, expiry and hibernation.
 
 const TEST_SECRET = "integration-test-session-secret-0123456789";
-const JOIN = '{"v":1,"type":"queue.join"}';
+const JOIN = '{"v":2,"type":"queue.join"}';
 const SECRET_TEXT = "lifecycle-body-must-never-be-stored";
 
 type Stub = DurableObjectStub<MatchingCoordinator>;
@@ -65,11 +65,11 @@ class TestClient {
   }
 
   chat(matchId: string, clientMsgId: string, text = SECRET_TEXT): void {
-    this.send(JSON.stringify({ v: 1, type: "chat.send", matchId, clientMsgId, text }));
+    this.send(JSON.stringify({ v: 2, type: "chat.send", matchId, clientMsgId, text }));
   }
 
   leave(matchId: string): void {
-    this.send(JSON.stringify({ v: 1, type: "chat.leave", matchId }));
+    this.send(JSON.stringify({ v: 2, type: "chat.leave", matchId }));
   }
 
   async close(): Promise<void> {
@@ -125,7 +125,7 @@ async function pair(a: TestClient, b: TestClient): Promise<string> {
   const found = await b.next();
   expect(found.type).toBe("match.found");
   const { matchId } = found as { matchId: string };
-  expect(await a.next()).toEqual({ v: 1, type: "match.found", matchId, partner: {} });
+  expect(await a.next()).toEqual({ v: 2, type: "match.found", matchId, partner: {} });
   return matchId;
 }
 
@@ -142,11 +142,11 @@ function attachment(stub: Stub, client: TestClient): Promise<ConnectionAttachmen
 /** Give the DO a moment to deliver anything it might (wrongly) still send. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
 
-const ended = (matchId: string, reason: string) => ({ v: 1, type: "chat.ended", matchId, reason });
+const ended = (matchId: string, reason: string) => ({ v: 2, type: "chat.ended", matchId, reason });
 
 function stale(rejected: string, clientMsgId?: string) {
   return {
-    v: 1,
+    v: 2,
     type: "error",
     code: "stale_match",
     fatal: false,
@@ -309,7 +309,7 @@ describe("failures while committing a transition", () => {
         if ((value as { state?: string }).state === "ENDED") throw new Error("storage failure");
         write(value);
       });
-      await instance.webSocketMessage(wsA, JSON.stringify({ v: 1, type: "chat.leave", matchId }));
+      await instance.webSocketMessage(wsA, JSON.stringify({ v: 2, type: "chat.leave", matchId }));
     });
 
     // The partner is told once and is ENDED in its attachment; the leaver is closed, not left MATCHED.
@@ -371,7 +371,7 @@ describe("session expiry while MATCHED", () => {
       setTimeout(resolve, Math.max(0, expiring.expiresAt - Date.now() + 50)),
     );
     await runDurableObjectAlarm(stub); // no-op if the alarm already fired on its own
-    expect(await a.next()).toEqual({ v: 1, type: "error", code: "session_expired", fatal: true });
+    expect(await a.next()).toEqual({ v: 2, type: "error", code: "session_expired", fatal: true });
     expect(await a.closed).toEqual({ code: CloseCode.sessionInvalid, reason: "session_expired" });
     expect(await b.next()).toEqual(ended(matchId, "partner_disconnected"));
     await settle();
@@ -399,7 +399,7 @@ describe("session expiry while MATCHED", () => {
     } catch {
       // closed by the alarm
     }
-    expect(await a.next()).toEqual({ v: 1, type: "error", code: "session_expired", fatal: true });
+    expect(await a.next()).toEqual({ v: 2, type: "error", code: "session_expired", fatal: true });
     expect(await a.closed).toEqual({ code: CloseCode.sessionInvalid, reason: "session_expired" });
     await settle();
     expect(b.frames).toEqual([]); // b was already ENDED: nothing more to tell it
@@ -431,7 +431,7 @@ describe("after the end", () => {
     expect(found.type).toBe("match.found");
     const next = (found as { matchId: string }).matchId;
     expect(next).not.toBe(matchId);
-    expect(await c.next()).toEqual({ v: 1, type: "match.found", matchId: next, partner: {} });
+    expect(await c.next()).toEqual({ v: 2, type: "match.found", matchId: next, partner: {} });
     expect(await attachment(stub, b)).toMatchObject({
       state: "MATCHED",
       matchId: next,

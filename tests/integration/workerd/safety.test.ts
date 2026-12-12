@@ -15,7 +15,7 @@ import type { ServerEvent } from "../../../src/shared/types";
 // nothing about blocks or reports is reachable from outside.
 
 const TEST_SECRET = "integration-test-session-secret-0123456789";
-const JOIN = '{"v":1,"type":"queue.join"}';
+const JOIN = '{"v":2,"type":"queue.join"}';
 const SECRET_TEXT = "safety-body-must-never-be-stored";
 const CLIENT_MSG_ID = "safety-client-msg-id-never-stored";
 
@@ -66,11 +66,11 @@ class TestClient {
   }
 
   block(matchId: string): void {
-    this.send(JSON.stringify({ v: 1, type: "chat.block", matchId }));
+    this.send(JSON.stringify({ v: 2, type: "chat.block", matchId }));
   }
 
   report(matchId: string, reason = "harassment"): void {
-    this.send(JSON.stringify({ v: 1, type: "chat.report", matchId, reason }));
+    this.send(JSON.stringify({ v: 2, type: "chat.report", matchId, reason }));
   }
 
   async close(): Promise<void> {
@@ -124,20 +124,20 @@ async function pair(a: TestClient, b: TestClient): Promise<string> {
   const found = await b.next();
   expect(found.type).toBe("match.found");
   const { matchId } = found as { matchId: string };
-  expect(await a.next()).toEqual({ v: 1, type: "match.found", matchId, partner: {} });
+  expect(await a.next()).toEqual({ v: 2, type: "match.found", matchId, partner: {} });
   return matchId;
 }
 
 /** End `a`'s chat with `b` by `chat.leave`; both are `ENDED` afterwards. */
 async function leave(a: TestClient, b: TestClient, matchId: string): Promise<void> {
-  a.send(JSON.stringify({ v: 1, type: "chat.leave", matchId }));
+  a.send(JSON.stringify({ v: 2, type: "chat.leave", matchId }));
   expect(await a.next()).toEqual(ended(matchId, "left"));
   expect(await b.next()).toEqual(ended(matchId, "partner_left"));
 }
 
-const ended = (matchId: string, reason: string) => ({ v: 1, type: "chat.ended", matchId, reason });
-const blocked = (matchId: string) => ({ v: 1, type: "chat.blocked", matchId });
-const reported = (matchId: string) => ({ v: 1, type: "chat.reported", matchId });
+const ended = (matchId: string, reason: string) => ({ v: 2, type: "chat.ended", matchId, reason });
+const blocked = (matchId: string) => ({ v: 2, type: "chat.blocked", matchId });
+const reported = (matchId: string) => ({ v: 2, type: "chat.reported", matchId });
 
 /**
  * Everything `client` receives before the answer to a ping that reaches the DO (not byte-identical to
@@ -146,7 +146,7 @@ const reported = (matchId: string) => ({ v: 1, type: "chat.reported", matchId })
  * sent, without depending on timing.
  */
 async function framesUntilPong(client: TestClient): Promise<ServerEvent[]> {
-  client.send('{"type":"ping","v":1}');
+  client.send('{"type":"ping","v":2}');
   const before: ServerEvent[] = [];
   for (;;) {
     const event = await client.next();
@@ -248,7 +248,7 @@ describe("chat.block", () => {
     expect(await scheduledAlarm(stub)).toBe(Math.min(a.session.expiresAt, b.session.expiresAt));
 
     // Both are ENDED; the chat is over for good.
-    a.send(JSON.stringify({ v: 1, type: "chat.send", matchId, clientMsgId: "x1", text: "hi" }));
+    a.send(JSON.stringify({ v: 2, type: "chat.send", matchId, clientMsgId: "x1", text: "hi" }));
     expect(await a.next()).toMatchObject({ type: "error", code: "stale_match" });
     expect(await framesUntilPong(b)).toEqual([]);
   });
@@ -347,7 +347,7 @@ describe("chat.report", () => {
     const matchId = await pair(a, b);
     a.send(
       JSON.stringify({
-        v: 1,
+        v: 2,
         type: "chat.send",
         matchId,
         clientMsgId: CLIENT_MSG_ID,
@@ -392,7 +392,7 @@ describe("chat.report", () => {
 
     // The report did not end the chat.
     b.send(
-      JSON.stringify({ v: 1, type: "chat.send", matchId, clientMsgId: "y1", text: "still here" }),
+      JSON.stringify({ v: 2, type: "chat.send", matchId, clientMsgId: "y1", text: "still here" }),
     );
     expect((await b.next()).type).toBe("chat.ack");
     expect((await a.next()).type).toBe("chat.message");
