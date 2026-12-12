@@ -207,7 +207,6 @@ describe("axe: no violations on any screen", () => {
         }}
       />,
     );
-    await user.click(screen.getByRole("checkbox"));
     await user.click(screen.getByRole("button", { name: "はじめる" }));
     await expectNoAxeViolations();
     await act(async () => {
@@ -220,7 +219,6 @@ describe("axe: no violations on any screen", () => {
   it("landing without a sitekey (check unavailable)", async () => {
     const user = userEvent.setup();
     render(<LandingPage onStart={noop} verification={{ siteKey: null }} />);
-    await user.click(screen.getByRole("checkbox"));
     await user.click(screen.getByRole("button", { name: "はじめる" }));
     await expectNoAxeViolations();
   });
@@ -229,7 +227,6 @@ describe("axe: no violations on any screen", () => {
     const user = userEvent.setup();
     vi.stubGlobal("WebSocket", FakeWebSocket);
     render(<App path="/" />);
-    await user.click(screen.getByRole("checkbox"));
     await user.click(screen.getByRole("button", { name: "はじめる" }));
     await act(async () => {
       widgets.at(-1)?.callback?.("token");
@@ -400,7 +397,6 @@ describe("focus on screen change", () => {
     const user = userEvent.setup();
     vi.stubGlobal("WebSocket", FakeWebSocket);
     render(<App path="/" />);
-    await user.click(screen.getByRole("checkbox"));
     await user.click(screen.getByRole("button", { name: "はじめる" }));
     await act(async () => {
       widgets.at(-1)?.callback?.("token");
@@ -431,19 +427,15 @@ async function tab(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe("keyboard operation", () => {
-  it("landing: consent, start, then the footer links, in reading order", async () => {
+  it("landing: start, then the footer links, in reading order", async () => {
     const user = userEvent.setup();
     render(<LandingPage onStart={noop} />);
     await tab(user);
-    expect(document.activeElement).toBe(screen.getByRole("checkbox"));
-    await user.keyboard(" ");
-    expect((screen.getByRole("checkbox") as HTMLInputElement | undefined)?.checked).toBe(true);
-    await tab(user);
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "はじめる" }));
-    await tab(user);
-    expect(document.activeElement).toBe(screen.getByRole("link", { name: "利用規約" }));
-    await tab(user);
-    expect(document.activeElement).toBe(screen.getByRole("link", { name: "プライバシーポリシー" }));
+    for (const name of ["利用規約", "プライバシーポリシー"]) {
+      await tab(user);
+      expect(document.activeElement?.textContent).toBe(name);
+    }
     await tab(user);
     expect(document.activeElement).toBe(screen.getByRole("link", { name: "お問い合わせ" }));
   });

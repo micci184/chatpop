@@ -169,7 +169,7 @@ describe("HumanCheck", () => {
 });
 
 describe("LandingPage start flow", () => {
-  it("runs the check only after consent and the CTA, and cancels it when consent is withdrawn", async () => {
+  it("runs the check only after the CTA", async () => {
     const onStart = vi.fn();
     render(
       <LandingPage
@@ -181,14 +181,9 @@ describe("LandingPage start flow", () => {
       />,
     );
     expect(screen.queryByRole("region", { name: VERIFICATION_COPY.groupLabel })).toBeNull();
-    await userEvent.click(screen.getByRole("checkbox"));
     expect(turnstile.api.render).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "はじめる" }));
     await widgetCount(1);
-
-    await userEvent.click(screen.getByRole("checkbox"));
-    expect(screen.queryByRole("region", { name: VERIFICATION_COPY.groupLabel })).toBeNull();
-    expect(turnstile.api.remove).toHaveBeenCalledWith("w1");
     expect(onStart).not.toHaveBeenCalled();
   });
 });
@@ -203,7 +198,6 @@ describe("LandingPage outage", () => {
     );
     const onStart = vi.fn();
     render(<LandingPage onStart={onStart} verification={{ siteKey: SITE_KEY }} />);
-    await userEvent.click(screen.getByRole("checkbox"));
     await userEvent.click(screen.getByRole("button", { name: "はじめる" }));
     await widgetCount(1);
     await act(async () => {

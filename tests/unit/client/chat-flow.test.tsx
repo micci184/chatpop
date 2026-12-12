@@ -60,7 +60,6 @@ function renderApp() {
 async function startChatFlow() {
   const user = userEvent.setup();
   renderApp();
-  await user.click(screen.getByRole("checkbox"));
   await user.click(screen.getByRole("button", { name: "はじめる" }));
   await waitFor(() => expect(widgets.length).toBeGreaterThan(0));
   await act(async () => {
@@ -172,7 +171,6 @@ describe("connecting and matching", () => {
   it("cancels locally when the socket never opened", async () => {
     const user = userEvent.setup();
     renderApp();
-    await user.click(screen.getByRole("checkbox"));
     await user.click(screen.getByRole("button", { name: "はじめる" }));
     await waitFor(() => expect(widgets.length).toBeGreaterThan(0));
     await act(async () => {

@@ -9,7 +9,7 @@ import { cx } from "../lib/cx";
 
 export interface LandingPageProps {
   /**
-   * Called once the user has consented, pressed the CTA and passed the human check, i.e. after
+   * Called once the user has pressed the CTA (which is the consent) and passed the human check, i.e. after
    * `POST /api/session` issued the session cookie (I-19). The WebSocket connection and matching are
    * wired by the shell (I-18).
    */
@@ -24,13 +24,11 @@ const linkClass = cx(
   "transition-colors ease-standard duration-fast hover:bg-surface",
 );
 
-/** Top screen (plan §8.3): logo, bubble motif, copy, usage notice, consent and the start CTA. */
+/** Top screen (plan §8.3): logo, bubble motif, copy, usage notice, the start CTA and the consent line. */
 export function LandingPage({ onStart, verification }: LandingPageProps) {
-  const [agreed, setAgreed] = useState(false);
-  // The human check runs after the CTA; withdrawing consent cancels it.
+  // The human check runs after the CTA.
   const [started, setStarted] = useState(false);
   const consentId = useId();
-  const hintId = useId();
   useDocumentTitle(documentTitle());
 
   return (
@@ -63,45 +61,24 @@ export function LandingPage({ onStart, verification }: LandingPageProps) {
             ))}
           </ul>
 
-          <label
-            htmlFor={consentId}
-            className="mt-4 flex min-h-(--tap-target) cursor-pointer items-center gap-3 rounded-control bg-background/40 px-3 py-2 font-bold text-text"
-          >
-            <input
-              id={consentId}
-              type="checkbox"
-              checked={agreed}
-              aria-describedby={agreed ? undefined : hintId}
-              onChange={(event) => {
-                setAgreed(event.target.checked);
-                if (!event.target.checked) setStarted(false);
-              }}
-              className="size-6 shrink-0 cursor-pointer accent-primary"
-            />
-            <span>{LANDING_COPY.consentLabel}</span>
-          </label>
-
           {/* While the check runs the CTA stays focusable (aria-disabled), so keyboard focus is not lost. */}
           <Button
             size="lg"
             block
-            className="mt-3 aria-disabled:cursor-wait aria-disabled:opacity-50"
-            disabled={!agreed}
+            className="mt-4 aria-disabled:cursor-wait"
             aria-disabled={started || undefined}
-            aria-describedby={agreed ? undefined : hintId}
+            aria-describedby={consentId}
             onClick={() => setStarted(true)}
           >
             {LANDING_COPY.cta}
           </Button>
-          {agreed && started && <HumanCheck {...verification} onVerified={onStart} />}
-          {!agreed && (
-            <p
-              id={hintId}
-              className="mt-2 text-center text-body text-balance text-muted [word-break:auto-phrase]"
-            >
-              {LANDING_COPY.consentRequiredHint}
-            </p>
-          )}
+          <p
+            id={consentId}
+            className="mt-2 text-center text-body text-balance text-muted [word-break:auto-phrase]"
+          >
+            {LANDING_COPY.consent}
+          </p>
+          {started && <HumanCheck {...verification} onVerified={onStart} />}
         </Card>
       </main>
 
