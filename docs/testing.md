@@ -17,6 +17,9 @@ opt-in because it measures rather than checks a single behaviour.
 
 ## End-to-end tests (Playwright)
 
+`tests/e2e/a11y.spec.ts` also checks accessibility in the real browser (axe with contrast, 320px reflow, 200% text,
+visible focus, reduced motion; docs/accessibility.md).
+
 `playwright.config.ts` starts the Vite dev server (`@cloudflare/vite-plugin` runs the Worker and the Durable Object
 in workerd on the same origin) on port 5199 with fixed test values from `tests/e2e/env.ts`: a test-only
 `SESSION_SECRET` and Cloudflare's published "always passes" Turnstile test secret. It never reuses a running

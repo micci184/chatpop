@@ -97,13 +97,16 @@ export function LegalPage({ document: doc }: LegalPageProps) {
       <main className="w-full">
         {/* A plain article on the page: no card, hierarchy from type size and spacing. */}
         {/* The document text is Japanese in every display language. */}
-        <article lang="ja" className="flex flex-col gap-4 text-body text-text">
+        <article
+          lang="ja"
+          className="flex flex-col gap-4 text-body text-text [overflow-wrap:anywhere]"
+        >
           {copy.japaneseOnly && (
             <p lang={locale} className="text-muted">
               {copy.japaneseOnly}
             </p>
           )}
-          <h1 className="font-display text-display leading-tight font-extrabold text-text">
+          <h1 className="font-display text-[1.625rem] leading-tight font-extrabold text-balance sm:text-display text-text [word-break:auto-phrase]">
             {doc.title}
           </h1>
           {draft && (
