@@ -4,19 +4,16 @@
  * Under Reduced Motion both animations are removed (the components also skip the classes).
  */
 
-/* Waiting: the speech bubble rises and settles gently. No flashing, no color change. */
-@keyframes matching-bob {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-8px);
+/* Waiting: the lime arc turns slowly around the bubble. No flashing, no color change. */
+@keyframes matching-spin {
+  to {
+    transform: rotate(360deg);
   }
 }
 
-.matching-bob {
-  animation: matching-bob 1.8s var(--ease-standard) infinite;
+.matching-spin {
+  transform-origin: center;
+  animation: matching-spin 2.4s linear infinite;
 }
 
 /* Match found: one short pop-in (--motion-match, 320ms), then still. */
@@ -36,7 +33,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .matching-bob,
+  .matching-spin,
   .matching-pop {
     animation: none;
   }

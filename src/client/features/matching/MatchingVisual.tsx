@@ -9,72 +9,72 @@ export interface MatchingVisualProps {
   reducedMotion: boolean;
 }
 
-const bubbleBase = "flex items-center justify-center gap-2 rounded-bubble";
+/** Circumference of the ring (r = 54): the searching arc covers about a third of it. */
+const RING = 2 * Math.PI * 54;
 
 /**
- * Decorative speech-bubble illustration for the matchmaking screen. Hidden from assistive
- * technology: the state is conveyed by the heading, body text and live region.
+ * Decorative ring and speech bubble for the matchmaking screen (docs/ui-reference.png): a lime arc
+ * turns slowly around a charcoal bubble while searching, closes into a full ring on a match, and
+ * stays still (grey) when idle or failed. Hidden from assistive technology: the state is conveyed by
+ * the heading, body text and live region.
  */
 export function MatchingVisual({ variant, reducedMotion }: MatchingVisualProps) {
   const animation = reducedMotion
     ? "none"
     : variant === "searching"
-      ? "bob"
+      ? "spin"
       : variant === "matched"
         ? "pop"
         : "none";
+  const lime = variant === "searching" || variant === "matched";
 
   return (
     <div
       aria-hidden="true"
       data-animation={animation}
       className={cx(
-        "flex h-36 items-center justify-center",
-        animation === "bob" && "matching-bob",
+        "relative grid size-52 place-items-center",
         animation === "pop" && "matching-pop",
       )}
     >
-      {variant === "matched" ? (
-        <div className="flex flex-col gap-2">
-          <div
-            className={cx(bubbleBase, "h-14 w-24 rounded-bl-bubble-tail bg-surface shadow-soft")}
-          >
-            <Dots className="bg-primary" />
-          </div>
-          <div
-            className={cx(
-              bubbleBase,
-              "ml-12 h-14 w-24 rounded-br-bubble-tail bg-primary shadow-raised",
-            )}
-          >
-            <Dots className="bg-on-primary" />
-          </div>
-        </div>
-      ) : (
-        <div
-          className={cx(
-            bubbleBase,
-            "h-24 w-36 rounded-bl-bubble-tail bg-surface",
-            variant === "searching" ? "shadow-raised" : "shadow-soft",
-          )}
-        >
-          {variant === "error" ? (
-            <span className="font-display text-display font-extrabold text-primary">!</span>
-          ) : (
-            <Dots className={variant === "idle" ? "bg-accent" : "bg-primary"} />
-          )}
-        </div>
-      )}
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 120 120"
+        className={cx("absolute inset-0 size-full", animation === "spin" && "matching-spin")}
+        fill="none"
+        strokeWidth="5"
+        strokeLinecap="round"
+      >
+        <circle cx="60" cy="60" r="54" className={lime ? "stroke-brand/35" : "stroke-accent"} />
+        {lime && (
+          <circle
+            cx="60"
+            cy="60"
+            r="54"
+            className="stroke-brand"
+            strokeDasharray={variant === "matched" ? undefined : `${RING * 0.35} ${RING}`}
+            transform="rotate(-90 60 60)"
+          />
+        )}
+      </svg>
+      <svg aria-hidden="true" viewBox="4 14 52 48" className="w-20">
+        <path
+          className={variant === "idle" ? "fill-muted" : "fill-primary"}
+          d="M29 19C15 19 7 27 7 37c0 6 3 10 6 13l-3 9 12-6c3 1 5 1 8 1 13 0 23-8 23-18S42 19 29 19Z"
+        />
+        {variant === "error" ? (
+          <path
+            className="fill-background"
+            d="M27 26h4l-.6 12h-2.8L27 26Zm2 14.5a2.2 2.2 0 1 1 0 4.4 2.2 2.2 0 0 1 0-4.4Z"
+          />
+        ) : (
+          <g className="fill-background">
+            <circle cx="19" cy="36" r="3" />
+            <circle cx="29" cy="36" r="3" />
+            <circle cx="39" cy="36" r="3" />
+          </g>
+        )}
+      </svg>
     </div>
-  );
-}
-
-function Dots({ className }: { className: string }) {
-  return (
-    <>
-      <span className={cx("size-3 rounded-pill", className)} />
-      <span className={cx("size-3 rounded-pill", className)} />
-      <span className={cx("size-3 rounded-pill", className)} />
-    </>
   );
 }

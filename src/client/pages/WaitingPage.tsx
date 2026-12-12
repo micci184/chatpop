@@ -15,7 +15,6 @@ import { MatchingVisual, type MatchingVisualVariant } from "../features/matching
 import type { MatchingViewState, RetryIntent } from "../features/matching/matchingState";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { useReducedMotion } from "../hooks/useReducedMotion";
-import { cx } from "../lib/cx";
 
 /** Fallback for the match-found transition when `--motion-match` cannot be read (e.g. in tests). */
 export const MATCH_TRANSITION_FALLBACK_MS = 320;
@@ -109,7 +108,7 @@ function contentFor(
 }
 
 /**
- * Matchmaking screen (plan §8.3): a gently bobbing speech bubble and
+ * Matchmaking screen (docs/ui-reference.png): a lime arc turning around a speech bubble and
  * "searching" copy, with cancel, expiry, error and match-found states. Shows no user counts and
  * no wait-time estimates. State changes are announced through a polite live region, and focus
  * moves to the next action (or to the heading when there is none) so it is never lost.
@@ -166,52 +165,49 @@ export function WaitingPage({
   return (
     <main
       aria-labelledby={headingId}
-      className="flex min-h-dvh flex-col items-center justify-center bg-accent safe-px pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] text-center"
+      className="flex min-h-dvh flex-col items-center bg-background safe-px pt-[max(2rem,env(safe-area-inset-top))] pb-[max(4rem,env(safe-area-inset-bottom))] text-center"
     >
       <p role="status" className="sr-only">
         {announcement}
       </p>
-      <div className="flex w-full max-w-content flex-col items-center gap-8">
+      <div className="flex w-full max-w-content flex-1 flex-col items-center justify-center gap-8">
         <MatchingVisual variant={content.visual} reducedMotion={reducedMotion} />
         <div className="flex flex-col gap-2">
           <h1
             id={headingId}
             ref={headingRef}
             tabIndex={-1}
-            className="font-display text-title font-extrabold text-balance text-primary [word-break:auto-phrase]"
+            className="font-display text-title font-extrabold text-balance text-text [word-break:auto-phrase]"
           >
             {content.title}
           </h1>
-          <p className="text-body text-balance text-text [word-break:auto-phrase]">
+          <p className="text-body text-balance text-muted [word-break:auto-phrase]">
             {content.body}
           </p>
         </div>
-        {(content.primary || content.home) && (
-          <div ref={actionsRef} className="flex w-full max-w-80 flex-col gap-3">
-            {content.primary && (
-              <Button
-                variant={content.primary.variant}
-                size="lg"
-                block
-                aria-disabled={cancelling || undefined}
-                className={cx(
-                  // The secondary hover fill is the page's own accent; show hover with the border.
-                  content.primary.variant === "secondary" && "hover:border-primary",
-                  "aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
-                )}
-                onClick={cancelling ? undefined : content.primary.onClick}
-              >
-                {content.primary.label}
-              </Button>
-            )}
-            {content.home && (
-              <Button variant="ghost" block onClick={onHome}>
-                {HOME_LABEL}
-              </Button>
-            )}
-          </div>
-        )}
       </div>
+      {/* Actions sit at the bottom, within thumb reach, as in the reference. */}
+      {(content.primary || content.home) && (
+        <div ref={actionsRef} className="mt-8 flex w-full max-w-64 flex-col gap-3">
+          {content.primary && (
+            <Button
+              variant={content.primary.variant}
+              size="lg"
+              block
+              aria-disabled={cancelling || undefined}
+              className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+              onClick={cancelling ? undefined : content.primary.onClick}
+            >
+              {content.primary.label}
+            </Button>
+          )}
+          {content.home && (
+            <Button variant="ghost" block onClick={onHome}>
+              {HOME_LABEL}
+            </Button>
+          )}
+        </div>
+      )}
     </main>
   );
 }

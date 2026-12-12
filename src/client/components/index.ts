@@ -1,3 +1,4 @@
+export { Blob, type BlobProps } from "./Blob";
 export { Bubble, type BubbleAuthor, type BubbleProps } from "./Bubble";
 export { Button, type ButtonProps, type ButtonSize, type ButtonVariant } from "./Button";
 export { Card, type CardProps } from "./Card";
