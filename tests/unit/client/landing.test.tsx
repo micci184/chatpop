@@ -72,7 +72,7 @@ describe("LandingPage", () => {
     expect(screen.queryByText(/オンライン|人が/)).toBeNull();
   });
 
-  it("hides the decorative paint stroke from assistive tech", () => {
+  it("hides its only icon (the CTA arrow) from assistive tech", () => {
     const { container } = render(<LandingPage onStart={() => {}} />);
     const svg = container.querySelector("svg");
     expect(svg?.getAttribute("aria-hidden")).toBe("true");

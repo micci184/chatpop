@@ -8,7 +8,7 @@ import {
   type Profile,
   type Region,
 } from "../../shared/schemas";
-import { Button, Logo, Swoosh } from "../components";
+import { Button, Logo } from "../components";
 import { LANDING_COPY_I18N } from "../features/landing/copy";
 import {
   AGE_GROUP_OPTIONS,
@@ -136,7 +136,7 @@ function Select<T extends string>({
 
 /**
  * Top screen (docs/design-guidelines.md › Landing, docs/ui-reference.png): the display-language switch
- * top right, the wordmark and tagline, one lime paint stroke, then the optional profile (nickname; age
+ * top right, the wordmark and tagline, then the optional profile (nickname; age
  * group and country / region side by side; chat language), the start CTA and the consent line. Every
  * profile field is optional; the chat starts without any of them. No online count (none exists).
  */
@@ -195,12 +195,7 @@ export function LandingPage({ onStart, verification }: LandingPageProps) {
             </p>
           </header>
 
-          {/* The paint stroke runs edge to edge (bleeding past the page padding), never behind text. */}
-          <div className="relative h-20 flex-none sm:h-24">
-            <Swoosh className="absolute inset-y-3 -right-6 -left-6 h-[calc(100%-1.5rem)] w-[calc(100%+3rem)] lg:right-auto lg:left-[calc(50%-50vw)] lg:w-screen" />
-          </div>
-
-          <form noValidate onSubmit={submit} className="flex flex-col gap-6">
+          <form noValidate onSubmit={submit} className="mt-8 flex flex-col gap-6 sm:mt-10">
             <fieldset className="flex flex-col gap-3">
               <legend className="mb-3 text-body text-muted">{copy.profileLegend}</legend>
               <div className="flex flex-col gap-1">
