@@ -15,7 +15,7 @@ import {
 export interface ChatControllerOptions {
   /** The current match. Mount one controller per match (e.g. `key={matchId}`). */
   matchId: MatchId;
-  /** Sends one client event over the connection. The WebSocket transport arrives in I-18. */
+  /** Sends one client event over the connection (wired by `ChatScreen`, I-18). */
   send: (event: ClientEvent) => void;
   /** Messages to start with (dev preview, tests). */
   initialMessages?: readonly ChatMessage[];

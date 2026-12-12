@@ -135,9 +135,11 @@ describe("errorKindFor", () => {
     // Only POST /api/session returns 429: start over (verify) later.
     expect(errorKindFor({ type: "http", code: "rate_limited" })).toBe("too_many_starts");
     expect(APP_ERROR_COPY.too_many_starts.retry?.intent).toBe("verify");
-    expect(errorKindFor({ type: "http", code: "turnstile_failed" })).toBe("verification");
     expect(errorKindFor({ type: "http", code: "internal_error" })).toBe("unknown");
+    // Turnstile failures are retried in the landing page's human check, never on this screen.
+    expect(KINDS).not.toContain("verification");
     for (const code of HttpErrorCodeSchema.options) {
+      if (code === "turnstile_failed") continue;
       expect(KINDS).toContain(errorKindFor({ type: "http", code }));
     }
     expect(errorKindFor({ type: "connection_lost" })).toBe("connection");

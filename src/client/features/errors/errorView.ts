@@ -14,7 +14,6 @@ import type { RetryIntent } from "../matching/matchingState";
  *   nothing retries automatically.
  * - `busy`: `server_busy` at upgrade time; reconnect after `retryAfterMs` (see `retryReadyAt`).
  * - `too_many_starts`: HTTP 429 `rate_limited` from `POST /api/session`; verify again later.
- * - `verification`: Turnstile rejected (`turnstile_failed`); start over.
  * - `connection`: the connection dropped or could not be opened (close 1006 / 4500, network error).
  * - `unknown`: anything else (`policy_violation`, HTTP 4xx/5xx without a better match).
  */
@@ -25,14 +24,20 @@ export type AppErrorKind =
   | "unavailable"
   | "busy"
   | "too_many_starts"
-  | "verification"
   | "connection"
   | "unknown";
+
+/**
+ * HTTP errors this screen can show. `turnstile_failed` is not one of them: every Turnstile /
+ * session-creation retry happens in the landing page's human check (I-19), which renders a fresh
+ * widget, so this screen has no second path for it (docs/client-state.md).
+ */
+export type AppHttpErrorCode = Exclude<HttpErrorCode, "turnstile_failed">;
 
 /** What failed, as the connection owner (I-18 / I-19) sees it. */
 export type AppErrorSource =
   | { type: "protocol"; code: FatalErrorCode }
-  | { type: "http"; code: HttpErrorCode }
+  | { type: "http"; code: AppHttpErrorCode }
   | { type: "connection_lost" };
 
 const PROTOCOL_KIND: Record<FatalErrorCode, AppErrorKind> = {
@@ -45,11 +50,10 @@ const PROTOCOL_KIND: Record<FatalErrorCode, AppErrorKind> = {
   policy_violation: "unknown",
 };
 
-const HTTP_KIND: Record<HttpErrorCode, AppErrorKind> = {
+const HTTP_KIND: Record<AppHttpErrorCode, AppErrorKind> = {
   session_invalid: "session",
   service_unavailable: "unavailable",
   rate_limited: "too_many_starts",
-  turnstile_failed: "verification",
   invalid_request: "unknown",
   unsupported_media_type: "unknown",
   forbidden_origin: "unknown",
@@ -113,12 +117,6 @@ export const APP_ERROR_COPY: Record<AppErrorKind, AppErrorCopy> = {
   too_many_starts: {
     title: "少しだけお待ちください",
     body: "短い間に何度もはじめることはできません。少し時間をおいてから、もう一度お試しください。",
-    retry: { label: "もう一度ためす", intent: "verify" },
-    home: true,
-  },
-  verification: {
-    title: "確認できませんでした",
-    body: "ボットではないことの確認がうまくいきませんでした。もう一度お試しください。",
     retry: { label: "もう一度ためす", intent: "verify" },
     home: true,
   },

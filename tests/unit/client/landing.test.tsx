@@ -9,6 +9,7 @@ import type {
 } from "../../../src/client/features/turnstile/loadTurnstile";
 import { LandingPage } from "../../../src/client/pages/LandingPage";
 import { BRANDING } from "../../../src/config/branding";
+import { FakeWebSocket } from "./fake-socket";
 
 /** A stand-in for the Turnstile global: records widgets so tests can fire their callbacks. */
 function installTurnstile() {
@@ -31,6 +32,8 @@ beforeEach(() => {
   document.title = "initial";
   window.history.replaceState(null, "", "/");
   turnstile = installTurnstile();
+  FakeWebSocket.reset();
+  vi.stubGlobal("WebSocket", FakeWebSocket);
   vi.stubGlobal(
     "fetch",
     vi.fn(
@@ -172,11 +175,13 @@ describe("App shell", () => {
 
     await waitFor(() => expect(screen.queryByRole("button", { name: "はじめる" })).toBeNull());
     const heading = screen.getByRole("heading", { level: 1 });
-    expect(heading.textContent).toContain("待機画面");
+    expect(heading.textContent).toBe("話し相手をさがしています");
     expect(document.activeElement).toBe(heading);
-    expect(document.title).toBe("待機画面 | chatpop");
+    expect(document.title).toBe("話し相手をさがしています | chatpop");
+    expect(FakeWebSocket.instances).toHaveLength(1);
 
-    await userEvent.click(screen.getByRole("button", { name: "トップへ戻る" }));
+    await userEvent.click(screen.getByRole("button", { name: "キャンセル" }));
+    await userEvent.click(screen.getByRole("button", { name: "ホームへ" }));
     expect(getCta()).toBeTruthy();
     expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1, name: "chatpop" }));
     expect(document.title).toBe("chatpop");

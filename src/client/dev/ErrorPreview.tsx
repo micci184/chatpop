@@ -11,7 +11,6 @@ const ERROR_KINDS: readonly AppErrorKind[] = [
   "unavailable",
   "busy",
   "too_many_starts",
-  "verification",
   "connection",
   "unknown",
 ];

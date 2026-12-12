@@ -29,6 +29,7 @@ import { LegalPlaceholderPage } from "../../../src/client/pages/LegalPlaceholder
 import { WaitingPage } from "../../../src/client/pages/WaitingPage";
 import type { ClientMessageId, MatchId } from "../../../src/shared/types";
 import { expectNoAxeViolations } from "./axe";
+import { FakeWebSocket } from "./fake-socket";
 
 /*
  * Cross-screen accessibility checks (issue #17, docs/accessibility.md): axe on every screen, state
@@ -222,8 +223,9 @@ describe("axe: no violations on any screen", () => {
     await expectNoAxeViolations();
   });
 
-  it("App placeholder screens", async () => {
+  it("App flow: the waiting screen after the human check", async () => {
     const user = userEvent.setup();
+    vi.stubGlobal("WebSocket", FakeWebSocket);
     render(<App path="/" />);
     await user.click(screen.getByRole("checkbox"));
     await user.click(screen.getByRole("button", { name: "はじめる" }));
@@ -392,6 +394,7 @@ describe("focus on screen change", () => {
 
   it("the App shell focuses the next screen's heading after the landing CTA", async () => {
     const user = userEvent.setup();
+    vi.stubGlobal("WebSocket", FakeWebSocket);
     render(<App path="/" />);
     await user.click(screen.getByRole("checkbox"));
     await user.click(screen.getByRole("button", { name: "はじめる" }));

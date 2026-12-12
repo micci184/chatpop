@@ -1,0 +1,99 @@
+# Client state machine and connection (I-18)
+
+How the SPA drives the flow of plan §6 over the WebSocket of [protocol.md](protocol.md). The server is the source of
+truth for matching; the client only shows what server events, connection ends and the user's own intents say.
+
+## Structure
+
+| Piece | File | Role |
+|---|---|---|
+| Connection | `src/client/features/session/connection.ts` | One socket to `websocketUrl(location)` (`/api/ws?v=1`, the only place the URL is built). Decodes every frame with the shared schemas, heartbeats with `PING_FRAME`, ends on a fatal error, close code, missed pong, `offline` event or undecodable frame. Never reconnects. |
+| Preflight | `src/client/features/session/checkSession.ts` | `GET /api/session` before a reconnect: `valid` / `invalid` / `unavailable` / `failed`. |
+| State machine | `src/client/features/session/flow.ts` | Pure `flowReducer`: one `FlowState` per screen (`landing`, `waiting`, `chat`, `ended`, `error`). Reuses `matchingReducer` (I-14) for the waiting screen. |
+| Owner | `src/client/features/session/useChatFlow.ts` | Holds the connection and the state, routes events, turns intents into client events, runs the cooldown / retry timers. |
+| Chat wiring | `src/client/features/session/ChatScreen.tsx` | `useChatController` (I-15) + `ChatPage`, keyed by `matchId`. |
+| Shell | `src/client/App.tsx` | Renders the page for the current `FlowState`; pages stay props-only. |
+
+## States
+
+```mermaid
+stateDiagram-v2
+    [*] --> landing
+    landing --> waiting: human check + session created → connect, queue.join
+    waiting --> waiting: queue.left / errors (waiting page states), retry
+    waiting --> chat: match.found → transition played
+    waiting --> ended: chat.ended during the transition
+    chat --> ended: chat.ended, or connection lost (connection_lost)
+    chat --> error: fatal error
+    ended --> waiting: search again (queue.join on the open socket, or preflight + new socket)
+    ended --> error: fatal error
+    waiting --> landing: home / verify again
+    ended --> landing: home
+    error --> waiting: retry (search / takeover)
+    error --> landing: home / verify again
+```
+
+- **Landing = IDLE / VERIFYING.** Turnstile and `POST /api/session` run inside the landing page (I-19). After
+  `onStart` the client connects at once (a fresh session needs no preflight) and sends `queue.join` on `open`.
+- **Waiting.** Errors while waiting (fatal or not, including a lost connection) stay on the waiting screen, which
+  has its own error states and retry actions (I-14).
+- **Chat.** Chat events that arrive during the short match-found transition are buffered and delivered when the
+  chat screen subscribes, so nothing is lost before it mounts.
+- **Ended.** `requeue` is `cooldown` until `LIMITS.requeueCooldownMs` after the end (or a `rate_limited`
+  answer's `retryAfterMs`), then `ready`; `joining` while `queue.join` is in flight. `queue.waiting` moves to the
+  waiting screen; `queue_full` and other rejections are shown there too.
+- **Error.** Only fatal errors during a chat or on the end screen. `retryAvailable` stays false until `retryAfterMs`
+  has passed.
+
+## Decisions
+
+### Reconnecting
+
+- **Nothing reconnects by itself** (protocol §6 allows one automatic retry; chatpop uses none). Every reconnect is a
+  click: "search again" or "retry".
+- **A reconnect always starts with the preflight** `GET /api/session`: `valid` → new socket + `queue.join`;
+  `invalid` → the waiting screen's "start again" (verify) state; `unavailable` → maintenance (no retry);
+  `failed` → "connection lost".
+- **`session_replaced`** shows "open in another tab". "Use this tab" reconnects; the newest connection wins
+  (protocol §7). No automatic takeover, so two tabs never ping-pong.
+- **Waits the server asked for are honoured.** After `queue.left` / `chat.ended` (requeue cooldown) and after any
+  `retryAfterMs` (`rate_limited`, `queue_full`, `server_busy`), a "search again" shows the waiting screen and sends
+  `queue.join` (or opens the socket) only once the wait is over. Cancelling meanwhile drops the attempt.
+- **Losing the connection ends the chat.** A chat is shown as ended (`connection_lost`) and never as restored: the
+  conversation is gone with the chat screen, and the next connection starts in IDLE with an empty chat.
+  Block / report of that partner are then unavailable (a new connection has no last match).
+
+### One Turnstile retry path: the landing page
+
+Every Turnstile or session-creation problem (`turnstile_failed`, widget expiry / timeout / error, `rate_limited`,
+`service_unavailable`, network) is retried **inside the landing page's human check**, which renders a fresh widget
+(I-19). The error screen's `verification` kind was removed, so there is no second path. A fatal
+`session_invalid` / `session_expired` and an `invalid` preflight show "start again", whose `verify` intent closes
+the connection and returns to the landing page.
+
+### Drafts and dialogs when a chat ends
+
+The chat ends from the server's side at any moment (the partner leaves or disconnects, the session expires). What
+the user was typing is **discarded on purpose**:
+
+- **Composer draft:** dropped with the chat screen. It was addressed to a partner who is gone; keeping it would risk
+  sending it to the next, different partner. Nothing is persisted, and the next chat starts with an empty composer.
+- **Leave / block / report dialogs:** closed with the chat screen, and a reason chosen in the report form is
+  dropped. The end screen focuses its heading (the end reason is read first) and still offers report and block for
+  the same match; a report or block already sent carries its progress over, so the match is not reported twice.
+
+### Cancel crossing `match.found`
+
+If `match.found` arrives after the user pressed cancel (protocol §5), the user's wish wins: the client sends
+`chat.leave` for that match at once and shows "stopped searching" instead of opening the chat.
+
+### Block and report
+
+The client sends `chat.block` / `chat.report` for the current match (chat) or the last match (end screen, while the
+connection lives) and tracks their progress (`sending` → `done` on `chat.blocked` / `chat.reported`, `failed` on a
+rejection). What the server records is I-21.
+
+## Privacy
+
+Message bodies live only in the chat screen's controller state and are discarded with it; they, the session cookie
+and tokens are never logged or persisted, and frames are never logged. Chat text is rendered as plain text (I-15).

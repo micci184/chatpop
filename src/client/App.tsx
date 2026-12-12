@@ -1,43 +1,85 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
-import { Button, Card } from "./components";
-import type { ScreenName } from "./features/session/screens";
-import { useDocumentTitle } from "./hooks/useDocumentTitle";
+import { type ReactNode, useEffect, useRef } from "react";
+import { ChatScreen } from "./features/session/ChatScreen";
+import { type ChatFlow, type ChatFlowOptions, useChatFlow } from "./features/session/useChatFlow";
 import { useScreenFocus } from "./hooks/useScreenFocus";
-import { LandingPage } from "./pages/LandingPage";
+import { EndedPage } from "./pages/EndedPage";
+import { ErrorPage } from "./pages/ErrorPage";
+import { LandingPage, type LandingPageProps } from "./pages/LandingPage";
 import { LegalPlaceholderPage } from "./pages/LegalPlaceholderPage";
+import { WaitingPage } from "./pages/WaitingPage";
 
 /*
  * App shell: picks what to render with no router dependency.
  *
  * 1. Static pages are chosen by URL path (`staticPages`). They are reached by plain links; the
  *    Static Assets SPA fallback serves index.html for any path, so a full page load is enough.
- * 2. The chat flow lives on `/` and switches screens through in-memory view state
- *    (`ScreenName` in features/session/screens.ts + the `screens` map below). These screens are
- *    not deep-linkable on purpose: matching state belongs to the server, and a reload always
- *    returns to the landing page. Any other path is rewritten to `/` (history.replaceState).
+ * 2. The chat flow lives on `/` and switches screens through in-memory state: the client state
+ *    machine of `useChatFlow` (features/session, docs/client-state.md), which owns the WebSocket.
+ *    These screens are not deep-linkable on purpose: matching state belongs to the server, and a
+ *    reload always returns to the landing page. Any other path is rewritten to `/`
+ *    (history.replaceState).
  * 3. On every screen change, focus moves to the new screen's <h1> (`useScreenFocus`), which also
  *    makes screen readers announce the new screen; keyboard users are never left on <body>. Each
  *    screen must therefore render exactly one <h1>, and set its own title with `useDocumentTitle`.
  *    See docs/accessibility.md.
  *
- * EXTENSION POINT — adding a flow screen (waiting I-14, chat I-15, ended/error I-16):
- *   - add its name to `ScreenName`,
- *   - replace / add its entry in `screens` with `(go) => <YourPage … />`, calling `go("…")` to
- *     move on.
- * The landing page runs Turnstile and creates the session before calling `onStart` (I-19); the
- * WebSocket connection and its state machine are wired here by I-18, not in pages.
+ * Pages stay props-only: the landing page runs Turnstile and creates the session before calling
+ * `onStart` (I-19); everything after that is wired here from `useChatFlow`.
  * The dev-only component gallery stays at `/?gallery` (see main.tsx).
  */
-type Go = (screen: ScreenName) => void;
-
-const screens: Record<ScreenName, (go: Go) => ReactNode> = {
-  landing: (go) => <LandingPage onStart={() => go("waiting")} />,
-  // Placeholders until I-18 wires the I-14 / I-15 / I-16 pages (they need connection state).
-  waiting: (go) => <PendingScreen name="待機画面" onBack={() => go("landing")} />,
-  chat: (go) => <PendingScreen name="チャット画面" onBack={() => go("landing")} />,
-  ended: (go) => <PendingScreen name="終了画面" onBack={() => go("landing")} />,
-  error: (go) => <PendingScreen name="エラー画面" onBack={() => go("landing")} />,
-};
+function renderFlow(flow: ChatFlow, verification: LandingPageProps["verification"]): ReactNode {
+  const { state } = flow;
+  switch (state.screen) {
+    case "landing":
+      return <LandingPage onStart={flow.start} verification={verification} />;
+    case "waiting":
+      return (
+        <WaitingPage
+          state={state.matching}
+          onCancel={flow.cancel}
+          onRetry={flow.retry}
+          onHome={flow.home}
+          onMatchTransitionEnd={flow.matchShown}
+        />
+      );
+    case "chat":
+      return (
+        <ChatScreen
+          key={state.matchId}
+          matchId={state.matchId}
+          send={flow.sendChat}
+          subscribe={flow.subscribeChat}
+          safety={state.safety}
+          onBlock={flow.block}
+          onReport={flow.report}
+        />
+      );
+    case "ended":
+      return (
+        <EndedPage
+          key={state.matchId}
+          reason={state.reason}
+          requeue={state.requeue}
+          blockStatus={state.safety.block}
+          reportStatus={state.safety.report}
+          onSearchAgain={flow.searchAgain}
+          onHome={flow.home}
+          onBlock={flow.block}
+          onReport={flow.report}
+        />
+      );
+    case "error":
+      return (
+        <ErrorPage
+          key={state.kind}
+          kind={state.kind}
+          retryAvailable={state.retryAvailable}
+          onRetry={flow.retry}
+          onHome={flow.home}
+        />
+      );
+  }
+}
 
 const staticPages: Record<string, () => ReactNode> = {
   "/terms": () => <LegalPlaceholderPage title="利用規約" />,
@@ -47,38 +89,35 @@ const staticPages: Record<string, () => ReactNode> = {
 export interface AppProps {
   /** Path to render; defaults to the current location (overridable in tests). */
   path?: string;
+  /** Test seams for the connection (socket, preflight, reload). */
+  flow?: ChatFlowOptions;
+  /** Test seams for the landing page's human check. */
+  verification?: LandingPageProps["verification"];
 }
 
-export function App({ path = window.location.pathname }: AppProps) {
+export function App({ path = window.location.pathname, flow, verification }: AppProps) {
   const normalized = path.replace(/\/+$/, "") || "/";
   const staticPage = staticPages[normalized];
   if (staticPage) return <>{staticPage()}</>;
-  return <Flow redirectToRoot={normalized !== "/"} />;
+  return <Flow redirectToRoot={normalized !== "/"} options={flow} verification={verification} />;
 }
 
-function Flow({ redirectToRoot }: { redirectToRoot: boolean }) {
-  const [screen, setScreen] = useState<ScreenName>("landing");
+function Flow({
+  redirectToRoot,
+  options,
+  verification,
+}: {
+  redirectToRoot: boolean;
+  options: ChatFlowOptions | undefined;
+  verification: LandingPageProps["verification"];
+}) {
+  const flow = useChatFlow(options);
   const container = useRef<HTMLDivElement>(null);
-  useScreenFocus(container, screen);
+  useScreenFocus(container, flow.state.screen);
 
   useEffect(() => {
     if (redirectToRoot) window.history.replaceState(null, "", "/");
   }, [redirectToRoot]);
 
-  return <div ref={container}>{screens[screen](setScreen)}</div>;
-}
-
-/** Temporary stand-in for flow screens that have not been implemented yet. */
-function PendingScreen({ name, onBack }: { name: string; onBack: () => void }) {
-  useDocumentTitle(`${name} | chatpop`);
-  return (
-    <main className="mx-auto grid min-h-dvh w-full max-w-content place-items-center safe-px">
-      <Card className="flex w-full flex-col items-center gap-4 text-center">
-        <h1 className="font-display text-title font-extrabold text-primary">{name}は準備中です</h1>
-        <Button variant="secondary" onClick={onBack}>
-          トップへ戻る
-        </Button>
-      </Card>
-    </main>
-  );
+  return <div ref={container}>{renderFlow(flow, verification)}</div>;
 }
