@@ -11,6 +11,7 @@ import {
   type RequeueStatus,
 } from "../../../src/client/features/ended/endedView";
 import { APP_ERROR_COPY, type AppErrorKind } from "../../../src/client/features/errors/errorView";
+import { CONTACT_PAGE, PRIVACY, TERMS } from "../../../src/client/features/legal/content";
 import type {
   MatchingErrorKind,
   MatchingViewState,
@@ -25,7 +26,7 @@ import { ChatPage } from "../../../src/client/pages/ChatPage";
 import { EndedPage } from "../../../src/client/pages/EndedPage";
 import { ErrorPage } from "../../../src/client/pages/ErrorPage";
 import { LandingPage } from "../../../src/client/pages/LandingPage";
-import { LegalPlaceholderPage } from "../../../src/client/pages/LegalPlaceholderPage";
+import { LegalPage } from "../../../src/client/pages/LegalPage";
 import { WaitingPage } from "../../../src/client/pages/WaitingPage";
 import type { ClientMessageId, MatchId } from "../../../src/shared/types";
 import { expectNoAxeViolations } from "./axe";
@@ -150,8 +151,9 @@ const ERROR_KINDS = Object.keys(APP_ERROR_COPY) as AppErrorKind[];
 describe("axe: no violations on any screen", () => {
   const cases: [string, () => ReactNode][] = [
     ["landing", () => <LandingPage onStart={noop} />],
-    ["terms", () => <LegalPlaceholderPage title="利用規約" />],
-    ["privacy", () => <LegalPlaceholderPage title="プライバシーポリシー" />],
+    ["terms", () => <LegalPage document={TERMS} />],
+    ["privacy", () => <LegalPage document={PRIVACY} />],
+    ["contact", () => <LegalPage document={CONTACT_PAGE} />],
     ["waiting", () => waiting({ status: "waiting", cancelling: false })],
     ["waiting (cancelling)", () => waiting({ status: "waiting", cancelling: true })],
     ["waiting (cancelled)", () => waiting({ status: "cancelled" })],
@@ -314,7 +316,9 @@ describe("axe: dialogs and menus", () => {
 describe("one h1 and a document title on every screen", () => {
   const cases: [string, ReactNode, string | RegExp][] = [
     ["landing", <LandingPage key="l" onStart={noop} />, "chatpop"],
-    ["legal", <LegalPlaceholderPage key="t" title="利用規約" />, "利用規約 | chatpop"],
+    ["terms", <LegalPage key="t" document={TERMS} />, "利用規約 | chatpop"],
+    ["privacy", <LegalPage key="p" document={PRIVACY} />, "プライバシーポリシー | chatpop"],
+    ["contact", <LegalPage key="c" document={CONTACT_PAGE} />, "お問い合わせ | chatpop"],
     ["waiting", waiting({ status: "waiting", cancelling: false }), / \| chatpop$/],
     ["chat", chat(), CHAT_DOCUMENT_TITLE],
     ["ended", ended("left"), `${ENDED_COPY.left.title} | chatpop`],
@@ -441,14 +445,20 @@ describe("keyboard operation", () => {
     await tab(user);
     expect(document.activeElement).toBe(screen.getByRole("link", { name: "プライバシーポリシー" }));
     await tab(user);
+    expect(document.activeElement).toBe(screen.getByRole("link", { name: "お問い合わせ" }));
+    await tab(user);
     expect(document.activeElement).toBe(screen.getByRole("link", { name: /ソースコード/ }));
   });
 
-  it("legal page: logo link back home, then the text link", async () => {
+  it("legal page: logo link back home, then the other pages, then home", async () => {
     const user = userEvent.setup();
-    render(<LegalPlaceholderPage title="利用規約" />);
+    render(<LegalPage document={TERMS} />);
     await tab(user);
     expect(document.activeElement).toBe(screen.getByRole("link", { name: /chatpop/ }));
+    await tab(user);
+    expect(document.activeElement).toBe(screen.getByRole("link", { name: "プライバシーポリシー" }));
+    await tab(user);
+    expect(document.activeElement).toBe(screen.getByRole("link", { name: "お問い合わせ" }));
     await tab(user);
     expect(document.activeElement).toBe(screen.getByRole("link", { name: "トップへ戻る" }));
   });
@@ -580,7 +590,8 @@ describe("keyboard operation", () => {
 describe("tap targets", () => {
   it.each([
     ["landing", <LandingPage key="l" onStart={noop} />],
-    ["legal", <LegalPlaceholderPage key="t" title="利用規約" />],
+    ["terms", <LegalPage key="t" document={TERMS} />],
+    ["contact", <LegalPage key="c" document={CONTACT_PAGE} />],
     ["waiting (error)", waiting({ status: "error", kind: "busy" })],
     ["chat", chat()],
     ["ended", ended("partner_left")],

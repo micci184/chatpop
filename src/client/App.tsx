@@ -1,11 +1,12 @@
 import { type ReactNode, useEffect, useRef } from "react";
+import { CONTACT_PAGE, PRIVACY, TERMS } from "./features/legal/content";
 import { ChatScreen } from "./features/session/ChatScreen";
 import { type ChatFlow, type ChatFlowOptions, useChatFlow } from "./features/session/useChatFlow";
 import { useScreenFocus } from "./hooks/useScreenFocus";
 import { EndedPage } from "./pages/EndedPage";
 import { ErrorPage } from "./pages/ErrorPage";
 import { LandingPage, type LandingPageProps } from "./pages/LandingPage";
-import { LegalPlaceholderPage } from "./pages/LegalPlaceholderPage";
+import { LegalPage } from "./pages/LegalPage";
 import { WaitingPage } from "./pages/WaitingPage";
 
 /*
@@ -82,8 +83,9 @@ function renderFlow(flow: ChatFlow, verification: LandingPageProps["verification
 }
 
 const staticPages: Record<string, () => ReactNode> = {
-  "/terms": () => <LegalPlaceholderPage title="利用規約" />,
-  "/privacy": () => <LegalPlaceholderPage title="プライバシーポリシー" />,
+  "/terms": () => <LegalPage document={TERMS} />,
+  "/privacy": () => <LegalPage document={PRIVACY} />,
+  "/contact": () => <LegalPage document={CONTACT_PAGE} />,
 };
 
 export interface AppProps {

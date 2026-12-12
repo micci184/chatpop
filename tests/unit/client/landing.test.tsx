@@ -8,6 +8,7 @@ import type {
   TurnstileRenderOptions,
 } from "../../../src/client/features/turnstile/loadTurnstile";
 import { LandingPage } from "../../../src/client/pages/LandingPage";
+import { DRAFT_NOTICE } from "../../../src/client/pages/LegalPage";
 import { BRANDING } from "../../../src/config/branding";
 import { FakeWebSocket } from "./fake-socket";
 
@@ -119,11 +120,14 @@ describe("LandingPage", () => {
     expect(cta.disabled).toBe(true);
   });
 
-  it("links to Terms, Privacy and the OSS repository", () => {
+  it("links to Terms, Privacy, Contact and the OSS repository", () => {
     render(<LandingPage onStart={() => {}} />);
     expect(screen.getByRole("link", { name: "利用規約" }).getAttribute("href")).toBe("/terms");
     expect(screen.getByRole("link", { name: "プライバシーポリシー" }).getAttribute("href")).toBe(
       "/privacy",
+    );
+    expect(screen.getByRole("link", { name: "お問い合わせ" }).getAttribute("href")).toBe(
+      "/contact",
     );
     const repo = screen.getByRole("link", { name: /ソースコード/ });
     expect(repo.getAttribute("href")).toBe(BRANDING.repositoryUrl);
@@ -156,6 +160,8 @@ describe("LandingPage", () => {
     expect(document.activeElement).toBe(screen.getByRole("link", { name: "利用規約" }));
     await userEvent.tab();
     expect(document.activeElement).toBe(screen.getByRole("link", { name: "プライバシーポリシー" }));
+    await userEvent.tab();
+    expect(document.activeElement).toBe(screen.getByRole("link", { name: "お問い合わせ" }));
     await userEvent.tab();
     expect(document.activeElement).toBe(screen.getByRole("link", { name: /ソースコード/ }));
   });
@@ -197,10 +203,12 @@ describe("App shell", () => {
   it.each([
     ["/terms", "利用規約"],
     ["/privacy/", "プライバシーポリシー"],
-  ])("renders a marked placeholder at %s with its own title", (path, title) => {
+    ["/contact", "お問い合わせ"],
+  ])("renders the draft policy page at %s with its own title", (path, title) => {
     render(<App path={path} />);
     expect(screen.getByRole("heading", { level: 1, name: title })).toBeTruthy();
-    expect(screen.getByText(/準備中/)).toBeTruthy();
+    // Drafts until the operator resolves every placeholder (docs/legal-review.md).
+    expect(screen.getByTestId("legal-draft-notice").textContent).toBe(DRAFT_NOTICE);
     expect(screen.getByRole("banner").querySelector("a")?.getAttribute("href")).toBe("/");
     expect(screen.getByRole("link", { name: "トップへ戻る" }).getAttribute("href")).toBe("/");
     expect(document.title).toBe(`${title} | chatpop`);

@@ -111,7 +111,7 @@ describe("production security headers", () => {
     expect(headersFile).toBe(renderHeadersFile());
   });
 
-  it.each(["/", "/chat", "/some/deep/client-route", "/ws"])(
+  it.each(["/", "/terms", "/privacy", "/contact", "/chat", "/some/deep/client-route", "/ws"])(
     "sends the document headers with the SPA shell at %s",
     async (path) => {
       for (const init of [NAVIGATE, undefined]) {

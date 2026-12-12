@@ -71,6 +71,7 @@ rule fires.
 - `src/client` — React SPA (`components/` base UI; dev-only gallery at `/?gallery`, tokens in `docs/design-tokens.md`)
 - `src/server` — Worker (Hono API under `/api`, Durable Objects)
 - `src/shared` — protocol / Zod schemas / types shared by client and server
+- `src/client/features/legal` — terms, privacy and contact page texts: drafts with `TODO(operator)` placeholders (`docs/legal-review.md`)
 - `src/config` — branding, theme, limits, all validated (how to rebrand: `docs/customization.md`, `customize` skill)
 - `.claude/skills` — Agent Skills (`setup`, `customize`, `deploy`, `security-review`)
 - `examples/themes` — example alternative themes (not shipped)
