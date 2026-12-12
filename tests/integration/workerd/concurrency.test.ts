@@ -184,11 +184,12 @@ describe("many clients on one Coordinator", () => {
       expect(JSON.stringify(events)).not.toContain(forged);
     }
 
-    // Mallory only ever got errors (or had them dropped by the reply cap), never a message or match.
-    const answers = [...mallory.frames];
-    expect(answers.join("\n")).not.toContain("concurrency-marker");
-    expect(answers.join("\n")).not.toContain("chat.message");
-    expect(answers.join("\n")).not.toContain("match.found");
+    // Mallory only ever got errors (some dropped by the error-reply cap), never a message or match. The
+    // pong is not an error reply, so it is answered despite the cap: everything before it has arrived.
+    const answers = await mallory.untilPong();
+    expect(answers.length).toBeGreaterThan(0);
+    expect(answers.every((event) => event.type === "error")).toBe(true);
+    expect(JSON.stringify(answers)).not.toContain("concurrency-marker");
 
     // Nothing was stored for any of it.
     const tables = await runInDurableObject(stub, async (_instance, state) =>

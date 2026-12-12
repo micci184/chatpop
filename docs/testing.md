@@ -18,7 +18,11 @@ How chatpop is tested, and what each suite is responsible for (I-23). All suites
 `playwright.config.ts` starts the Vite dev server (`@cloudflare/vite-plugin` runs the Worker and the Durable Object
 in workerd on the same origin) on port 5199 with fixed test values from `tests/e2e/env.ts`: a test-only
 `SESSION_SECRET` and Cloudflare's published "always passes" Turnstile test secret. It never reuses a running
-`pnpm dev`. A local `.dev.vars` is not needed.
+`pnpm dev`. No `.dev.vars` is needed, and none may exist while the suite runs: Wrangler reads the Worker's
+variables only from `.dev.vars` when that file exists (the environment is used only without it), so the server
+would sign sessions with another secret than the fixtures. `playwright.config.ts` therefore refuses to start
+while `.dev.vars` exists (or `.env` defines `SESSION_SECRET` / `TURNSTILE_SECRET_KEY`) and says so; move the file
+aside for the run. Traces of failed tests are kept (`test-results/`) and uploaded by CI as an artifact.
 
 Every user is its own browser context, i.e. its own cookie jar and anonymous session, so a test with several
 users is several independent browsers. Tests run one at a time: they share the single Matching Coordinator, and

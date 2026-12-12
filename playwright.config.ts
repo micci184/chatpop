@@ -1,5 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
-import { E2E_BASE_URL, E2E_PORT, E2E_SERVER_ENV } from "./tests/e2e/env";
+import { E2E_BASE_URL, E2E_PORT, E2E_SERVER_ENV, localDevVarsProblem } from "./tests/e2e/env";
+
+// Fail fast with the reason rather than letting every test time out (see `localDevVarsProblem`).
+const devVarsProblem = localDevVarsProblem(process.cwd());
+if (devVarsProblem !== null) throw new Error(devVarsProblem);
 
 /**
  * End-to-end tests (I-23): real browsers against the real SPA + Worker + Coordinator DO, served by the
@@ -8,7 +12,8 @@ import { E2E_BASE_URL, E2E_PORT, E2E_SERVER_ENV } from "./tests/e2e/env";
  * - The dev server, not `vite preview`: production builds drop the Turnstile test sitekey and refuse the
  *   test secret by design (src/server/security/human-verification.ts), and CI has no real keys.
  * - Secrets are fixed test values passed through the environment (tests/e2e/env.ts), so CI needs no
- *   secrets and a local `.dev.vars` is not required.
+ *   secrets. Wrangler ignores the environment while a `.dev.vars` exists, so the run refuses to start
+ *   then, saying why.
  * - Every user is its own browser context (separate cookie jar = separate anonymous session). Requests to
  *   anything but the local server are aborted; the Turnstile script is replaced by a stub (tests/e2e/fixtures.ts).
  * - One worker, tests in order: every test shares the single Matching Coordinator, so parallel tests would
