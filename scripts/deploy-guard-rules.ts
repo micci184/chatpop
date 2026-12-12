@@ -9,7 +9,9 @@
  *   the committed config holds by accident;
  * - `off` (serving users) needs a typed confirmation, and is refused while the committed config holds `on`
  *   (a durable stop is lifted by reverting that commit first, operations.md §1 "Turn it off");
- * - serving users needs a real Turnstile sitekey in the build.
+ * - serving users needs a real Turnstile sitekey in the build;
+ * - `off` is refused while the *deployed* version is stopped (or its state cannot be read), unless the
+ *   operator also sets `lift_live_stop`: a temporary stop set with `--var` is not in the committed config.
  *
  * Messages never contain values (the sitekey, the ref name of another branch, the typed text).
  */
@@ -35,10 +37,13 @@ export interface DeployRequest {
   /** `CLOUDFLARE_ENV` of the build, empty for the top-level Worker. */
   readonly cloudflareEnv: string;
   /**
-   * The early run in the workflow's `verify` job cannot see the environment's sitekey; the deploy job runs the
-   * guard again with it.
+   * `EMERGENCY_STOP` of the live deployment, read with the deploy credentials (`scripts/live-emergency-stop.ts`):
+   * `on`, `off` or `unknown` (nothing deployed yet, or could not be read). Absent where the credentials
+   * are not available (the workflow's `verify` job); the deploy job checks it.
    */
-  readonly skipSiteKey?: boolean;
+  readonly liveEmergencyStop?: string;
+  /** The `lift_live_stop` input: the operator knowingly lifts a stop that is live but not committed. */
+  readonly liftLiveStop?: boolean;
 }
 
 export interface DeployDecision {
@@ -86,7 +91,7 @@ export function checkDeployRequest(request: DeployRequest): DeployDecision {
         "The committed config says off; this deploy keeps the service stopped with --var EMERGENCY_STOP:on.",
       );
     }
-    if (!request.skipSiteKey && !request.siteKey.trim()) {
+    if (!request.siteKey.trim()) {
       notes.push(
         "No Turnstile sitekey is set: fine while stopped, required before deploying with the service open.",
       );
@@ -105,10 +110,20 @@ export function checkDeployRequest(request: DeployRequest): DeployDecision {
       );
     }
     const siteKey = request.siteKey.trim();
-    if (!request.skipSiteKey && (!siteKey || looksLikeTurnstileTestKey(siteKey))) {
+    if (!siteKey || looksLikeTurnstileTestKey(siteKey)) {
       errors.push(
         "The service cannot open without a real Turnstile sitekey: set the environment variable " +
           "TURNSTILE_SITE_KEY (not a test key).",
+      );
+    }
+    const live = request.liveEmergencyStop;
+    if (live !== undefined && live !== "off" && !request.liftLiveStop) {
+      errors.push(
+        live === "on"
+          ? "The deployed version is stopped (EMERGENCY_STOP on). Deploying with off would lift that stop: " +
+              "set lift_live_stop only with the operator's publication approval (docs/operations.md §1)."
+          : "The deployed version's EMERGENCY_STOP could not be read, so it may be stopped. Set " +
+              "lift_live_stop only after checking it (docs/deployment.md).",
       );
     }
     if (errors.length === 0) notes.push("EMERGENCY_STOP=off: the deployed service accepts users.");

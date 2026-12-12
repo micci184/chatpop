@@ -17,7 +17,10 @@ const decision = checkDeployRequest({
   siteKey: env("VITE_TURNSTILE_SITE_KEY"),
   wranglerText: readFileSync(resolve(root, "wrangler.jsonc"), "utf8"),
   cloudflareEnv: env("CLOUDFLARE_ENV"),
-  skipSiteKey: env("DEPLOY_GUARD_SKIP_SITE_KEY") === "true",
+  ...(process.env.DEPLOY_LIVE_EMERGENCY_STOP !== undefined
+    ? { liveEmergencyStop: env("DEPLOY_LIVE_EMERGENCY_STOP") }
+    : {}),
+  liftLiveStop: env("DEPLOY_LIFT_LIVE_STOP") === "true",
 });
 
 const lines = [

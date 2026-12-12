@@ -71,11 +71,21 @@ describe("checkDeployRequest", () => {
     expect(checkDeployRequest(open(overrides)).ok).toBe(false);
   });
 
-  it("checks the sitekey only where the environment is visible", () => {
-    expect(checkDeployRequest(open({ siteKey: "", skipSiteKey: true })).ok).toBe(true);
-    expect(checkDeployRequest(open({ siteKey: "", skipSiteKey: true, confirmation: "" })).ok).toBe(
-      false,
-    );
+  it("refuses to lift a live stop that is not committed, unless lift_live_stop is set", () => {
+    // Stopped earlier with `--var EMERGENCY_STOP:on`; the committed config still says off.
+    expect(checkDeployRequest(open({ liveEmergencyStop: "on" })).ok).toBe(false);
+    expect(checkDeployRequest(open({ liveEmergencyStop: "unknown" })).ok).toBe(false);
+    expect(checkDeployRequest(open({ liveEmergencyStop: "" })).ok).toBe(false);
+    expect(checkDeployRequest(open({ liveEmergencyStop: "on", liftLiveStop: true })).ok).toBe(true);
+    expect(checkDeployRequest(open({ liveEmergencyStop: "off" })).ok).toBe(true);
+    // The flag never overrides the other conditions.
+    expect(
+      checkDeployRequest(open({ liveEmergencyStop: "on", liftLiveStop: true, confirmation: "" }))
+        .ok,
+    ).toBe(false);
+    // Deploying stopped is always allowed, whatever is live.
+    expect(checkDeployRequest(request({ liveEmergencyStop: "on" })).ok).toBe(true);
+    expect(checkDeployRequest(request({ liveEmergencyStop: "unknown" })).ok).toBe(true);
   });
 
   it.each(["", "ON", "false", "maybe"])("refuses emergency_stop %j", (emergencyStop) => {
@@ -190,10 +200,37 @@ describe(".github/workflows/deploy.yml", () => {
     }
     const steps = stepNames("deploy");
     const deployAt = steps.indexOf("Deploy");
-    for (const before of ["Deploy guard", "Deploy config check", "Build", "Record the build"]) {
+    for (const before of [
+      "Unpack the checked bundle",
+      "Deploy config check",
+      "Read the live emergency stop",
+      "Deploy guard",
+    ]) {
       expect(steps.indexOf(before)).toBeGreaterThanOrEqual(0);
       expect(steps.indexOf(before)).toBeLessThan(deployAt);
     }
+    expect(stepRun("deploy", "Deploy guard")).toContain("steps.live.outputs.live");
+  });
+
+  it("deploys the bundle built and checked in verify, without rebuilding", () => {
+    const verify = stepNames("verify");
+    expect(verify.slice(verify.indexOf("Build"))).toEqual([
+      "Build",
+      "Check the build",
+      "Record the build",
+      "Pack the bundle",
+      "Upload the bundle",
+      "Upload the build record",
+    ]);
+    expect(stepRun("verify", "Check the build")).toContain("node scripts/check-dist.ts");
+    const deployJob = stepNames("deploy")
+      .map((name) => stepRun("deploy", name))
+      .join("\n");
+    expect(deployJob).not.toMatch(/pnpm (run )?build|vite build/);
+    expect(stepRun("deploy", "Unpack the checked bundle")).toContain(
+      "needs.verify.outputs.bundle_sha256",
+    );
+    expect(stepRun("deploy", "Unpack the checked bundle")).toContain("sha256sum --check --strict");
   });
 
   it("is reproducible: frozen lockfile, Node from .nvmrc, production build, no shared cache", () => {
@@ -204,8 +241,9 @@ describe(".github/workflows/deploy.yml", () => {
     ]);
     expect(deployWorkflow.match(/node-version-file: \.nvmrc/g)).toHaveLength(2);
     expect(deployWorkflow).not.toMatch(/^\s+cache:/m);
-    expect(stepRun("deploy", "Build")).toContain("NODE_ENV: production");
-    expect(stepRun("deploy", "Record the build")).toContain("pnpm-lock.yaml sha256");
+    expect(stepRun("verify", "Build")).toContain("NODE_ENV: production");
+    expect(stepRun("verify", "Record the build")).toContain("pnpm-lock.yaml sha256");
+    expect(stepRun("verify", "Pack the bundle")).toContain("--sort=name --mtime=");
   });
 
   it("always passes the emergency stop explicitly", () => {
@@ -215,7 +253,7 @@ describe(".github/workflows/deploy.yml", () => {
     expect(deployWorkflow.match(/exec wrangler deploy/g)).toHaveLength(1);
   });
 
-  it("passes inputs and secrets only through env, and credentials only to the deploy step", () => {
+  it("passes inputs and secrets only through env, and credentials only where Wrangler needs them", () => {
     for (const line of deployWorkflow.split("\n")) {
       if (/\$\{\{\s*(inputs|secrets|vars)\./.test(line)) {
         expect(line).toMatch(/^ {10}[A-Z_]+: \$\{\{ (inputs|secrets|vars)\.\w+ \}\}$/);
@@ -225,8 +263,11 @@ describe(".github/workflows/deploy.yml", () => {
     expect(new Set(secrets)).toEqual(
       new Set(["CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID", "DEPLOY_BASE_URL"]),
     );
-    expect(stepRun("deploy", "Deploy")).toContain("secrets.CLOUDFLARE_API_TOKEN");
-    for (const step of stepNames("deploy").filter((name) => name !== "Deploy")) {
+    const withCredentials = ["Read the live emergency stop", "Deploy"];
+    for (const step of withCredentials) {
+      expect(stepRun("deploy", step)).toContain("secrets.CLOUDFLARE_API_TOKEN");
+    }
+    for (const step of stepNames("deploy").filter((name) => !withCredentials.includes(name))) {
       expect(stepRun("deploy", step)).not.toMatch(/CLOUDFLARE_(API_TOKEN|ACCOUNT_ID)/);
     }
     expect(
@@ -236,11 +277,20 @@ describe(".github/workflows/deploy.yml", () => {
     ).not.toContain("secrets.");
   });
 
-  it("keeps Wrangler's output, URLs and identifiers out of the log", () => {
+  it("keeps Wrangler's and curl's output, URLs and identifiers out of the log", () => {
     const deploy = stepRun("deploy", "Deploy");
     expect(deploy).toMatch(/wrangler deploy [^\n]*> "\$log" 2>&1/);
-    expect(deploy).toContain("<url>");
+    // On failure: exit status and error codes only, never the log body.
+    expect(deploy).toContain("grep -Eo '\\[code: [0-9]+\\]' \"$log\"");
+    for (const line of deploy.split("\n").filter((l) => l.includes('"$log"'))) {
+      expect(line).toMatch(/> "\$log" 2>&1|grep -Eo|rm -f/);
+    }
+    expect(deployWorkflow).not.toMatch(/\b(cat|sed|tail|head|less)\b[^\n]*\$log/);
     expect(stepRun("deploy", "Smoke test")).toContain("-o /dev/null");
+    expect(stepRun("deploy", "Smoke test")).toContain("2>/dev/null");
+    expect(stepRun("deploy", "Read the live emergency stop")).toContain(
+      "node scripts/live-emergency-stop.ts",
+    );
     expect(deployWorkflow).not.toMatch(/https?:\/\/(?!claude\.com)/);
     expect(deployWorkflow).not.toMatch(/\b[0-9a-f]{32}\b/);
     expect(deployWorkflow).not.toMatch(/\bset -x\b|ACTIONS_STEP_DEBUG/);

@@ -159,7 +159,8 @@ curl -sSI "$BASE/api/session" | grep -iE 'cache-control|content-security-policy'
 
 ## 7. Stop, roll back, remove
 
-- **Emergency stop** (refuses new sessions and connections and ends open ones, docs/protocol.md §9):
+- **Emergency stop** (refuses new sessions and connections and ends open ones, docs/protocol.md §9), in the
+  order of docs/operations.md §1: first the operator disables the deploy workflow (deploy freeze), then
   `pnpm wrangler deploy --var EMERGENCY_STOP:on`, or set the variable to `on` in the dashboard. It is a
   deploy, so ask, but propose it immediately when there is abuse, a leak or runaway cost; the operator can
   approve with one word. Re-opening (`off`) always needs publication approval.
@@ -187,11 +188,17 @@ operator dispatches it, and its deploy job waits for a reviewer of the `cloudfla
 the credentials. The operator creates that environment, its protection rules, secrets and variables; never create
 or change them yourself.
 
-- It runs the same checks as §1 (including `pnpm check:deploy` and the E2E suite) before the approval, builds with
-  `NODE_ENV=production`, records the build, and always deploys with `--var EMERGENCY_STOP:<input>`.
+- It runs the same checks as §1 (including `pnpm check:deploy` and the E2E suite) before the approval, builds
+  once with `NODE_ENV=production`, checks and records that build, and deploys exactly it (SHA-256 checked),
+  always with `--var EMERGENCY_STOP:<input>`.
 - The `emergency_stop` input defaults to `on`. `off` needs the `confirm_open` input `open the service`, a real
-  Turnstile sitekey and a committed `off`; it falls under rule 6 like a manual deploy.
-- While the emergency stop is on, the operator disables the workflow (deploy freeze, docs/operations.md §1).
+  Turnstile sitekey and a committed `off`, and it is refused while the live deployment is stopped unless
+  `lift_live_stop` is set; it falls under rule 6 like a manual deploy.
+- While the emergency stop is on, the operator disables the workflow first (deploy freeze, docs/operations.md §1).
+- The workflow's logs are public, so it never prints Wrangler's output: a failed deploy shows only the exit status
+  and error codes. Investigate failures from the operator's terminal, never by adding output to the workflow.
+- The environment's "Deployment branches: main only" rule and turning off the admin bypass are what enforce the
+  gate (docs/deployment.md); the workflow's own checks can be edited on a branch.
 - When helping with it, explain the inputs and what the reviewer should check; the dispatch and the approval
   are the operator's.
 

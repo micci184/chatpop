@@ -37,9 +37,9 @@ A deploy is reproducible from its commit:
 | Dependencies | `pnpm install --frozen-lockfile` from `pnpm-lock.yaml`, all versions pinned exactly (docs/dependencies.md); the deploy workflow uses no dependency cache |
 | Toolchain | Node.js from `.nvmrc`, pnpm from `packageManager` in `package.json`, Wrangler from the lockfile |
 | Actions | Pinned to full commit SHAs |
-| Build | `pnpm build` with `NODE_ENV=production` and the environment's `VITE_TURNSTILE_SITE_KEY`; the Cloudflare Vite plugin writes the deployable Worker config that `wrangler deploy` reads |
+| Build | Once per run, in the `verify` job: `pnpm build` with `NODE_ENV=production` and the `TURNSTILE_SITE_KEY` repository variable, then `scripts/check-dist.ts` checks that exact output (Siteverify present, the development-only test-key exception compiled out, no test sitekey, the configured sitekey present, no `account_id`, the deploy redirect in place). The checked `dist` and `.wrangler/deploy/config.json` (the Cloudflare Vite plugin's redirect that `wrangler deploy` reads) are packed into a deterministic tar; the `deploy` job verifies its SHA-256 and deploys it without rebuilding |
 | Configuration | `wrangler.jsonc` at that commit; `EMERGENCY_STOP` from the dispatch input |
-| Record | The workflow's job summary and the `build-record-<run>-<attempt>` artifact (kept 90 days): commit, Node / pnpm / Wrangler versions, SHA-256 of `pnpm-lock.yaml` and `wrangler.jsonc`, the `emergency_stop` value, SHA-256 of every file in `dist`, and the deployed version id. No URLs, ids or keys. |
+| Record | The `verify` job summary and the `build-record-<run>-<attempt>` artifact (kept 90 days): commit, Node / pnpm / Wrangler versions, SHA-256 of `pnpm-lock.yaml` and `wrangler.jsonc`, the `emergency_stop` value, SHA-256 of every file in `dist` and of the deployed bundle; the `deploy` job summary adds the deployed version id. No URLs, account details or credentials. |
 
 To check a deployed version against its commit, build that commit the same way and compare `dist.sha256` from the
 record.
@@ -53,17 +53,23 @@ values never go into the repository, an issue or a PR.
    for Workers scripts (edit). Give it no zone, DNS or account-settings permissions it does not need, and set an
    expiry. Rotate it when people with access change.
 2. **Turnstile widget** for the deployment's hostname (deploy skill §3). Its sitekey is public but
-   environment-specific; its secret key becomes a Worker secret in step 4.
-3. **GitHub Environment `cloudflare`** (repository Settings → Environments):
-   - **Required reviewers:** the operator (and anyone they trust); enable "Prevent self-review" so the person who
-     dispatches cannot also approve, if there is more than one reviewer.
-   - **Deployment branches and tags:** "Selected branches and tags", only `main`.
+   environment-specific; its secret key becomes a Worker secret in step 5.
+3. **GitHub Environment `cloudflare`** (repository Settings → Environments). Every item is required:
+   - **Required reviewers:** the operator (and anyone they trust). With a single reviewer, that reviewer approves
+     their own dispatch, so the gate is a deliberate second click rather than a second person; with two or more,
+     enable "Prevent self-review" so the person who dispatches cannot also approve.
+   - **Turn off "Allow administrators to bypass configured protection rules"** (it is on by default). Otherwise a
+     repository admin can deploy without the review and outside the branch rule.
+   - **Deployment branches and tags:** "Selected branches and tags", only `main`. This is the restriction that
+     holds: the workflow's own `main` check (the deploy guard) runs from the dispatched branch's copy of the
+     workflow and scripts, so a branch could edit it away; the environment rule cannot be changed from a branch.
    - **Environment secrets:** `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, and optionally `DEPLOY_BASE_URL`
      (the deployment's base URL, for the workflow's smoke test; a secret so it is masked in the public logs).
-   - **Environment variable:** `TURNSTILE_SITE_KEY` (the widget's sitekey). Required for a deploy with
-     `emergency_stop: off`.
    Keep these as *environment* secrets, not repository secrets, so only the approved deploy job can read them.
-4. **Worker secrets** `SESSION_SECRET` and `TURNSTILE_SECRET_KEY`, set from the operator's own terminal with
+4. **Repository variable** `TURNSTILE_SITE_KEY` (Settings → Secrets and variables → Actions → Variables): the
+   widget's sitekey. It is public (it ships in the SPA), and a repository variable lets the `verify` job build and
+   check the exact bundle that is deployed. Required for a deploy with `emergency_stop: off`.
+5. **Worker secrets** `SESSION_SECRET` and `TURNSTILE_SECRET_KEY`, set from the operator's own terminal with
    `pnpm wrangler secret put` (deploy skill §4; the value is typed at the prompt or piped, never an argument). The
    workflow never sets Worker secrets. If the Worker does not exist yet, deploy it stopped first (below), then set
    the secrets.
@@ -76,7 +82,7 @@ values never go into the repository, an issue or a PR.
 2. Deploy **stopped**: either dispatch the workflow with `emergency_stop: on`, or manually
    `pnpm build && pnpm wrangler deploy --var EMERGENCY_STOP:on` (deploy skill §5). A stopped service answers
    `503` to every session request and holds no user data.
-3. Set the Worker secrets (operator setup step 4).
+3. Set the Worker secrets (operator setup step 5).
 4. Smoke test (deploy skill §6): `GET /api/health` answers `200`; `GET /api/session` answers `503`; the headers in
    security-headers.md are present.
 5. Only with publication approval and the gates of I-31–I-36: serve users (below).
@@ -86,13 +92,17 @@ values never go into the repository, an issue or a PR.
 1. On GitHub: Actions → **Deploy** → "Run workflow", branch `main`.
    - `emergency_stop`: `on` (default) keeps the service stopped. `off` serves users.
    - `confirm_open`: only for `off`, exactly `open the service`.
+   - `lift_live_stop`: only for `off` when the live deployment is stopped (for example by a manual
+     `--var EMERGENCY_STOP:on` that was never committed) and the operator has approved lifting it.
 2. The **verify** job runs without secrets: the deploy guard, lint, format check, type check, `pnpm check:deploy`,
-   `pnpm test` (including the production-build Turnstile test), `pnpm build` and the E2E suite.
+   `pnpm test` (including the production-build Turnstile test), the E2E suite, then the one production build, its
+   checks (`scripts/check-dist.ts`), the build record and the packed bundle.
 3. The **deploy** job waits for a reviewer of the `cloudflare` environment. The reviewer checks the commit, the
-   inputs and the verify result, and approves or rejects.
-4. After approval: the deploy guard again (now with the sitekey), `pnpm check:deploy`, a production build, the
-   build record, `wrangler deploy --var EMERGENCY_STOP:<input>`, and, if `DEPLOY_BASE_URL` is set, a smoke test
-   that prints status codes only.
+   inputs, the verify result and the build record, and approves or rejects.
+4. After approval: the bundle's SHA-256 is checked against the one `verify` produced, `pnpm check:deploy` runs,
+   the live deployment's `EMERGENCY_STOP` is read (`scripts/live-emergency-stop.ts`, printing only `on`, `off` or
+   `unknown`), the deploy guard runs again with it, then `wrangler deploy --var EMERGENCY_STOP:<input>` and, if
+   `DEPLOY_BASE_URL` is set, a smoke test that prints status codes only.
 
 The **deploy guard** (`scripts/deploy-guard.ts`, rules in `scripts/deploy-guard-rules.ts`, unit-tested) refuses:
 
@@ -101,21 +111,27 @@ The **deploy guard** (`scripts/deploy-guard.ts`, rules in `scripts/deploy-guard-
 - `off` without the exact confirmation;
 - `off` while the committed `wrangler.jsonc` holds `EMERGENCY_STOP: "on"` (a durable stop: lift it by merging the
   revert first, operations.md §1 "Turn it off");
-- `off` without a real (non-test) Turnstile sitekey in the environment.
+- `off` without a real (non-test) Turnstile sitekey;
+- `off` while the live deployment is stopped, or its state cannot be read (nothing deployed yet, or Wrangler's
+  output was not understood), unless `lift_live_stop` is set. This catches a stop that was set with `--var` or in
+  the dashboard and never committed.
 
-Wrangler's output is written to a file, not the log: it names the deployed URL, and Actions logs of a public
-repository are public. The log shows the version id, or on failure the output with URLs and `workers.dev`
-hostnames replaced.
+**Logs.** Actions logs of a public repository are public. Wrangler's output names the deployed URL and, on
+authentication or permission errors, account details, so no step prints it: it is written to a file that is
+deleted after the step. The log shows the version id; on failure only Wrangler's exit status and its
+`[code: N]` error codes. Investigate a failure locally, from the operator's terminal (deploy skill §5), not by
+printing more in the workflow. The live-state reader and the smoke test likewise print only a status word or HTTP
+status codes, never response bodies, curl errors or the URL.
 
 ## Emergency stop and the deploy freeze
 
 See [operations.md §1](operations.md#1-emergency-stop). For this workflow:
 
-- **Pause it during a stop.** Actions → Deploy → "⋯" → **Disable workflow** (or `gh workflow disable deploy.yml`
-  from the operator's terminal), and re-enable it when the stop is lifted. A disabled workflow cannot be
-  dispatched.
-- Even if it runs, a deploy with the default `on` keeps the service stopped, and `off` is refused once the stop is
-  committed (operations.md §1 step 4).
+- **Disable it first.** Disabling the workflow is step 1 of the stop procedure: Actions → Deploy → "⋯" → **Disable
+  workflow** (or `gh workflow disable deploy.yml` from the operator's terminal). Re-enable it when the stop is
+  lifted. A disabled workflow cannot be dispatched.
+- Even if it runs, a deploy with the default `on` keeps the service stopped; `off` is refused while the live
+  deployment is stopped (unless `lift_live_stop` is set) and while the stop is committed (operations.md §1).
 - The stop itself is usually faster by hand (deploy skill §7), because the workflow waits for its checks.
 
 ## Rollback

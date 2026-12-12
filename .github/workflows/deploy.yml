@@ -1,13 +1,18 @@
 name: Deploy
 
 # Manual deploy to Cloudflare (I-28, docs/deployment.md). Never runs on push, pull request or a schedule: an
-# operator dispatches it on `main`, and the `cloudflare` GitHub Environment holds it until a required reviewer
-# approves. The operator creates that environment, its protection rules, secrets and variables
-# (docs/deployment.md "Operator setup"); nothing in this repository creates or reads them otherwise.
+# operator dispatches it on `main`, and the `cloudflare` GitHub Environment holds the deploy job until a required
+# reviewer approves. The operator creates that environment, its protection rules, secrets and variables
+# (docs/deployment.md "Operator setup"); nothing in this repository creates them.
 #
 # While the emergency stop is on, keep this workflow disabled (deploy freeze, docs/operations.md §1). Even when it
-# runs, the `emergency_stop` input defaults to `on`, and `off` needs a typed confirmation and is refused while the
-# committed config holds a durable stop (scripts/deploy-guard-rules.ts).
+# runs, `emergency_stop` defaults to `on`; `off` needs a typed confirmation, is refused while the committed config
+# holds a stop, and is refused while the live deployment is stopped unless `lift_live_stop` is set
+# (scripts/deploy-guard-rules.ts).
+#
+# The bundle is built once, in `verify`, checked there and deployed unchanged (its SHA-256 is checked again).
+# Logs of a public repository are public: no step prints Wrangler's or curl's output, only status words, version
+# ids, exit statuses and error codes.
 
 on:
   workflow_dispatch:
@@ -21,6 +26,10 @@ on:
         description: 'Only with emergency_stop "off": type "open the service" to confirm.'
         type: string
         default: ""
+      lift_live_stop:
+        description: 'Only with emergency_stop "off": the live deployment is stopped and the operator approved lifting that stop.'
+        type: boolean
+        default: false
 
 # Least privilege: nothing needs more than reading the repository. Credentials come only from environment secrets.
 permissions: {}
@@ -32,11 +41,13 @@ concurrency:
 
 jobs:
   verify:
-    name: Checks before deploying
+    name: Check and build
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     permissions:
       contents: read
+    outputs:
+      bundle_sha256: ${{ steps.pack.outputs.sha256 }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -55,12 +66,13 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # Refuse early (wrong branch, unconfirmed opening, durable stop) before spending time on checks.
+      # Refuse early (wrong branch, unconfirmed opening, durable stop, missing sitekey) before spending time on
+      # checks. The live deployment's state is checked again in the deploy job, which has the credentials.
       - name: Deploy guard (inputs)
         env:
           DEPLOY_EMERGENCY_STOP: ${{ inputs.emergency_stop }}
           DEPLOY_CONFIRM_OPEN: ${{ inputs.confirm_open }}
-          DEPLOY_GUARD_SKIP_SITE_KEY: "true"
+          VITE_TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
         run: node scripts/deploy-guard.ts
 
       - name: Lint
@@ -79,61 +91,26 @@ jobs:
       - name: Test
         run: pnpm test
 
-      - name: Build
-        run: pnpm build
-
       - name: Install Playwright Chromium
         run: pnpm exec playwright install --with-deps chromium
 
       - name: End-to-end tests
         run: pnpm test:e2e
 
-  deploy:
-    name: Deploy to Cloudflare
-    needs: verify
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    # Required reviewers, the `main`-only deployment branch rule, secrets and variables live on this environment.
-    environment: cloudflare
-    permissions:
-      contents: read
-    steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Set up pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - name: Set up Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      # Same guard again, now with the environment's sitekey (only visible to this job).
-      - name: Deploy guard
-        env:
-          DEPLOY_EMERGENCY_STOP: ${{ inputs.emergency_stop }}
-          DEPLOY_CONFIRM_OPEN: ${{ inputs.confirm_open }}
-          VITE_TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
-        run: node scripts/deploy-guard.ts
-
-      - name: Deploy config check
-        run: pnpm check:deploy
-
-      # A production build: test keys and development-only code paths are compiled out (docs/architecture.md).
+      # The one production build that is deployed: test keys and development-only code are compiled out
+      # (docs/architecture.md). The sitekey is public (a repository variable), so it is known here.
       - name: Build
         env:
           NODE_ENV: production
           VITE_TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
         run: pnpm build
 
-      # The build record: what was built, from what, with which tools. Hashes and versions only; no URLs, ids or
-      # keys. Kept as a run artifact and in the job summary.
+      - name: Check the build
+        env:
+          VITE_TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
+        run: node scripts/check-dist.ts
+
+      # The build record: what was built, from what, with which tools. Hashes and versions only.
       - name: Record the build
         env:
           DEPLOY_EMERGENCY_STOP: ${{ inputs.emergency_stop }}
@@ -152,7 +129,26 @@ jobs:
           } > "$record"
           find dist -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > "$RUNNER_TEMP/build-record/dist.sha256"
           echo "dist sha256 (of dist.sha256): $(sha256sum "$RUNNER_TEMP/build-record/dist.sha256" | cut -d ' ' -f 1)" >> "$record"
-          { echo "### Build record"; echo; echo '```'; cat "$record"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      # The deployable bundle: dist plus the Vite plugin's redirect to the Worker config.
+      - name: Pack the bundle
+        id: pack
+        run: |
+          mkdir -p "$RUNNER_TEMP/bundle"
+          tar --sort=name --mtime='UTC 2000-01-01' --owner=0 --group=0 --numeric-owner \
+            -cf "$RUNNER_TEMP/bundle/deploy-bundle.tar" dist .wrangler/deploy/config.json
+          sha="$(sha256sum "$RUNNER_TEMP/bundle/deploy-bundle.tar" | cut -d ' ' -f 1)"
+          echo "sha256=$sha" >> "$GITHUB_OUTPUT"
+          echo "bundle sha256: $sha" >> "$RUNNER_TEMP/build-record/build-record.txt"
+          { echo "### Build record"; echo; echo '```'; cat "$RUNNER_TEMP/build-record/build-record.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: deploy-bundle-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/bundle/deploy-bundle.tar
+          retention-days: 7
+          if-no-files-found: error
 
       - name: Upload the build record
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -162,8 +158,68 @@ jobs:
           retention-days: 90
           if-no-files-found: error
 
-      # Wrangler's output names the deployed URL (an environment identifier), so it goes to a file: the log shows
-      # only the version id, or on failure the output with URLs removed. Credentials are passed to this step only.
+  deploy:
+    name: Deploy to Cloudflare
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Required reviewers, the `main`-only deployment branch rule and the credentials live on this environment.
+    environment: cloudflare
+    permissions:
+      contents: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
+      # Wrangler from the lockfile; nothing is built in this job.
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Download the bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: deploy-bundle-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/bundle
+
+      - name: Unpack the checked bundle
+        env:
+          EXPECTED_SHA256: ${{ needs.verify.outputs.bundle_sha256 }}
+        run: |
+          echo "$EXPECTED_SHA256  $RUNNER_TEMP/bundle/deploy-bundle.tar" | sha256sum --check --strict
+          tar -xf "$RUNNER_TEMP/bundle/deploy-bundle.tar"
+
+      - name: Deploy config check
+        run: pnpm check:deploy
+
+      # Reads EMERGENCY_STOP of the live deployment; prints only on / off / unknown.
+      - name: Read the live emergency stop
+        id: live
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node scripts/live-emergency-stop.ts
+
+      - name: Deploy guard
+        env:
+          DEPLOY_EMERGENCY_STOP: ${{ inputs.emergency_stop }}
+          DEPLOY_CONFIRM_OPEN: ${{ inputs.confirm_open }}
+          DEPLOY_LIFT_LIVE_STOP: ${{ inputs.lift_live_stop }}
+          DEPLOY_LIVE_EMERGENCY_STOP: ${{ steps.live.outputs.live }}
+          VITE_TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
+        run: node scripts/deploy-guard.ts
+
+      # Wrangler's output goes to a file and is never printed: it names the deployed URL and, on authentication
+      # errors, account details. The log shows the version id, or on failure only the exit status and error codes.
       - name: Deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -172,19 +228,22 @@ jobs:
           DEPLOY_EMERGENCY_STOP: ${{ inputs.emergency_stop }}
         run: |
           log="$RUNNER_TEMP/wrangler-deploy.log"
-          if pnpm exec wrangler deploy --var "EMERGENCY_STOP:$DEPLOY_EMERGENCY_STOP" > "$log" 2>&1; then
+          status=0
+          pnpm exec wrangler deploy --var "EMERGENCY_STOP:$DEPLOY_EMERGENCY_STOP" > "$log" 2>&1 || status=$?
+          if [ "$status" -eq 0 ]; then
             version="$(grep -Eo 'Current Version ID: [0-9a-f-]+' "$log" | tail -n 1 || true)"
             echo "Deployed. ${version:-Version id not found in the output.}"
             { echo "### Deploy"; echo; echo "- ${version:-version id not found}"; echo "- EMERGENCY_STOP: $DEPLOY_EMERGENCY_STOP"; } >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "wrangler deploy failed; output with URLs and workers.dev hostnames removed:"
-            sed -E 's#[a-z]+://[^[:space:]]+#<url>#g; s#[A-Za-z0-9.-]+\.workers\.dev#<host>#g' "$log"
-            exit 1
+            echo "wrangler deploy failed with exit status $status. Error codes:"
+            grep -Eo '\[code: [0-9]+\]' "$log" | sort -u || echo "(none found)"
+            echo "The output is not shown because it can name the account. Investigate locally (docs/deployment.md)."
           fi
           rm -f "$log"
+          exit "$status"
 
       # Optional smoke test, only if the operator set the DEPLOY_BASE_URL secret (a secret, so it is masked).
-      # Prints status codes only, never the URL or a response body.
+      # Prints status codes only, never the URL, a response body or curl's error output.
       - name: Smoke test
         env:
           BASE_URL: ${{ secrets.DEPLOY_BASE_URL }}
@@ -194,7 +253,7 @@ jobs:
             echo "DEPLOY_BASE_URL is not set: smoke test skipped (run it by hand, docs/deployment.md)."
             exit 0
           fi
-          status() { curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$BASE_URL$1" || echo 000; }
+          status() { curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$BASE_URL$1" 2>/dev/null || echo 000; }
           health="$(status /api/health)"
           session="$(status /api/session)"
           echo "GET /api/health -> $health"
