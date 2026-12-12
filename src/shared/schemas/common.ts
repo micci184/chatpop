@@ -134,7 +134,7 @@ export const ChatEndedReasonSchema = z.enum([
  * POP reaction kinds (docs/pop-reactions-plan.md §2). Fixed, language-independent ids: the client maps
  * them to its own icons and labels, and nothing else (text, markup, URLs) is ever accepted.
  */
-export const REACTIONS = ["good", "heart", "pop"] as const;
+export const REACTIONS = ["good", "heart", "laugh", "celebrate", "pop"] as const;
 export const ReactionSchema = z.enum(REACTIONS);
 
 /** Initial report categories; I-21 may refine them (with a protocol version bump). */

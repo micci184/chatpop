@@ -13,7 +13,13 @@ export interface ReactionCopy {
   wait: string;
 }
 
-const NAMES: Readonly<Record<Reaction, string>> = { good: "Good", heart: "Heart", pop: "POP" };
+const NAMES: Readonly<Record<Reaction, string>> = {
+  good: "Good",
+  heart: "Heart",
+  laugh: "Laugh",
+  celebrate: "Celebrate",
+  pop: "POP",
+};
 
 export const REACTION_COPY: Localized<ReactionCopy> = {
   ja: {

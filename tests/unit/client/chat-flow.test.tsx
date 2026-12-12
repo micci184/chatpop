@@ -128,10 +128,10 @@ describe("optional profile", () => {
 });
 
 describe("connecting and matching", () => {
-  it("opens exactly the shared /api/ws?v=3 URL and joins the queue once the socket is open", async () => {
+  it("opens exactly the shared /api/ws?v=4 URL and joins the queue once the socket is open", async () => {
     const { socket } = await startChatFlow();
     expect(socket.url).toBe(websocketUrl(window.location));
-    expect(new URL(socket.url).search).toBe("?v=3");
+    expect(new URL(socket.url).search).toBe("?v=4");
     expect(socket.types()).toEqual(["queue.join"]);
     expect(heading().textContent).toBe("誰かをさがしてるよ");
     // The landing page created a fresh session; no preflight is needed.

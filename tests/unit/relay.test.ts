@@ -58,7 +58,7 @@ function twoPairs(): MatchingState<Key> {
 }
 
 function send(matchId: string, text = "hello", clientMsgId = "m-1"): ChatSendEvent {
-  return { v: 3, type: "chat.send", matchId, clientMsgId, text };
+  return { v: 4, type: "chat.send", matchId, clientMsgId, text };
 }
 
 const ctx: RelayContext<Key> = { now: NOW + 5, isAvailable: () => true };
@@ -72,11 +72,11 @@ describe("relay", () => {
       send: [
         {
           to: "b",
-          event: { v: 3, type: "chat.message", matchId: MATCH_1, text: "hi 👋", sentAt: NOW + 5 },
+          event: { v: 4, type: "chat.message", matchId: MATCH_1, text: "hi 👋", sentAt: NOW + 5 },
         },
         {
           to: "a",
-          event: { v: 3, type: "chat.ack", matchId: MATCH_1, clientMsgId: "c-9", sentAt: NOW + 5 },
+          event: { v: 4, type: "chat.ack", matchId: MATCH_1, clientMsgId: "c-9", sentAt: NOW + 5 },
         },
       ],
     });
@@ -197,7 +197,7 @@ describe("relayReaction (POP Reactions)", () => {
     matchId: string,
     reaction: ChatReactEvent["reaction"] = "pop",
   ): ChatReactEvent => ({
-    v: 3,
+    v: 4,
     type: "chat.react",
     matchId,
     clientReactionId: "r-1",
@@ -212,7 +212,7 @@ describe("relayReaction (POP Reactions)", () => {
         {
           to: "b",
           event: {
-            v: 3,
+            v: 4,
             type: "chat.reaction",
             matchId: MATCH_1,
             reactionId: REACTION_ID,
@@ -223,7 +223,7 @@ describe("relayReaction (POP Reactions)", () => {
         {
           to: "a",
           event: {
-            v: 3,
+            v: 4,
             type: "chat.reacted",
             matchId: MATCH_1,
             clientReactionId: "r-1",

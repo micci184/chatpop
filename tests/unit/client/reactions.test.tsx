@@ -260,14 +260,21 @@ function renderChat(store: ReactionStore, locale: "ja" | "en" = "ja") {
 const button = (name: string) => screen.getByRole("button", { name });
 
 describe("reaction bar and overlay", () => {
-  it("offers three labelled buttons in a group, in Japanese and English", () => {
+  it("offers five labelled buttons in a group, in order, in Japanese and English", () => {
     const { unmount } = renderChat(makeStore());
     expect(screen.getByRole("group", { name: "リアクション" })).toBeTruthy();
-    for (const name of ["Goodを送る", "Heartを送る", "POPを送る"])
-      expect(button(name)).toBeTruthy();
+    const group = screen.getByRole("group", { name: "リアクション" });
+    expect([...group.querySelectorAll("button")].map((b) => b.getAttribute("aria-label"))).toEqual([
+      "Goodを送る",
+      "Heartを送る",
+      "Laughを送る",
+      "Celebrateを送る",
+      "POPを送る",
+    ]);
     unmount();
     renderChat(makeStore(), "en");
-    for (const name of ["Send Good", "Send Heart", "Send POP"]) expect(button(name)).toBeTruthy();
+    for (const name of ["Send Good", "Send Heart", "Send Laugh", "Send Celebrate", "Send POP"])
+      expect(button(name)).toBeTruthy();
   });
 
   it("draws outline icons only: no emoji, images or text from the frame", () => {
@@ -276,7 +283,7 @@ describe("reaction bar and overlay", () => {
     act(() => store.receive(partner(1, "heart")));
     expect(container.querySelector("img")).toBeNull();
     expect(container.textContent).not.toMatch(/\p{Extended_Pictographic}/u);
-    expect(container.querySelectorAll("svg.lucide").length).toBeGreaterThanOrEqual(4);
+    expect(container.querySelectorAll("svg.lucide").length).toBeGreaterThanOrEqual(6);
   });
 
   it("sends on click without taking focus from the composer", () => {
@@ -343,6 +350,33 @@ describe("reaction bar and overlay", () => {
       fireEvent.animationEnd(nodes[0] as Element);
     });
     expect(container.querySelectorAll("[data-reaction]")).toHaveLength(1);
+  });
+
+  it("gives every kind its own entrance animation and outline icon", () => {
+    const store = makeStore();
+    const { container } = renderChat(store);
+    act(() => {
+      // Three at a time (the drawing cap), so draw the five kinds in two batches.
+      store.receive(partner(1, "good"));
+      store.receive(partner(2, "heart"));
+      store.receive(partner(3, "laugh"));
+    });
+    const classes = () =>
+      [...container.querySelectorAll("[data-reaction]")].map((n) => n.className);
+    expect(
+      classes().map((c) => c.match(/reaction-(good|heart|laugh|celebrate|pop)\b/)?.[1]),
+    ).toEqual(["good", "heart", "laugh"]);
+    act(() => {
+      for (const node of container.querySelectorAll("[data-reaction]"))
+        fireEvent.animationEnd(node);
+      store.receive(partner(4, "celebrate"));
+      store.receive(partner(5, "pop"));
+    });
+    expect(
+      classes().map((c) => c.match(/reaction-(good|heart|laugh|celebrate|pop)\b/)?.[1]),
+    ).toEqual(["celebrate", "pop"]);
+    for (const node of container.querySelectorAll("[data-reaction]"))
+      expect(node.querySelector("svg.lucide")).not.toBeNull();
   });
 
   it("uses the static fade class under Reduced Motion", () => {
