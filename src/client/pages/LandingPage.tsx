@@ -15,7 +15,7 @@ export interface LandingPageProps {
    */
   onStart: () => void;
   /** Test seams for the human check (sitekey, session creation). */
-  verification?: Omit<HumanCheckProps, "onVerified">;
+  verification?: Omit<HumanCheckProps, "onVerified"> | undefined;
 }
 
 const linkClass = cx(

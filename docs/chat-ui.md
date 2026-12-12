@@ -15,10 +15,10 @@ the block / report flows I-21.
 | Parts | `ChatHeader`, `MessageList`, `Composer`, `ChatAnnouncer` | Top bar + end menu, conversation + scroll handling, input, screen-reader announcements. |
 | Dev preview | `src/client/dev/ChatPreview.tsx` | Mock server; open `/?gallery=chat` under `pnpm dev`. Text starting with `/fail` / `/rate` / `/end` is rejected with `internal_error` / `rate_limited` / `stale_match`. |
 
-I-18 wiring sketch: `const chat = useChatController({ matchId, send: (e) => ws.send(encodeEvent(e)) })`,
-feed decoded chat events to `chat.receive(event)`, call `chat.disconnected()` when the socket drops (then move to the
-end / error screen: a lost connection ends the chat, protocol §4), and render
-`<ChatPage messages={chat.state.messages} partnerTyping={chat.state.partnerTyping} … />` with `key={matchId}`.
+Wiring (I-18): `src/client/features/session/ChatScreen.tsx` mounts `useChatController({ matchId, send })` with
+`key={matchId}`, receives the match's chat events from the connection owner (buffered during the match-found
+transition) and renders `ChatPage`. A lost connection ends the chat: the client moves to the end screen
+(`connection_lost`) and discards the conversation and the composer draft ([client-state.md](client-state.md)).
 
 ## Decisions
 

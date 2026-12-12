@@ -123,7 +123,7 @@ Screenshots are linked from the PR (not committed).
   keyboard up the composer can end up under the keyboard until the zoom is reset.
 - The Cloudflare Turnstile widget is a third-party iframe and was not part of the checks; its own accessibility is
   Cloudflare's. The surrounding "human check" section labels it, announces its status and offers a retry button.
-- The waiting, chat, end and error screens are still shown through dev previews; the App shell renders
-  placeholders until I-18 wires the connection. `useScreenFocus` already applies to the real screens once wired.
+- The waiting, chat, end and error screens are wired to the connection (I-18); `useScreenFocus` moves focus on
+  every screen change of the client state machine.
 - Windows High Contrast / forced colors is not specifically styled; the focus ring uses `outline`, which forced
   colors keeps.

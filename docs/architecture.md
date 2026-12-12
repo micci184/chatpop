@@ -39,7 +39,7 @@ flowchart TD
 | `src/server/durable-objects` | Coordinator DO: transport, attachments, restore (I-07) |
 | `src/server/matching` | Queue and pairing logic, message relay routing; pure and unit-testable (I-08, I-09) |
 | `src/server/security` | Origin, Turnstile, rate limits, emergency stop (I-19, I-20, I-22) |
-| `src/client/features/*` | Session, matching and chat UI; client state machine (I-14–I-18) |
+| `src/client/features/*` | Session, matching and chat UI; client state machine and connection (I-14–I-18, [client-state.md](client-state.md)) |
 
 `src/shared` and `src/config` are compiled into both the SPA and the Worker, so they must not use DOM-only or
 Workers-only APIs.

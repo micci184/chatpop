@@ -15,8 +15,7 @@ models from protocol events, and I-21 wires `chat.block` / `chat.report` and the
 | Dialogs | `src/client/features/safety/{BlockDialog,ReportDialog}.tsx` | Built on `Dialog`; callbacks only, no network. |
 | Dev previews | `src/client/dev/{EndedPreview,ErrorPreview}.tsx` | `/?gallery=ended&reason=…&requeue=…` and `/?gallery=error&kind=…` under `pnpm dev`; `controls=0` hides the mock panel. |
 
-`ended` and `error` are in `ScreenName`; `App.tsx` shows placeholders for them until I-18 has the data
-(end reason, error kind) to render the real pages.
+`App.tsx` renders both from the client state machine (I-18, [client-state.md](client-state.md)).
 
 ## End screen
 
@@ -63,8 +62,9 @@ on an `error` that rejected it. A block during a chat also ends it (`chat.ended{
 screen with `reason="blocked"` (block `done`, report still available). Carry `reportStatus` over from the chat to the
 end screen for the same match so it is not reported twice.
 
-**Note for I-18:** if the chat ends while the block or report dialog is open, the switch to the end screen unmounts
-the dialog and drops what the user had chosen. The end screen still offers both actions for the last match.
+If the chat ends while the block or report dialog is open, the switch to the end screen unmounts the dialog and drops
+what the user had chosen, on purpose (I-18, [client-state.md](client-state.md#drafts-and-dialogs-when-a-chat-ends)).
+The end screen still offers both actions for the last match.
 
 ## Error screen
 
@@ -76,7 +76,6 @@ the dialog and drops what the user had chosen. The end screen still offers both 
 | `unavailable` | `service_unavailable` (emergency stop) | home only; never retries by itself |
 | `busy` | `server_busy` (with `retryAfterMs`) | もう一度ためす (`search`), home |
 | `too_many_starts` | HTTP 429 `rate_limited` (only `POST /api/session`) | もう一度ためす (`verify`), home |
-| `verification` | HTTP `turnstile_failed` | もう一度ためす (`verify`), home |
 | `connection` | close 1006 / 4500, network error | もう一度ためす (`search`), home |
 | `unknown` | `policy_violation`, other HTTP errors | もう一度ためす (`search`), home |
 
@@ -87,5 +86,6 @@ The page takes only a kind, so codes, close codes, ids and exception text cannot
 then `true`; the button is `aria-disabled` with a short note meanwhile, becoming usable is announced, and no
 countdown is shown. The page has no timer of its own and never retries by itself.
 
-**Turnstile failures.** PR #47 (I-19) handles `turnstile_failed` on the landing page with its own retry. The
-`verification` kind here covers the same failure on this screen; I-18 must pick one path for it.
+**Turnstile failures.** There is one retry path: the landing page's human check (PR #47, I-19), which renders a
+fresh widget. This screen has no `verification` kind, and `errorKindFor` does not accept `turnstile_failed`
+(I-18, [client-state.md](client-state.md#one-turnstile-retry-path-the-landing-page)).

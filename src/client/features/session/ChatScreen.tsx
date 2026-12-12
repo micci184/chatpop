@@ -1,0 +1,48 @@
+import { useEffect } from "react";
+import type { ClientEvent, MatchId, ReportReason } from "../../../shared/types";
+import { ChatPage } from "../../pages/ChatPage";
+import { useChatController } from "../chat/useChatController";
+import type { SafetyState } from "./flow";
+import type { ChatEventListener } from "./useChatFlow";
+
+export interface ChatScreenProps {
+  matchId: MatchId;
+  send: (event: ClientEvent) => void;
+  subscribe: (matchId: MatchId, listener: ChatEventListener) => () => void;
+  safety: SafetyState;
+  onBlock: () => void;
+  onReport: (reason: ReportReason) => void;
+}
+
+/**
+ * The chat screen for one match, wired to the connection. Mount it with `key={matchId}`: its
+ * controller holds the conversation (and the composer its draft) in memory only, so both are
+ * discarded when the chat ends and the screen unmounts. Nothing carries over to the next match.
+ */
+export function ChatScreen({
+  matchId,
+  send,
+  subscribe,
+  safety,
+  onBlock,
+  onReport,
+}: ChatScreenProps) {
+  const chat = useChatController({ matchId, send });
+  const receive = chat.receive;
+  useEffect(() => subscribe(matchId, receive), [subscribe, matchId, receive]);
+
+  return (
+    <ChatPage
+      messages={chat.state.messages}
+      partnerTyping={chat.state.partnerTyping}
+      onSend={chat.sendMessage}
+      onRetry={chat.retry}
+      onTyping={chat.setTyping}
+      onLeave={chat.leave}
+      onBlock={onBlock}
+      onReport={onReport}
+      blockStatus={safety.block}
+      reportStatus={safety.report}
+    />
+  );
+}
