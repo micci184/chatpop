@@ -7,7 +7,13 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**", "!src/server/worker-configuration.d.ts", "!public/assets", "!**/*.md"]
+    "includes": [
+      "**",
+      "!src/server/worker-configuration.d.ts",
+      "!public/assets",
+      "!docs/ui-renewal-assets",
+      "!**/*.md"
+    ]
   },
   "formatter": {
     "enabled": true,

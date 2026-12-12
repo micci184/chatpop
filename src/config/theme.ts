@@ -1,6 +1,6 @@
 /**
  * Theme settings. Colors and the other design tokens are defined only as CSS custom properties
- * in the theme stylesheet (`public/assets/theme.css` by default, plan §8.2); this file says which
+ * in the theme stylesheet (`public/assets/theme.css` by default, docs/design-guidelines.md); this file says which
  * stylesheet is used and what every theme must provide, and `checkTheme` verifies a stylesheet
  * against that contract. The build runs the check and refuses a theme that breaks it
  * (vite.config.ts), so a rebrand cannot silently lose a token or WCAG 2.2 AA contrast.
@@ -18,6 +18,7 @@ export const THEME = {
 
 /** Color tokens every theme defines as `#rrggbb` (the brand palette plus text on fills). */
 export const PALETTE_TOKENS = [
+  "brand",
   "primary",
   "background",
   "accent",
@@ -25,6 +26,7 @@ export const PALETTE_TOKENS = [
   "text",
   "muted",
   "danger",
+  "on-brand",
   "on-primary",
 ] as const;
 
@@ -64,15 +66,17 @@ export type ContrastPair = readonly [fg: ColorToken, bg: ColorToken, where: stri
 
 /** Text pairs used on the screens (WCAG 2.2 AA, normal-size text: 4.5:1). */
 export const TEXT_CONTRAST_PAIRS: readonly ContrastPair[] = [
-  ["on-primary", "primary", "primary CTA, own bubble"],
+  ["on-brand", "brand", "primary CTA, own bubble"],
+  ["on-primary", "primary", "charcoal fills (badges, selected states)"],
   ["on-primary", "danger", "danger button"],
   ["primary", "background", "headings, ghost buttons and links on the page background"],
-  ["primary", "surface", "card / dialog titles, secondary buttons, chat menu"],
-  ["primary", "accent", "headings and ghost buttons on the waiting screen, hover fills"],
+  ["primary", "surface", "dialog titles, chat header and menu"],
+  ["primary", "accent", "secondary buttons and hover fills"],
   ["text", "background", "body text on the page background"],
-  ["text", "surface", "card, dialog, chat and input text"],
-  ["text", "accent", "partner bubble, waiting body text, safety notice"],
+  ["text", "surface", "dialog, chat and input text"],
+  ["text", "accent", "partner bubble"],
   ["muted", "surface", "hints, placeholders, message status, counter"],
+  ["muted", "accent", "hints on grey fills"],
   ["danger", "surface", "field / send errors, failed safety status"],
 ];
 
@@ -80,9 +84,9 @@ export const TEXT_CONTRAST_PAIRS: readonly ContrastPair[] = [
 export const NON_TEXT_CONTRAST_PAIRS: readonly ContrastPair[] = [
   ["border", "surface", "input and composer borders"],
   ["focus", "background", "focus ring on the page background"],
-  ["focus", "surface", "focus ring on cards, dialogs, chat"],
-  ["focus", "accent", "focus ring on the waiting screen"],
-  ["danger", "accent", "report flag icon on the menu hover fill"],
+  ["focus", "surface", "focus ring on dialogs and chat"],
+  ["focus", "accent", "focus ring on grey fills"],
+  ["focus", "brand", "focus ring next to lime fills"],
 ];
 
 export const MIN_TEXT_CONTRAST = 4.5;

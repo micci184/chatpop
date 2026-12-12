@@ -33,6 +33,8 @@
 @theme inline reference {
   --spacing: var(--space-1);
 
+  --color-brand: var(--color-brand);
+  --color-on-brand: var(--color-on-brand);
   --color-primary: var(--color-primary);
   --color-background: var(--color-background);
   --color-accent: var(--color-accent);

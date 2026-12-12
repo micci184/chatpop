@@ -52,9 +52,9 @@ These are enforced in review (and partly by tests). The full list is in [AGENTS.
 - **Dependencies** are pinned to exact versions. Record the version, reason and license of every new or upgraded one
   in [docs/dependencies.md](docs/dependencies.md); production dependencies (and the production dependencies they
   bring) also go in the table in [docs/licenses.md](docs/licenses.md), which a test keeps complete.
-- **Design** follows the Soft Pop rules (plan §8, [docs/design-tokens.md](docs/design-tokens.md)): colors only through
-  CSS custom properties; no black outlines, italics, hard shadows or neo-brutalism. Do not replace the logo without
-  review.
+- **Design** follows the Acid Green guidelines ([docs/design-guidelines.md](docs/design-guidelines.md), replacing the
+  old Soft Pop rules): colors only through CSS custom properties; lime for accents and your own bubbles, charcoal text,
+  no white-on-lime or lime-on-white, no gradients, glass or heavy shadows. Do not replace the logo without review.
 - **Docs and skills** change with the code: update the relevant file in `docs/` and the Agent Skills in
   `.claude/skills` when commands or settings change (`tests/unit/skills.test.ts` catches drift).
 - **No deploys from contributions.** Deploying, changing Cloudflare settings or making anything public is the

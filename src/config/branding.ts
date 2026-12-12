@@ -47,6 +47,8 @@ export const BrandingSchema = z.strictObject({
   }),
   /** Favicons (SVG, ICO fallback) and the Apple touch icon (PNG). */
   icons: z.strictObject({ svg: AssetPath, ico: AssetPath, png: AssetPath }),
+  /** Link-preview image (Open Graph / Twitter card), 1200×630. Advertise only shipped features. */
+  ogImage: AssetPath,
 });
 
 export type BrandingInput = z.input<typeof BrandingSchema>;
@@ -63,15 +65,16 @@ export function defineBranding<const T extends BrandingInput>(branding: T): T {
 export const BRANDING = defineBranding({
   name: "chatpop",
   tagline: "No names. Just vibes.",
-  taglineJa: "知らない誰かと、気ままにおしゃべり。",
-  description: "No names. Just vibes. 知らない誰かと、気ままにおしゃべり。",
+  taglineJa: "知らない誰かと、ちょっとだけ。",
+  description: "知らない誰かと、ちょっとだけ。登録不要・無料・広告なしの匿名ランダムチャット。",
   repositoryUrl: "https://github.com/micci184/chatpop",
-  logo: { src: "/assets/logo.svg", width: 382, height: 105 },
+  logo: { src: "/assets/logo.svg", width: 1813, height: 488 },
   icons: {
     svg: "/assets/favicon.svg",
     ico: "/assets/favicon.ico",
     png: "/assets/favicon.png",
   },
+  ogImage: "/assets/ogp.png",
 } as const);
 
 export type Branding = typeof BRANDING;

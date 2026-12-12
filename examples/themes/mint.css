@@ -8,6 +8,7 @@
  */
 :root {
   /* Color — example palette */
+  --color-brand: #8ff0c8;
   --color-primary: #0b5c55;
   --color-background: #b9eedb;
   --color-accent: #cfe6ff;
@@ -17,6 +18,7 @@
   --color-danger: #a3243b;
 
   /* Color — derived roles */
+  --color-on-brand: #1c2b29; /* text on brand fills (primary CTA, own bubble) */
   --color-on-primary: #ffffff; /* text/icons on primary or danger fills */
   --color-border: var(--color-muted); /* control boundaries on surface (non-text contrast >= 3:1) */
   --color-focus: var(--color-primary);

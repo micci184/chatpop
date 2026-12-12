@@ -41,6 +41,7 @@ export function checkBrandAssets(
     ["icons.svg", branding.icons.svg],
     ["icons.ico", branding.icons.ico],
     ["icons.png", branding.icons.png],
+    ["ogImage", branding.ogImage],
   ];
   for (const [field, path] of files) {
     const content = readAsset(path);
@@ -105,6 +106,12 @@ export function renderBrandHead({ branding, theme, themeCss, readAsset }: BrandH
     `<link rel="icon" href="${attr(branding.icons.ico)}" sizes="any" />`,
     `<link rel="apple-touch-icon" href="${attr(branding.icons.png)}" />`,
     `<link rel="stylesheet" href="${attr(theme.stylesheet)}" />`,
+    // Root-relative: set an absolute URL once the production origin is fixed (#32).
+    `<meta property="og:type" content="website" />`,
+    `<meta property="og:title" content="${attr(branding.name)}" />`,
+    `<meta property="og:description" content="${attr(branding.description)}" />`,
+    `<meta property="og:image" content="${attr(branding.ogImage)}" />`,
+    `<meta name="twitter:card" content="summary_large_image" />`,
     `<title>${escapeHtml(branding.name)}</title>`,
   ].join("\n    ");
 }
