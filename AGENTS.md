@@ -29,12 +29,27 @@ CI (`.github/workflows/ci.yml`) runs lint, format check, typecheck, test and bui
 
 Requirements: Node.js >= 22.19 (see `.nvmrc`), pnpm 11 (via Corepack, pinned in `package.json`).
 
+## Agent Skills
+
+Project skills live in `.claude/skills/` (Claude Code loads them automatically; other agents can read them
+as step-by-step guides). They only work locally and never deploy or touch a Cloudflare account.
+
+| Skill | Use it to |
+|---|---|
+| `setup` | check prerequisites, install dependencies, create `.dev.vars`, start `pnpm dev`, run the checks |
+| `customize` | change the name, copy, logo, icons, colors or limits through the validated settings |
+
+`tests/unit/client/skills.test.ts` checks that the skills name only existing `pnpm` scripts and files, set
+up the secrets the Worker requires, and mention Cloudflare account commands only to forbid them. Update the
+skills when commands or settings change.
+
 ## Layout
 
 - `src/client` — React SPA (`components/` base UI; dev-only gallery at `/?gallery`, tokens in `docs/design-tokens.md`)
 - `src/server` — Worker (Hono API under `/api`, Durable Objects)
 - `src/shared` — protocol / Zod schemas / types shared by client and server
-- `src/config` — branding, theme, limits, all validated (how to rebrand: `docs/customization.md`)
+- `src/config` — branding, theme, limits, all validated (how to rebrand: `docs/customization.md`, `customize` skill)
+- `.claude/skills` — Agent Skills (`setup`, `customize`)
 - `examples/themes` — example alternative themes (not shipped)
 - `public/assets` — brand assets (logo, favicons, `theme.css`); do not replace the logo without review
 - `tests/{unit,integration,e2e}` — `tests/integration/workerd` runs inside workerd (Workers Vitest integration),
