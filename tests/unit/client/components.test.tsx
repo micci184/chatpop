@@ -39,8 +39,9 @@ describe("Button", () => {
   it("styles the primary CTA with tokens only", () => {
     render(<Button>CTA</Button>);
     const className = screen.getByRole("button").className;
-    expect(className).toContain("bg-primary");
-    expect(className).toContain("text-on-primary");
+    // Acid Green with charcoal text (docs/design-guidelines.md).
+    expect(className).toContain("bg-brand");
+    expect(className).toContain("text-on-brand");
     expect(className).not.toMatch(/#[0-9a-f]{3,8}/i);
   });
 });

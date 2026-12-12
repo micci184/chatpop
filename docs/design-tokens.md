@@ -1,6 +1,6 @@
 # Design tokens and UI foundations
 
-Soft Pop × Dopamine UI (plan §8). This page records the token set, how it reaches components,
+Acid Green ([design-guidelines.md](design-guidelines.md); replaces Soft Pop, plan §8). This page records the token set, how it reaches components,
 the font decision and the contrast checks for the color pairs actually used.
 
 ## Single source of truth
@@ -19,12 +19,12 @@ the font decision and the contrast checks for the color pairs actually used.
 
 | Group | Tokens | Utilities |
 |---|---|---|
-| Color (approved) | `--color-primary` `#4620B5`, `--color-background` `#FFBDE1`, `--color-accent` `#D8C5FF`, `--color-surface` `#FFF7FB`, `--color-text` `#292039`, `--color-muted` `#655777`, `--color-danger` `#A92350` | `bg-*`, `text-*`, `border-*` |
-| Color (roles) | `--color-on-primary` (white), `--color-border` (= muted), `--color-focus` (= primary), `--color-scrim` (text at 45%) | same |
+| Color (approved) | `--color-brand` `#DDFC55` (Acid Green), `--color-primary` `#20251D` (Charcoal), `--color-background` `#FAFAF2` (Off-white), `--color-accent` `#EAEAE5` (the guideline's "Surface" grey), `--color-surface` `#FAFAF2`, `--color-text` `#20251D`, `--color-muted` `#595950`, `--color-danger` `#A51E35` | `bg-*`, `text-*`, `border-*` |
+| Color (roles) | `--color-on-brand` (charcoal), `--color-on-primary` (off-white), `--color-border` `#77776F`, `--color-focus` (= primary), `--color-scrim` (text at 45%) | same |
 | Spacing | `--space-1` = 0.25rem (4px), the single step; Tailwind's `--spacing` is mapped to it | Multiples only at the plan's scale: `p-1/2/3/4/6/8/12` = 4/8/12/16/24/32/48px |
-| Radius | `--radius-card` 24px, `--radius-control` 16px, `--radius-pill` 999px, `--radius-bubble` 20px, `--radius-bubble-tail` 6px | `rounded-card` … |
-| Elevation | `--shadow-soft`, `--shadow-raised` (blurred, primary-tinted; no hard offset shadows) | `shadow-soft`, `shadow-raised` |
-| Type | `--font-body`, `--font-display`, `--font-size-body` 1rem (16px), `-lead` 1.125rem, `-title` 1.5rem, `-display` 2rem (rem, so the browser font-size setting is respected; the root stays at 100%), `--line-height-body` 1.6 | `font-body`, `font-display`, `text-body` … |
+| Radius | `--radius-card` 16px, `--radius-control` 12px, `--radius-pill` 999px, `--radius-bubble` 20px, `--radius-bubble-tail` 6px | `rounded-card` … |
+| Elevation | `--shadow-soft` (none: flat by default), `--shadow-raised` (faint neutral lift for menus and dialogs) | `shadow-soft`, `shadow-raised` |
+| Type | `--font-body`, `--font-display`, `--font-size-body` 1rem (16px), `-lead` 1.125rem, `-title` 1.5rem, `-display` 2rem (rem, so the browser font-size setting is respected; the root stays at 100%), `--line-height-body` 1.5 | `font-body`, `font-display`, `text-body` … |
 | Motion | `--motion-fast` 120ms (press), `--motion-normal` 220ms (transition), `--motion-match` 320ms (match), `--ease-standard`, `--ease-pop` | `duration-fast/normal/match`, `ease-standard/pop` |
 | Layout | `--tap-target` 44px, `--content-max` 560px | `tap-target`, `max-w-content` |
 
@@ -80,21 +80,22 @@ large/bold-large text and UI component boundaries 3:1.
 
 | Foreground | Background | Ratio | Used for | Result |
 |---|---|---|---|---|
-| on-primary (white) | primary | 9.84 | Primary CTA, own chat bubble | AA |
-| on-primary (white) | danger | 6.90 | Danger button | AA |
-| primary | background | 6.38 | Ghost button, headings on pink, focus outline | AA |
-| primary | surface | 9.35 | Secondary button, dialog/card titles, focus outline | AA |
-| primary | accent | 6.26 | Secondary/ghost button hover | AA |
-| text | background | 10.01 | Body text on pink | AA |
-| text | surface | 14.67 | Card, dialog and input text | AA |
-| text | accent | 9.82 | Partner chat bubble | AA |
-| muted | surface | 6.27 | Hints, placeholders, input border (non-text ≥ 3:1) | AA |
-| danger | surface | 6.56 | Field error text, invalid input border | AA |
-| muted | background | 4.28 | — | **Fails for body text: do not use** |
-| muted | accent | 4.19 | — | **Fails for body text: do not use** |
-| danger | background | 4.47 | — | **Fails for body text: do not use** |
-| danger | accent | 4.39 | — | **Fails for body text: do not use** |
-| danger (icon) | accent | 4.39 | Report icon in the chat end menu on hover (non-text, needs 3:1); the label stays `text` (9.82) | AA (non-text) |
+| on-brand (charcoal) | brand | 13.49 | Primary CTA, own chat bubble | AA |
+| on-primary (off-white) | primary | 14.90 | Charcoal fills (badges, selected states) | AA |
+| on-primary (off-white) | danger | 7.06 | Danger button | AA |
+| primary | background | 14.90 | Headings, ghost buttons, links, focus outline | AA |
+| primary | surface | 14.90 | Dialog titles, chat header and menu | AA |
+| primary | accent | 12.95 | Secondary buttons, hover fills | AA |
+| text | background | 14.90 | Body text | AA |
+| text | surface | 14.90 | Dialog, chat and input text | AA |
+| text | accent | 12.95 | Partner chat bubble | AA |
+| muted | surface | 6.74 | Hints, placeholders, message status | AA |
+| muted | accent | 5.86 | Hints on grey fills | AA |
+| danger | surface | 7.06 | Field error text, invalid input border | AA |
+| border | surface | 4.30 | Input and composer borders (non-text ≥ 3:1) | AA (non-text) |
+| focus | brand | 13.49 | Focus ring next to lime fills (non-text) | AA (non-text) |
+| brand | background | 1.10 | — | **Never text or the only boundary: lime marks a fill, not an edge** |
+| accent | background | 1.15 | — | **Grey fills are not boundaries: pair with position, text or a border** |
 
 Rule: `muted` and `danger` text appears only on `surface`. On `background` or `accent`, place it
 inside a surface card or use `text` / `primary` instead. Disabled controls (50% opacity) are

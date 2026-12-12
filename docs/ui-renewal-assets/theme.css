@@ -1,0 +1,14 @@
+/* Reference tokens: map to existing semantic tokens, do not load a duplicate theme. */
+:root {
+  --chatpop-brand: #DDFC55;
+  --chatpop-ink: #20251D;
+  --chatpop-background: #FAFAF2;
+  --chatpop-surface: #EAEAE5;
+  --chatpop-muted: #595950;
+  --chatpop-border: #77776F;
+  --chatpop-danger: #A51E35;
+  --chatpop-radius-control: 12px;
+  --chatpop-radius-bubble: 16px;
+  --chatpop-radius-pill: 999px;
+  --chatpop-focus: #20251D;
+}

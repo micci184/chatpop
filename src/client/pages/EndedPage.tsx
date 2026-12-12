@@ -40,7 +40,7 @@ export interface EndedPageProps {
 const disabledClass = "aria-disabled:cursor-not-allowed aria-disabled:opacity-50";
 
 /**
- * End screen (plan §8.3): pink background, the end reason in plain words, "search again" and
+ * End screen (plan §8.3): the end reason in plain words, "search again" and
  * "home". Nothing starts a new chat by itself. The last partner can still be reported or blocked
  * while this screen is shown (protocol §4: the server keeps `lastMatchId` until the next
  * `queue.join`).

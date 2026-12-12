@@ -109,7 +109,7 @@ function contentFor(
 }
 
 /**
- * Matchmaking screen (plan §8.3): pale purple background, a gently bobbing speech bubble and
+ * Matchmaking screen (plan §8.3): a gently bobbing speech bubble and
  * "searching" copy, with cancel, expiry, error and match-found states. Shows no user counts and
  * no wait-time estimates. State changes are announced through a polite live region, and focus
  * moves to the next action (or to the heading when there is none) so it is never lost.

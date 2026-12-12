@@ -41,7 +41,8 @@ service all follow from it; `index.html` names no brand (the `chatpop:brand-head
 
 1. Put the files in `public/assets/` (`.svg`, `.png`, `.ico` or `.webp`). Paths in `BRANDING` must be
    `/assets/<file>`; nothing may load from another origin (the CSP allows self-hosted images only).
-2. Set `BRANDING.logo` (`src`, `width`, `height`) and `BRANDING.icons` (`svg`, `ico`, `png`). For an SVG
+2. Set `BRANDING.logo` (`src`, `width`, `height`), `BRANDING.icons` (`svg`, `ico`, `png`) and
+   `BRANDING.ogImage` (1200×630 link preview). For an SVG
    logo, `width` × `height` must equal its `viewBox` size; the build checks this and that every file exists.
 3. **Check SVG files before using them.** An SVG is code. It must be a plain drawing:
    - no `<script>`, no `on*=` event attributes, no `<foreignObject>`;
@@ -84,8 +85,9 @@ The theme stylesheet is the only place colors are defined. To change colors, eit
 
    Fix the values it names; do not weaken the check.
 
-Design rules (plan §8, Soft Pop): no black outlines, italics, hard offset shadows or neo-brutalism; soft
-tinted shadows; motion only through the motion tokens. Components use only the CSS custom properties, so do
+Design rules (`docs/design-guidelines.md`, Acid Green): lime (`brand`) only as a fill with charcoal text, never
+as text on light backgrounds; no gradients, glass, heavy shadows, italics or neo-brutalism; motion only
+through the motion tokens. Components use only the CSS custom properties, so do
 not add colors in components.
 
 ## Screen copy

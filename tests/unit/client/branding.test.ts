@@ -117,10 +117,11 @@ describe("branding", () => {
   it("keeps chatpop and its approved logo as the default", () => {
     expect(BRANDING.name).toBe("chatpop");
     expect(BRANDING.tagline).toBe("No names. Just vibes.");
-    expect(BRANDING.taglineJa).toBe("知らない誰かと、気ままにおしゃべり。");
-    expect(BRANDING.logo).toEqual({ src: "/assets/logo.svg", width: 382, height: 105 });
+    expect(BRANDING.taglineJa).toBe("知らない誰かと、ちょっとだけ。");
+    expect(BRANDING.logo).toEqual({ src: "/assets/logo.svg", width: 1813, height: 488 });
     // The intrinsic size matches the approved SVG's viewBox.
-    expect(logoSvg).toMatch(/viewBox="-8 -3 382 105"/);
+    expect(logoSvg).toMatch(/viewBox="-12 -12 1813 488"/);
+    expect(BRANDING.ogImage).toBe("/assets/ogp.png");
   });
 
   it("titles screens as '<screen> | <name>'", () => {
@@ -140,6 +141,7 @@ describe("branding", () => {
       ico: "/assets/favicon.ico",
       png: "/assets/icon.png",
     },
+    ogImage: "/assets/hushline/og.png",
   };
 
   it("accepts another brand", () => {
@@ -179,15 +181,18 @@ describe("theme", () => {
     const report = checkTheme(defaultTheme);
     expect(report.problems).toEqual([]);
     expect(report.colors).toMatchObject({
-      primary: "#4620B5",
-      background: "#FFBDE1",
-      accent: "#D8C5FF",
-      surface: "#FFF7FB",
-      text: "#292039",
-      muted: "#655777",
-      danger: "#A92350",
-      border: "#655777",
-      focus: "#4620B5",
+      brand: "#DDFC55",
+      primary: "#20251D",
+      background: "#FAFAF2",
+      accent: "#EAEAE5",
+      surface: "#FAFAF2",
+      text: "#20251D",
+      muted: "#595950",
+      danger: "#A51E35",
+      "on-brand": "#20251D",
+      "on-primary": "#FAFAF2",
+      border: "#77776F",
+      focus: "#20251D",
     });
     expect(THEME.stylesheet).toBe("/assets/theme.css");
   });
@@ -229,7 +234,7 @@ describe("theme", () => {
     );
     expect(lowContrast.problems).toEqual([
       expect.stringMatching(/^muted on surface: contrast [\d.]+ < 4\.5/),
-      expect.stringMatching(/^border on surface: contrast [\d.]+ < 3/),
+      expect.stringMatching(/^muted on accent: contrast [\d.]+ < 4\.5/),
     ]);
   });
 });
@@ -248,7 +253,8 @@ describe("page head", () => {
     });
     expect(html).not.toContain(BRAND_HEAD_MARKER);
     expect(html).toContain("<title>chatpop</title>");
-    expect(html).toContain('<meta name="theme-color" content="#FFBDE1" />');
+    expect(html).toContain('<meta name="theme-color" content="#FAFAF2" />');
+    expect(html).toContain('<meta property="og:image" content="/assets/ogp.png" />');
     expect(html).toContain('<link rel="stylesheet" href="/assets/theme.css" />');
     expect(html).toContain('<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />');
   });
@@ -272,6 +278,7 @@ describe("page head", () => {
       "/assets/favicon.svg": "<svg/>",
       "/assets/favicon.ico": "ico",
       "/assets/favicon.png": "png",
+      "/assets/ogp.png": "png",
     };
     const readAsset = (path: string) => files[path] ?? null;
 
@@ -295,7 +302,7 @@ describe("page head", () => {
       const wrongSize = { ...BRANDING, logo: { ...BRANDING.logo, width: 400 } };
       expect(checkBrandAssets(wrongSize, readAsset)).toEqual([
         expect.stringMatching(
-          /^BRANDING\.logo: width\/height 400×105 do not match the SVG viewBox/,
+          /^BRANDING\.logo: width\/height 400×488 do not match the SVG viewBox/,
         ),
       ]);
     });

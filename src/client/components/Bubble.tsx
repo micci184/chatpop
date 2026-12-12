@@ -15,7 +15,7 @@ const authorLabel: Record<BubbleAuthor, string> = {
 };
 
 /**
- * One chat message. Own messages are purple on the right, partner messages light purple on the
+ * One chat message. Own messages are Acid Green on the right, partner messages grey on the
  * left; the author is also announced in text so color and position are not the only cue.
  */
 export function Bubble({ author, text, className }: BubbleProps) {
@@ -26,7 +26,7 @@ export function Bubble({ author, text, className }: BubbleProps) {
         className={cx(
           "max-w-[80%] rounded-bubble px-4 py-3 text-body whitespace-pre-wrap [overflow-wrap:anywhere]",
           own
-            ? "rounded-br-bubble-tail bg-primary text-on-primary"
+            ? "rounded-br-bubble-tail bg-brand text-on-brand"
             : "rounded-bl-bubble-tail bg-accent text-text",
         )}
       >

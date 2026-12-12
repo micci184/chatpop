@@ -1,23 +1,30 @@
-/* chatpop — Soft Pop brand tokens
+/* chatpop — Acid Green brand tokens (docs/design-guidelines.md)
  *
  * This file is the single source of every color in the UI. Components never use hex values;
  * they reference these custom properties directly or through the Tailwind utilities mapped
  * in src/client/styles/index.css. Contrast for the pairs in use: docs/design-tokens.md.
- * The approved brand values (primary … danger) must not change without review.
+ * The approved brand values must not change without review.
+ *
+ * Guideline name → token: Brand (Acid Green) → brand, Ink (Charcoal) → primary / text,
+ * Background (Off-white) → background / surface, Surface (grey) → accent.
  */
 :root {
-  /* Color — approved brand palette (plan §8.2) */
-  --color-primary: #4620B5;
-  --color-background: #FFBDE1;
-  --color-accent: #D8C5FF;
-  --color-surface: #FFF7FB;
-  --color-text: #292039;
-  --color-muted: #655777;
-  --color-danger: #A92350;
+  /* Color — approved brand palette */
+  --color-brand: #DDFC55; /* primary CTA, own chat bubble, burst accents: never text on light */
+  --color-primary: #20251D; /* charcoal: headings, links, icons, strong controls, focus */
+  --color-background: #FAFAF2; /* off-white page */
+  --color-accent: #EAEAE5; /* grey: partner bubble, secondary buttons, hover fills */
+  --color-surface: #FAFAF2; /* chat panel, dialogs, inputs (same off-white; no cards) */
+  --color-text: #20251D;
+  --color-muted: #595950;
+  --color-danger: #A51E35;
+
+  /* Color — text on fills */
+  --color-on-brand: #20251D; /* charcoal on lime (never white) */
+  --color-on-primary: #FAFAF2; /* off-white on charcoal or danger fills */
 
   /* Color — derived roles */
-  --color-on-primary: #FFFFFF; /* text/icons on primary or danger fills */
-  --color-border: var(--color-muted); /* control boundaries on surface (non-text contrast >= 3:1) */
+  --color-border: #77776F; /* control boundaries (non-text contrast >= 3:1) */
   --color-focus: var(--color-primary);
   --color-scrim: color-mix(in srgb, var(--color-text) 45%, transparent);
 
@@ -26,15 +33,15 @@
   --space-1: 0.25rem;
 
   /* Shape */
-  --radius-card: 24px;
-  --radius-control: 16px;
+  --radius-card: 16px;
+  --radius-control: 12px;
   --radius-pill: 999px;
   --radius-bubble: 20px;
   --radius-bubble-tail: 6px;
 
-  /* Elevation — soft, blurred and tinted; never hard offset shadows */
-  --shadow-soft: 0 8px 24px color-mix(in srgb, var(--color-primary) 14%, transparent);
-  --shadow-raised: 0 16px 40px color-mix(in srgb, var(--color-primary) 20%, transparent);
+  /* Elevation — flat by default; only a faint lift for inputs, menus and dialogs */
+  --shadow-soft: none;
+  --shadow-raised: 0 4px 16px color-mix(in srgb, var(--color-text) 10%, transparent);
 
   /* Typography — no external font requests (see docs/design-tokens.md) */
   --font-body: system-ui, -apple-system, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP",
@@ -45,9 +52,9 @@
   --font-size-lead: 1.125rem;
   --font-size-title: 1.5rem;
   --font-size-display: 2rem;
-  --line-height-body: 1.6;
+  --line-height-body: 1.5;
 
-  /* Motion (plan §8.4) */
+  /* Motion */
   --motion-fast: 120ms; /* button press */
   --motion-normal: 220ms; /* screen transition, 180–240ms */
   --motion-match: 320ms; /* match established, 250–400ms */

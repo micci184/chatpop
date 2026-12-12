@@ -24,7 +24,7 @@ The default is chatpop with its approved palette and logo. Changing them for cha
 
 - the page head, generated at build time by the `chatpop:brand-head` Vite plugin (`vite.config.ts`,
   `src/config/document-head.ts`), which replaces the `<!-- chatpop:brand-head -->` marker in `index.html`
-  with the title, description, theme color, icons and theme stylesheet (values HTML-escaped). `index.html`
+  with the title, description, theme color, icons, theme stylesheet and Open Graph tags (values HTML-escaped). `index.html`
   itself names no brand;
 - the logo (`Logo`: `src`, alt text = name, aspect ratio from `logo.width` / `logo.height`, the image's
   intrinsic size such as the SVG viewBox);
@@ -32,7 +32,7 @@ The default is chatpop with its approved palette and logo. Changing them for cha
 - copy that names the service, the landing page taglines and the source code link.
 
 Rules (`BrandingSchema`): name ≤ 32, taglines ≤ 80, description ≤ 160 characters, all plain text without
-`<`, `>` or control characters; `repositoryUrl` must be `https:`; logo and icons must be files under
+`<`, `>` or control characters; `repositoryUrl` must be `https:`; logo, icons and `ogImage` (the 1200×630 link preview) must be files under
 `public/assets` (`/assets/<file>.svg|png|ico|webp`, no `..`), so nothing loads from another origin (the CSP
 allows only self-hosted images anyway, docs/security-headers.md).
 
@@ -41,13 +41,14 @@ image file; text is always rendered as plain text.
 
 ## Theme
 
-The stylesheet is the **only** place colors are defined (plan §8.2). Components use Tailwind utilities
+The stylesheet is the **only** place colors are defined (docs/design-guidelines.md). Components use Tailwind utilities
 mapped to the custom properties (`src/client/styles/index.css`), so a different stylesheet restyles everything.
 
 A theme must define (on `:root`):
 
-- palette tokens as `#rrggbb`: `--color-primary`, `-background`, `-accent`, `-surface`, `-text`, `-muted`,
-  `-danger`, `-on-primary`;
+- palette tokens as `#rrggbb`: `--color-brand`, `-primary`, `-background`, `-accent`, `-surface`, `-text`,
+  `-muted`, `-danger`, `-on-brand`, `-on-primary` (`brand` fills the primary CTA and your own bubble, with
+  `on-brand` text on it);
 - role tokens `--color-border`, `--color-focus`, `--color-scrim` (may reference the palette with `var()`);
 - the spacing, radius, shadow, type, motion and layout tokens listed in `LAYOUT_TOKENS`;
 - colors (`--color-*`) defined only in the first `:root` block: a redefinition in a later `:root`, a media

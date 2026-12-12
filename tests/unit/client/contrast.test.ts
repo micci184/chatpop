@@ -38,8 +38,7 @@ describe("contrast of token pairs in use", () => {
   });
 
   it.each(NON_TEXT_CONTRAST_PAIRS)("non-text %s on %s ≥ 3:1 (%s)", (fg, bg) => {
-    // `border` = muted and `focus` = primary (theme.css derived roles).
-    expect(theme).toMatch(/--color-border:\s*var\(--color-muted\)/);
+    // `focus` = primary (theme.css derived role); `border` is its own grey.
     expect(theme).toMatch(/--color-focus:\s*var\(--color-primary\)/);
     expect(ratio(fg, bg)).toBeGreaterThanOrEqual(MIN_NON_TEXT_CONTRAST);
   });

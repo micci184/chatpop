@@ -99,4 +99,6 @@ rule fires.
 - Dependencies are pinned to exact versions. Record the version, reason and license of every new or upgraded one in
   `docs/dependencies.md`; production dependencies (and the ones they bring) also go in the `docs/licenses.md` table,
   which `tests/unit/oss-docs.test.ts` keeps equal to the installed production closure.
-- Design: follow plan §8 (Soft Pop). No black outlines, italics, hard shadows or neo-brutalism; colors only via CSS custom properties.
+- Design: follow `docs/design-guidelines.md` (Acid Green; replaces the old Soft Pop pink/purple, plan §8). Lime for accents, the primary CTA (charcoal text) and
+  your own bubbles, charcoal text, no white-on-lime or lime-on-white; no gradients, glass, mascots or heavy shadows; colors
+  only via CSS custom properties. The renewal is tracked in the UI Renewal milestone (`docs/ui-renewal-plan.md`).
