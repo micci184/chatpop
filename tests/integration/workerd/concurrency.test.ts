@@ -12,9 +12,9 @@ import type { ServerEvent } from "../../../src/shared/types";
 // changes nothing for the pairs. Absence checks follow a known round trip (a ping answered by the DO).
 
 const TEST_SECRET = "integration-test-session-secret-0123456789";
-const JOIN = '{"v":3,"type":"queue.join"}';
+const JOIN = '{"v":4,"type":"queue.join"}';
 /** Not byte-identical to the auto-responded heartbeat, so the DO itself answers it, in frame order. */
-const DO_PING = '{"type":"ping","v":3}';
+const DO_PING = '{"type":"ping","v":4}';
 
 type Stub = DurableObjectStub<MatchingCoordinator>;
 
@@ -149,7 +149,7 @@ describe("many clients on one Coordinator", () => {
       all.forEach((client, i) => {
         client.send(
           JSON.stringify({
-            v: 3,
+            v: 4,
             type: "chat.send",
             matchId: matchIds[i],
             clientMsgId: `cid-client${i}-msg${n}`,
@@ -162,7 +162,7 @@ describe("many clients on one Coordinator", () => {
       mallory.send("{not json");
       for (const matchId of new Set(matchIds)) {
         mallory.send(
-          JSON.stringify({ v: 3, type: "chat.send", matchId, clientMsgId: "forged", text: forged }),
+          JSON.stringify({ v: 4, type: "chat.send", matchId, clientMsgId: "forged", text: forged }),
         );
       }
     }

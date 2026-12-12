@@ -1,7 +1,8 @@
 /*
  * POP Reactions (plan §4): a lime circle with an ink outline icon rises from the lower right and fades.
  * Only `transform` and `opacity` change. Lengths come from the store (`--reaction-ms`), the lane from
- * `--reaction-x`. Per kind: Good bounces in, Heart pulses gently, POP pops in snappier and rises faster.
+ * `--reaction-x`. Per kind: Good bounces in, Heart pulses gently, Laugh sways side to side, Celebrate
+ * spins in while bouncing, POP pops in snappier and rises faster.
  */
 
 @keyframes reaction-good {
@@ -48,6 +49,54 @@
   }
 }
 
+@keyframes reaction-laugh {
+  0% {
+    opacity: 0;
+    transform: translate(var(--reaction-x), 0) rotate(0deg);
+  }
+  12% {
+    opacity: 1;
+    transform: translate(var(--reaction-x), -14px) rotate(-8deg);
+  }
+  24% {
+    transform: translate(var(--reaction-x), -28px) rotate(8deg);
+  }
+  36% {
+    transform: translate(var(--reaction-x), -42px) rotate(-6deg);
+  }
+  48% {
+    transform: translate(var(--reaction-x), -58px) rotate(0deg);
+  }
+  65% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--reaction-x), -140px) rotate(0deg);
+  }
+}
+
+@keyframes reaction-celebrate {
+  0% {
+    opacity: 0;
+    transform: translate(var(--reaction-x), 0) rotate(-12deg) scale(0.6);
+  }
+  15% {
+    opacity: 1;
+    transform: translate(var(--reaction-x), -16px) rotate(6deg) scale(1.08);
+  }
+  28% {
+    transform: translate(var(--reaction-x), -30px) rotate(0deg) scale(1);
+  }
+  65% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--reaction-x), -140px) rotate(0deg) scale(1);
+  }
+}
+
 @keyframes reaction-pop {
   0% {
     opacity: 0;
@@ -82,6 +131,14 @@
 
 .reaction-heart {
   animation-name: reaction-heart;
+}
+
+.reaction-laugh {
+  animation-name: reaction-laugh;
+}
+
+.reaction-celebrate {
+  animation-name: reaction-celebrate;
 }
 
 .reaction-pop {

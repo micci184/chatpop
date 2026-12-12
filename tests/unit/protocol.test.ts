@@ -46,7 +46,9 @@ const validClientEvents: ClientEvent[] = [
   { v, type: "chat.report", matchId: MATCH_ID, reason: "harassment" },
   { v, type: "chat.react", matchId: MATCH_ID, clientReactionId: "r-1", reaction: "good" },
   { v, type: "chat.react", matchId: MATCH_ID, clientReactionId: "r-2", reaction: "heart" },
-  { v, type: "chat.react", matchId: MATCH_ID, clientReactionId: "r-3", reaction: "pop" },
+  { v, type: "chat.react", matchId: MATCH_ID, clientReactionId: "r-3", reaction: "laugh" },
+  { v, type: "chat.react", matchId: MATCH_ID, clientReactionId: "r-4", reaction: "celebrate" },
+  { v, type: "chat.react", matchId: MATCH_ID, clientReactionId: "r-5", reaction: "pop" },
 ];
 
 const validServerEvents: ServerEvent[] = [
@@ -133,8 +135,8 @@ describe("client events: valid", () => {
   });
 
   it("accepts the heartbeat frame byte-for-byte", () => {
-    expect(PING_FRAME).toBe('{"v":3,"type":"ping"}');
-    expect(PONG_FRAME).toBe('{"v":3,"type":"pong"}');
+    expect(PING_FRAME).toBe('{"v":4,"type":"ping"}');
+    expect(PONG_FRAME).toBe('{"v":4,"type":"pong"}');
     expect(decodeClientEvent(PING_FRAME)).toEqual({ ok: true, event: { v, type: "ping" } });
     expect(decodeServerEvent(PONG_FRAME)).toEqual({ ok: true, event: { v, type: "pong" } });
   });
@@ -164,7 +166,7 @@ describe("client events: invalid", () => {
     });
   });
 
-  it.each([0, 1, 2, 4, 1.5, -1])(
+  it.each([0, 1, 2, 3, 5, 1.5, -1])(
     "rejects other numeric protocol version %j as unsupported",
     (version) => {
       expect(decodeClientEvent(frame({ v: version, type: "queue.join" }))).toEqual({
@@ -428,7 +430,7 @@ describe("server events", () => {
       ok: false,
       code: "unknown_event",
     });
-    expect(decodeServerEvent(frame({ v: 4, type: "pong" }))).toEqual({
+    expect(decodeServerEvent(frame({ v: 5, type: "pong" }))).toEqual({
       ok: false,
       code: "unsupported_version",
     });
