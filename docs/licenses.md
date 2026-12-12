@@ -41,7 +41,18 @@ the table above. The test fails until the table matches.
 
 ## Brand assets
 
-The chatpop logo, favicons and theme in `public/assets` are original work of the project and are covered by the
-repository's MIT License. The license covers copyright only; it is not a trademark license. The name "chatpop" has not
+The chatpop brand assets are original work of the project and are covered by the repository's MIT License:
+
+| File | What it is | Used by |
+|---|---|---|
+| `public/assets/logo.svg`, `logo-dark.svg` | The wordmark with the lime burst, as SVG paths (no font file); the dark variant for charcoal backgrounds (not used by the app today) | Landing, legal pages, README |
+| `public/assets/favicon.svg`, `favicon.ico`, `favicon.png` | The speech-bubble mark with the burst | Browser tab, home screen icon; the end / error status mark is drawn from it |
+| `public/assets/ogp.png` | 1200 × 630 share image: logo, tagline, "登録不要・無料・広告なし" and an illustrative phone mock-up | `og:image` (with `twitter:card`) |
+| `public/assets/theme.css` | The Acid Green color, shape, type and motion tokens | Every screen |
+| `docs/brand-preview.png` | Logo, tagline and palette for review | Docs only (not served) |
+
+The logo is a vector traced from an approved design draft and contains no third-party font or artwork. `docs/ui-reference.png`
+is a direction image for the UI renewal, not an asset: it is not served and shows features that do not exist (see
+design-guidelines.md). The license covers copyright only; it is not a trademark license. The name "chatpop" has not
 been cleared as a trademark (an operator check before public launch). If you run your own public instance, use your
 own name and logo ([customization.md](customization.md)).

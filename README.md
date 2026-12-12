@@ -27,7 +27,7 @@ deploy to your own Cloudflare account, with Agent Skills that guide each step.
 - Display language: Japanese or English, switchable on the top screen.
 - Message bodies are relayed, never stored, and never written to logs.
 - Rate limits, connection caps and an emergency stop for the operator.
-- Soft Pop UI: mobile first, keyboard and screen-reader accessible, reduced-motion aware.
+- Acid Green UI: off-white and charcoal with one lime accent; mobile first, keyboard and screen-reader accessible, reduced-motion aware, checked against WCAG 2.2 AA in a real browser.
 
 ## What chatpop does not promise
 

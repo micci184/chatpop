@@ -1,6 +1,6 @@
 # Design tokens and UI foundations
 
-Acid Green ([design-guidelines.md](design-guidelines.md); replaces Soft Pop, plan §8). This page records the token set, how it reaches components,
+Acid Green ([design-guidelines.md](design-guidelines.md); replaces Soft Pop, plan §8; overview: [brand-preview.png](brand-preview.png)). This page records the token set, how it reaches components,
 the font decision and the contrast checks for the color pairs actually used.
 
 ## Single source of truth
