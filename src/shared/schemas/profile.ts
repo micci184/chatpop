@@ -4,8 +4,7 @@ import { codePointLength, FORBIDDEN_TEXT_CHARS, isNoncharacter, VISIBLE_TEXT_CHA
 /**
  * The optional profile a user may give on the top screen (docs/protocol.md "Profile"). Every field is
  * optional, and the chat starts without any of them. The server keeps the profile only while the
- * connection waits, uses `language` to pick a partner, hands the profile to the partner in
- * `match.found`, and never logs or stores it.
+ * connection waits, hands it to the partner in `match.found`, and never logs, stores or matches on it.
  */
 
 export const NICKNAME_MAX_CODE_POINTS = 16;
@@ -40,8 +39,12 @@ export const REGIONS = [
   "other",
 ] as const;
 
-/** Conversation languages (BCP 47 primary tags). Two users who both chose one are matched only if equal. */
-export const CONVERSATION_LANGUAGES = ["ja", "en", "ko", "zh", "es"] as const;
+/**
+ * Display languages a client may report with `queue.join` (`locale`, MATCH-01). Only a matching hint:
+ * a partner with the same display language is preferred when one is waiting, never required, and the
+ * value is never shown to the partner, stored or logged (docs/feature-expansion-plan.md §3).
+ */
+export const MATCH_LOCALES = ["ja", "en", "ko", "zh-Hans", "zh-Hant"] as const;
 
 /**
  * Nickname: 1–16 code points of single-line text, no surrounding whitespace, at least one visible
@@ -60,16 +63,15 @@ export function isValidNickname(value: string): boolean {
 export const NicknameSchema = z.string().refine(isValidNickname, "invalid nickname");
 export const AgeGroupSchema = z.enum(AGE_GROUPS);
 export const RegionSchema = z.enum(REGIONS);
-export const ConversationLanguageSchema = z.enum(CONVERSATION_LANGUAGES);
+export const MatchLocaleSchema = z.enum(MATCH_LOCALES);
 
 export const ProfileSchema = z.strictObject({
   nickname: NicknameSchema.optional(),
   ageGroup: AgeGroupSchema.optional(),
   region: RegionSchema.optional(),
-  language: ConversationLanguageSchema.optional(),
 });
 
 export type Profile = z.infer<typeof ProfileSchema>;
 export type AgeGroup = z.infer<typeof AgeGroupSchema>;
 export type Region = z.infer<typeof RegionSchema>;
-export type ConversationLanguage = z.infer<typeof ConversationLanguageSchema>;
+export type MatchLocale = z.infer<typeof MatchLocaleSchema>;

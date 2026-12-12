@@ -14,7 +14,7 @@ import { CloseCode, decodeServerEvent } from "../../../src/shared/protocol";
 import type { ServerEvent } from "../../../src/shared/types";
 
 // The optional top-screen profile (#80) over real sockets, on a fresh Coordinator instance per test:
-// it reaches the partner in match.found, the chat language filters candidates, an invalid profile is
+// it reaches the partner in match.found, the display language is a hint never passed on, an invalid profile is
 // refused, and attachments of the previous format are still read after a deploy.
 
 const TEST_SECRET = "integration-test-session-secret-0123456789";
@@ -66,7 +66,7 @@ class TestClient {
   }
 
   chat(matchId: string, clientMsgId: string, text: string): void {
-    this.send(JSON.stringify({ v: 4, type: "chat.send", matchId, clientMsgId, text }));
+    this.send(JSON.stringify({ v: 5, type: "chat.send", matchId, clientMsgId, text }));
   }
 
   async close(): Promise<void> {
@@ -106,15 +106,20 @@ async function connect(stub: Stub, session?: Session): Promise<TestClient> {
 /** Give the DO a moment to deliver anything it might (wrongly) still send. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
 
-const join = (profile?: object) =>
-  JSON.stringify(profile ? { v: 4, type: "queue.join", profile } : { v: 4, type: "queue.join" });
+const join = (profile?: object, locale?: string) =>
+  JSON.stringify({
+    v: 5,
+    type: "queue.join",
+    ...(profile && { profile }),
+    ...(locale && { locale }),
+  });
 
 describe("profile", () => {
   it("hands each side the other's profile in match.found, keeping it only while waiting", async () => {
     const stub = freshCoordinator();
     const a = await connect(stub);
     const b = await connect(stub);
-    const pa = { nickname: "そら", ageGroup: "20s", region: "JP", language: "ja" };
+    const pa = { nickname: "そら", ageGroup: "20s", region: "JP" };
     a.send(join(pa));
     expect((await a.next()).type).toBe("queue.waiting");
     await runInDurableObject(stub, (_instance, state) => {
@@ -137,25 +142,88 @@ describe("profile", () => {
     });
   });
 
-  it("pairs two set chat languages only when they are equal", async () => {
+  it("keeps the display language only while waiting and never passes it on", async () => {
     const stub = freshCoordinator();
     const a = await connect(stub);
     const b = await connect(stub);
-    const c = await connect(stub);
-    a.send(join({ language: "ja" }));
+    a.send(join(undefined, "ko"));
     expect((await a.next()).type).toBe("queue.waiting");
-    b.send(join({ language: "en" }));
+    await runInDurableObject(stub, (_instance, state) => {
+      const waiting = state
+        .getWebSockets()
+        .map((ws) => readAttachment(ws))
+        .find((attachment) => attachment?.state === "WAITING");
+      expect(waiting?.locale).toBe("ko");
+    });
+    // No display language on b's side: paired at once with anyone.
+    b.send(join());
+    expect((await b.next()).type).toBe("queue.waiting");
+    const toB = await b.next();
+    const toA = await a.next();
+    expect(toB).toMatchObject({ type: "match.found", partner: {} });
+    expect(toA).toMatchObject({ type: "match.found", partner: {} });
+    expect(JSON.stringify([toA, toB])).not.toMatch(/locale|"ko"/);
+    await runInDurableObject(stub, (_instance, state) => {
+      for (const ws of state.getWebSockets()) expect(readAttachment(ws)?.locale ?? null).toBeNull();
+    });
+  });
+
+  it("keeps different display languages apart until the window ends, then pairs them by alarm", async () => {
+    const stub = freshCoordinator();
+    await runInDurableObject<MatchingCoordinator, void>(stub, (instance) => {
+      instance.localePreferenceMs = 600;
+    });
+    const [a, b, c] = [await connect(stub), await connect(stub), await connect(stub)];
+    a.send(join(undefined, "en"));
+    expect((await a.next()).type).toBe("queue.waiting");
+    b.send(join(undefined, "ja"));
     expect((await b.next()).type).toBe("queue.waiting");
     await settle();
     expect(a.frames).toEqual([]);
     expect(b.frames).toEqual([]);
-
-    c.send(join({ language: "en" }));
+    // A same-language joiner is paired at once.
+    c.send(join(undefined, "ja"));
     expect((await c.next()).type).toBe("queue.waiting");
     expect((await c.next()).type).toBe("match.found");
     expect((await b.next()).type).toBe("match.found");
+    // a, alone with no one to pair, keeps waiting; a joiner of any language after its window takes it.
+    const d = await connect(stub);
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    d.send(join(undefined, "ko"));
+    expect((await d.next()).type).toBe("queue.waiting");
+    expect((await d.next()).type).toBe("match.found");
+    expect((await a.next()).type).toBe("match.found");
+  });
+
+  it("pairs two waiters of different languages by itself when the first window ends", async () => {
+    const stub = freshCoordinator();
+    await runInDurableObject<MatchingCoordinator, void>(stub, (instance) => {
+      instance.localePreferenceMs = 400;
+    });
+    const [a, b] = [await connect(stub), await connect(stub)];
+    a.send(join(undefined, "en"));
+    expect((await a.next()).type).toBe("queue.waiting");
+    b.send(join(undefined, "zh-Hant"));
+    expect((await b.next()).type).toBe("queue.waiting");
     await settle();
     expect(a.frames).toEqual([]);
+    // Nobody else joins: the alarm armed for a's window end pairs them.
+    expect((await a.next()).type).toBe("match.found");
+    expect((await b.next()).type).toBe("match.found");
+  });
+
+  it("refuses a display language outside the list", async () => {
+    const stub = freshCoordinator();
+    const a = await connect(stub);
+    a.send(join(undefined, "fr"));
+    expect(await a.next()).toMatchObject({ type: "error", code: "invalid_event" });
+  });
+
+  it("refuses the removed conversation language in a profile", async () => {
+    const stub = freshCoordinator();
+    const a = await connect(stub);
+    a.send(join({ language: "ja" }));
+    expect(await a.next()).toMatchObject({ type: "error", code: "invalid_event" });
   });
 
   it("refuses a join whose profile is invalid, without queueing it", async () => {
@@ -190,9 +258,51 @@ describe("profile", () => {
       const record = readSocket(server);
       expect(record.kind).toBe("live");
       if (record.kind === "live") {
-        expect(record.attachment).toEqual({ ...v2, av: ATTACHMENT_VERSION, profile: null });
+        expect(record.attachment).toEqual({
+          ...v2,
+          av: ATTACHMENT_VERSION,
+          profile: null,
+          locale: null,
+        });
       }
       server.serializeAttachment({ av: 2, ended: true });
+      expect(readSocket(server).kind).toBe("ended");
+      server.close(1000, "done");
+    });
+  });
+
+  it("reads a v3 attachment after a deploy, dropping the removed conversation language", async () => {
+    const stub = freshCoordinator();
+    await runInDurableObject(stub, (_instance, state) => {
+      const [, server] = Object.values(new WebSocketPair()) as [WebSocket, WebSocket];
+      state.acceptWebSocket(server, ["v3-probe"]);
+      const now = Date.now();
+      const v3 = {
+        av: 3,
+        sessionId: "A".repeat(43),
+        sessionExpiresAt: now + 60_000,
+        state: "WAITING",
+        waitingSince: now,
+        queueExpiresAt: now + 30_000,
+        matchId: null,
+        partnerSessionId: null,
+        lastMatchId: null,
+        lastPartnerSessionId: null,
+        profile: { nickname: "そら", language: "ja" },
+        limits: emptyLimitState(),
+      };
+      server.serializeAttachment(v3);
+      const record = readSocket(server);
+      expect(record.kind).toBe("live");
+      if (record.kind === "live") {
+        expect(record.attachment).toEqual({
+          ...v3,
+          av: ATTACHMENT_VERSION,
+          profile: { nickname: "そら" },
+          locale: null,
+        });
+      }
+      server.serializeAttachment({ av: 3, ended: true });
       expect(readSocket(server).kind).toBe("ended");
       server.close(1000, "done");
     });

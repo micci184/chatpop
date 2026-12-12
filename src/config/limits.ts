@@ -33,6 +33,8 @@ export const LimitsSchema = z
     violationRate: rate(1_000),
     connectRate: rate(100),
     queueTimeoutMs: int(10_000, HOUR),
+    /** 0 turns the display-language preference off (pure random); never longer than the queue. */
+    matchLocalePreferenceMs: int(0, HOUR),
     sessionTtlMs: int(MINUTE, 7 * 24 * HOUR),
     /** A Durable Object accepts at most 32,768 WebSockets. */
     maxConnections: int(2, 32_768),
@@ -86,6 +88,9 @@ export const LimitsSchema = z
     }
     if (l.pongTimeoutMs >= l.pingIntervalMs) {
       issue("pongTimeoutMs", "must be shorter than pingIntervalMs");
+    }
+    if (l.matchLocalePreferenceMs >= l.queueTimeoutMs) {
+      issue("matchLocalePreferenceMs", "must be shorter than queueTimeoutMs");
     }
     if (l.queueTimeoutMs >= l.sessionTtlMs) {
       issue("queueTimeoutMs", "must be shorter than sessionTtlMs");
@@ -192,6 +197,12 @@ export const LIMITS = defineLimits({
   connectRate: { count: 10, windowMs: 60_000 },
   /** How long a session may stay in the waiting queue before `queue.left{reason:"expired"}` (plan §7). */
   queueTimeoutMs: 5 * 60_000,
+  /**
+   * Display-language preference window (MATCH-01): a joiner is paired with a waiter of the same display
+   * language when one waits, but anyone who has waited this long is paired first, whatever the language,
+   * so the preference never delays a waiter by more than this.
+   */
+  matchLocalePreferenceMs: 10_000,
   /** Anonymous session lifetime (plan §7). */
   sessionTtlMs: 24 * 60 * 60_000,
   /** Maximum concurrent WebSocket connections on the Coordinator DO (plan §7; Cloudflare-side measurement before raising it: I-35). */

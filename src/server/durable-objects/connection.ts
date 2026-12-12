@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   MatchIdSchema,
+  MatchLocaleSchema,
   ProfileSchema,
   SessionStateSchema,
   TimestampSchema,
@@ -55,7 +56,7 @@ export function parseConnectRequest(request: Request): Session | null {
 }
 
 /** Attachment format version; bump it when the shape changes so old sockets are recognised on restore. */
-export const ATTACHMENT_VERSION = 3;
+export const ATTACHMENT_VERSION = 4;
 
 /**
  * Everything the DO knows about one connection, stored with `serializeAttachment` on every change so it
@@ -83,6 +84,8 @@ export const ConnectionAttachmentSchema = z.strictObject({
   lastPartnerSessionId: SessionIdSchema.nullable(),
   /** The optional profile given with `queue.join`, while `WAITING` only (never logged). */
   profile: ProfileSchema.nullable(),
+  /** The display language reported with `queue.join`, while `WAITING` only: a matching hint (MATCH-01). */
+  locale: MatchLocaleSchema.nullable(),
   /** The session's rate-limit counters and requeue cooldown (I-20). */
   limits: SessionLimitStateSchema,
 });
@@ -90,23 +93,52 @@ export const ConnectionAttachmentSchema = z.strictObject({
 export type ConnectionAttachment = z.infer<typeof ConnectionAttachmentSchema>;
 
 /**
- * The previous format (v2): the same fields without `profile`. Sockets that hibernated under the
- * previous Worker still carry it after a deploy; they are read as v3 with no profile instead of being
- * closed with `4500`, so they end the normal way (their v1 client gets `unsupported_version` and reloads).
+ * Previous formats. Sockets that hibernated under an older Worker still carry them after a deploy; they
+ * are read as the current format instead of being closed with `4500`, so they end the normal way (their
+ * old client gets `unsupported_version` and reloads).
+ *
+ * - v3: no `locale`, and the profile may still hold the removed conversation `language` (MATCH-01),
+ *   which is dropped.
+ * - v2: no `profile` and no `locale`.
  */
-const AttachmentV2Schema = ConnectionAttachmentSchema.omit({ av: true, profile: true }).extend({
+const AttachmentV3Schema = ConnectionAttachmentSchema.omit({
+  av: true,
+  profile: true,
+  locale: true,
+}).extend({
+  av: z.literal(3),
+  profile: ProfileSchema.extend({ language: z.string().optional() }).nullable(),
+});
+
+const AttachmentV2Schema = ConnectionAttachmentSchema.omit({
+  av: true,
+  profile: true,
+  locale: true,
+}).extend({
   av: z.literal(2),
 });
 
-function isEndedV2(raw: unknown): boolean {
-  return z.strictObject({ av: z.literal(2), ended: z.literal(true) }).safeParse(raw).success;
+function isEndedLegacy(raw: unknown): boolean {
+  return z
+    .strictObject({ av: z.union([z.literal(2), z.literal(3)]), ended: z.literal(true) })
+    .safeParse(raw).success;
 }
 
 function upgradeAttachment(raw: unknown): ConnectionAttachment | null {
   const current = ConnectionAttachmentSchema.safeParse(raw);
   if (current.success) return current.data;
+  const v3 = AttachmentV3Schema.safeParse(raw);
+  if (v3.success) {
+    const { profile, ...rest } = v3.data;
+    let kept: ConnectionAttachment["profile"] = null;
+    if (profile) {
+      const { language: _dropped, ...fields } = profile;
+      kept = fields;
+    }
+    return { ...rest, av: ATTACHMENT_VERSION, profile: kept, locale: null };
+  }
   const v2 = AttachmentV2Schema.safeParse(raw);
-  return v2.success ? { ...v2.data, av: ATTACHMENT_VERSION, profile: null } : null;
+  return v2.success ? { ...v2.data, av: ATTACHMENT_VERSION, profile: null, locale: null } : null;
 }
 
 /**
@@ -126,6 +158,7 @@ export function newAttachment(session: Session, limits = emptyLimitState()): Con
     lastMatchId: null,
     lastPartnerSessionId: null,
     profile: null,
+    locale: null,
     limits,
   };
 }
@@ -161,7 +194,7 @@ export function readSocket(ws: WebSocket): SocketRecord {
     return { kind: "invalid" };
   }
   if (EndedAttachmentSchema.safeParse(raw).success) return { kind: "ended" };
-  if (isEndedV2(raw)) return { kind: "ended" };
+  if (isEndedLegacy(raw)) return { kind: "ended" };
   const attachment = upgradeAttachment(raw);
   return attachment ? { kind: "live", attachment } : { kind: "invalid" };
 }

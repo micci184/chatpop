@@ -85,7 +85,8 @@ changing it means adding a pinned font package (docs/dependencies.md).
 - unknown keys (typos) are rejected;
 - combinations must make sense: a frame fits the longest message (`frameMaxBytes ≥ 4 × messageMaxCodePoints
   + 256`), `typingIntervalToleranceMs < typingMinIntervalMs < typingTtlMs`, `pongTimeoutMs < pingIntervalMs`,
-  `queueTimeoutMs < sessionTtlMs`, `queueMaxLength ≤ maxConnections`, `messageMaxLineBreaks <
+  `matchLocalePreferenceMs < queueTimeoutMs < sessionTtlMs` (`matchLocalePreferenceMs` 0–1 h: how long two waiters
+  with different display languages are kept apart; 0 makes matching purely random), `queueMaxLength ≤ maxConnections`, `messageMaxLineBreaks <
   messageMaxCodePoints`, and `frameRate` leaves room for a normal client: in one `frameRate` window, the
   worst-case `messageRate` burst plus a typing update every `typingMinIntervalMs` plus 4 other frames, so
   legitimate users are never cut off with `policy_violation`. `requeueCooldownMs` is at least 1 s (0 would

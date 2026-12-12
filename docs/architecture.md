@@ -67,8 +67,9 @@ Stored with `ws.serializeAttachment()` (2 KiB limit) and read back with `ws.dese
 Contents are restricted to what restoring requires; never message text, cookies, tokens, Turnstile tokens or IPs.
 I-07 implements it with a Zod schema and an attachment format version (`ConnectionAttachmentSchema` in
 `src/server/durable-objects/connection.ts`); a socket whose attachment fails the schema on restore is closed with `4500`.
-The previous format (v2, before the optional profile) is still read after a deploy, as v3 with `profile: null`, so
-sockets that hibernated under the old Worker end the normal way (their old client gets `unsupported_version`).
+Previous formats are still read after a deploy, so sockets that hibernated under the old Worker end the normal way
+(their old client gets `unsupported_version`): v3 as v4 with `locale: null` and the removed conversation `language`
+dropped from the profile; v2 (before the optional profile) with `profile: null` and `locale: null`.
 
 | Field | Type | Purpose |
 |---|---|---|
@@ -83,6 +84,7 @@ sockets that hibernated under the old Worker end the normal way (their old clien
 | `lastMatchId` | UUID \| null | Previous match, for block/report while `ENDED` |
 | `lastPartnerSessionId` | string \| null | Partner of `lastMatchId`, so a block or report after the partner left can still name them |
 | `profile` | object \| null | The optional top-screen profile (docs/protocol.md "Profile"), while `WAITING` only; handed to the partner in `match.found` and then dropped. Never logged. |
+| `locale` | `ja \| en \| ko \| zh-Hans \| zh-Hant` \| null | The display language from `queue.join`, while `WAITING` only: a matching hint (MATCH-01). Never sent to the partner, never logged. |
 | `limits` | object | The session's rate-limit counters and requeue cooldown (I-20): fixed-window counts, relayed-message, report and reaction times, `lastQueueExitAt`. Numbers only (never which reaction). |
 
 While `MATCHED`, the partner socket is found through the pair index (sockets with the same `matchId`), and
@@ -107,11 +109,16 @@ the connections whose record changed and the events to send; it never touches so
 (`randomIndex`, `newMatchId`) and clock are injected so tests are deterministic. The Coordinator DO keys the engine by
 WebSocket, never by `sessionId`, so ending an old connection cannot touch a newer one of the same session.
 
-- **Only the optional profile.** A connection is its internal `sessionId`, the queue / match fields above and, while waiting, the optional profile the user typed (nickname, age group, region, conversation language). Only the conversation language filters candidates; nothing is inferred (no IP, user agent or location).
-- **Uniformly random selection** among the eligible waiting connections (Web Crypto, rejection sampling), not FIFO:
-  the time or order of joining does not decide who meets whom, so colluding clients cannot target each other or a
-  victim by timing their joins. Waiting is bounded by the queue timeout (I-12). In practice the queue holds at most
-  one connection plus those that are excluded from each other, because a join pairs at once whenever it can.
+- **Only the optional profile.** A connection is its internal `sessionId`, the queue / match fields above and, while waiting, the optional profile the user typed (nickname, age group, region) and the display language the client reported. No profile field filters candidates; the display language only orders the preference below. Nothing is inferred (no IP, user agent or location).
+- **Random selection** among the eligible waiting connections (Web Crypto, rejection sampling), not FIFO: the time or
+  order of joining does not decide who meets whom, so colluding clients cannot target each other or a victim by
+  timing their joins. Waiting is bounded by the queue timeout (I-12).
+- **Display-language preference** (MATCH-01, `pickPartner` / `pairOverdue`): the joiner draws from the waiters whose
+  `LIMITS.matchLocalePreferenceMs` (10 s) is over, else those with its display language, else those without one. If
+  every waiter reported another language and is within its window, the joiner waits too. The alarm is armed for the
+  first window end while two or more connections wait (`nextPreferenceEnd`), and `pairOverdue` then pairs the overdue
+  waiter with anyone eligible; it also runs before every event, so a late alarm changes nothing. The queue thus holds
+  at most one connection per display language for 10 s, plus connections excluded from each other.
 - **Eligible** means `WAITING`, not past `queueExpiresAt`, still available (the DO: socket `OPEN` and not ended, so a
   waiter whose close event has not run yet is never picked), not the joiner itself, not another connection of the
   same session, and not separated by a block in either direction (`PairExclusion`, supplied by the DO from the

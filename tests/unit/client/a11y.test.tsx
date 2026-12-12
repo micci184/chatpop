@@ -68,7 +68,7 @@ beforeEach(() => {
     "fetch",
     vi.fn(
       async () =>
-        new Response(JSON.stringify({ v: 4, sessionExpiresAt: Date.now() + 1 }), { status: 201 }),
+        new Response(JSON.stringify({ v: 5, sessionExpiresAt: Date.now() + 1 }), { status: 201 }),
     ),
   );
 });
@@ -434,7 +434,7 @@ describe("keyboard operation", () => {
       await tab(user);
       expect(document.activeElement).toBe(screen.getByRole("button", { name }));
     }
-    for (const name of ["ニックネーム", "年代", "国・地域", "会話言語"]) {
+    for (const name of ["ニックネーム", "年代", "国・地域"]) {
       await tab(user);
       expect(document.activeElement).toBe(screen.getByLabelText(name));
     }

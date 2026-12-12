@@ -99,7 +99,6 @@ describe("optional profile", () => {
     const user = userEvent.setup();
     renderApp();
     await user.type(screen.getByLabelText("ニックネーム"), "そら");
-    await user.selectOptions(screen.getByLabelText("会話言語"), "ja");
     await user.click(screen.getByRole("button", { name: "はじめる" }));
     await waitFor(() => expect(widgets.length).toBeGreaterThan(0));
     await act(async () => {
@@ -109,7 +108,7 @@ describe("optional profile", () => {
     const socket = FakeWebSocket.last;
     act(() => socket.open());
     expect(socket.events()).toEqual([
-      { v, type: "queue.join", profile: { nickname: "そら", language: "ja" } },
+      { v, type: "queue.join", profile: { nickname: "そら" }, locale: "ja" },
     ]);
 
     server(
@@ -121,17 +120,36 @@ describe("optional profile", () => {
     expect(screen.getByText(/日本/)).toBeTruthy();
   });
 
-  it("joins without a profile when nothing was entered", async () => {
+  it("sends the chosen display language as the matching hint", async () => {
+    localStorage.setItem("chatpop.locale", "en");
+    try {
+      const user = userEvent.setup();
+      renderApp();
+      await user.click(screen.getByRole("button", { name: "Start" }));
+      await waitFor(() => expect(widgets.length).toBeGreaterThan(0));
+      await act(async () => {
+        widgets.at(-1)?.callback?.("token-1");
+      });
+      await waitFor(() => expect(FakeWebSocket.instances.length).toBe(1));
+      const socket = FakeWebSocket.last;
+      act(() => socket.open());
+      expect(socket.events()).toEqual([{ v, type: "queue.join", locale: "en" }]);
+    } finally {
+      localStorage.clear();
+    }
+  });
+
+  it("joins without a profile when nothing was entered, with the display language as a hint", async () => {
     const { socket } = await startChatFlow();
-    expect(socket.events()).toEqual([{ v, type: "queue.join" }]);
+    expect(socket.events()).toEqual([{ v, type: "queue.join", locale: "ja" }]);
   });
 });
 
 describe("connecting and matching", () => {
-  it("opens exactly the shared /api/ws?v=4 URL and joins the queue once the socket is open", async () => {
+  it("opens exactly the shared /api/ws?v=5 URL and joins the queue once the socket is open", async () => {
     const { socket } = await startChatFlow();
     expect(socket.url).toBe(websocketUrl(window.location));
-    expect(new URL(socket.url).search).toBe("?v=4");
+    expect(new URL(socket.url).search).toBe("?v=5");
     expect(socket.types()).toEqual(["queue.join"]);
     expect(heading().textContent).toBe("誰かをさがしてるよ");
     // The landing page created a fresh session; no preflight is needed.

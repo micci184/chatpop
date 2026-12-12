@@ -3,6 +3,7 @@ import { LIMITS } from "../../../config/limits";
 import { PROTOCOL_VERSION } from "../../../shared/protocol";
 import type { Profile } from "../../../shared/schemas";
 import type { ClientEvent, MatchId, ReportReason, ServerEvent } from "../../../shared/types";
+import { useLocale } from "../../i18n/locale";
 import type { ChatServerEvent } from "../chat/chatState";
 import type { RetryIntent } from "../matching/matchingState";
 import type { ReactionServerEvent } from "../reactions/store";
@@ -133,12 +134,19 @@ export function useChatFlow({
   /** The profile from the top screen; kept in memory only, reused by "search again". */
   const profile = useRef<Profile>({});
   const [partner, setPartner] = useState<Profile>({});
-  /** `queue.join`, with the profile when one was given. */
+  /** The current display language, sent as the matching hint (MATCH-01); read at each join. */
+  const { locale } = useLocale();
+  const localeRef = useRef(locale);
+  localeRef.current = locale;
+  /** `queue.join`, with the profile when one was given and the display language. */
   const joinEvent = useCallback((): ClientEvent => {
     const given = profile.current;
-    return Object.keys(given).length > 0
-      ? { v: PROTOCOL_VERSION, type: "queue.join", profile: given }
-      : { v: PROTOCOL_VERSION, type: "queue.join" };
+    return {
+      v: PROTOCOL_VERSION,
+      type: "queue.join",
+      ...(Object.keys(given).length > 0 && { profile: given }),
+      locale: localeRef.current,
+    };
   }, []);
 
   const clearDelay = useCallback(() => {

@@ -33,6 +33,7 @@ function joinContext(): JoinContext<Key> {
     queueTimeoutMs: 300_000,
     queueMaxLength: 100,
     queueFullRetryAfterMs: 10_000,
+    localePreferenceMs: 10_000,
     randomIndex: () => 0,
     newMatchId: () => `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`,
     isExcluded: noExclusion,
@@ -58,7 +59,7 @@ function twoPairs(): MatchingState<Key> {
 }
 
 function send(matchId: string, text = "hello", clientMsgId = "m-1"): ChatSendEvent {
-  return { v: 4, type: "chat.send", matchId, clientMsgId, text };
+  return { v: 5, type: "chat.send", matchId, clientMsgId, text };
 }
 
 const ctx: RelayContext<Key> = { now: NOW + 5, isAvailable: () => true };
@@ -72,11 +73,11 @@ describe("relay", () => {
       send: [
         {
           to: "b",
-          event: { v: 4, type: "chat.message", matchId: MATCH_1, text: "hi 👋", sentAt: NOW + 5 },
+          event: { v: 5, type: "chat.message", matchId: MATCH_1, text: "hi 👋", sentAt: NOW + 5 },
         },
         {
           to: "a",
-          event: { v: 4, type: "chat.ack", matchId: MATCH_1, clientMsgId: "c-9", sentAt: NOW + 5 },
+          event: { v: 5, type: "chat.ack", matchId: MATCH_1, clientMsgId: "c-9", sentAt: NOW + 5 },
         },
       ],
     });
@@ -197,7 +198,7 @@ describe("relayReaction (POP Reactions)", () => {
     matchId: string,
     reaction: ChatReactEvent["reaction"] = "pop",
   ): ChatReactEvent => ({
-    v: 4,
+    v: 5,
     type: "chat.react",
     matchId,
     clientReactionId: "r-1",
@@ -212,7 +213,7 @@ describe("relayReaction (POP Reactions)", () => {
         {
           to: "b",
           event: {
-            v: 4,
+            v: 5,
             type: "chat.reaction",
             matchId: MATCH_1,
             reactionId: REACTION_ID,
@@ -223,7 +224,7 @@ describe("relayReaction (POP Reactions)", () => {
         {
           to: "a",
           event: {
-            v: 4,
+            v: 5,
             type: "chat.reacted",
             matchId: MATCH_1,
             clientReactionId: "r-1",

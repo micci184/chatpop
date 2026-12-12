@@ -18,8 +18,6 @@ export interface LandingCopy {
   readonly nicknameInvalid: string;
   readonly ageGroup: string;
   readonly region: string;
-  readonly language: string;
-  readonly languageHint: string;
   readonly unset: string;
   readonly displayLanguage: string;
   readonly terms: string;
@@ -40,8 +38,6 @@ export const LANDING_COPY_I18N: Localized<LandingCopy> = {
       "16文字以内で、空白だけにせず、改行や制御文字などの使えない文字を含めないでください。",
     ageGroup: "年代",
     region: "国・地域",
-    language: "会話言語",
-    languageHint: "選ぶと、同じ言語を選んだ人か未選択の人とつながります。",
     unset: "選ばない",
     displayLanguage: "表示言語",
     terms: "利用規約",
@@ -59,8 +55,6 @@ export const LANDING_COPY_I18N: Localized<LandingCopy> = {
       "Use up to 16 characters, not only spaces, and no control or other unsupported characters.",
     ageGroup: "Age",
     region: "Country / region",
-    language: "Chat language",
-    languageHint: "If set, you are matched with people who chose the same language or none.",
     unset: "Not set",
     displayLanguage: "Display language",
     terms: "Terms of Use",

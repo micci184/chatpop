@@ -1,5 +1,5 @@
 import { PROTOCOL_VERSION } from "../../shared/protocol";
-import type { Profile } from "../../shared/schemas";
+import type { MatchLocale, Profile } from "../../shared/schemas";
 import type { ChatEndedReason, ServerEvent, SessionState } from "../../shared/types";
 
 /**
@@ -10,14 +10,16 @@ import type { ChatEndedReason, ServerEvent, SessionState } from "../../shared/ty
  *
  * - **Only the optional profile.** A connection is its internal `sessionId`, its queue / match fields
  *   and, while waiting, the optional profile the user typed on the top screen (nickname, age group,
- *   region, conversation language; `shared/schemas/profile.ts`). No IP, user agent, location or
- *   anything inferred about the user exists here, and none may be added. The only filter the profile
- *   applies is the conversation language; everything else is just handed to the partner.
- * - **Selection is uniformly random** among the eligible waiting connections (`randomIndex`), not
- *   FIFO: the order or time of joining does not decide who meets whom, so two colluding clients cannot
- *   target each other (or a victim) by timing their joins. The queue is still kept oldest first, which
- *   keeps `restore` and tests deterministic; the queue timeout (`expireWaiters`, I-12) bounds how long
- *   anyone waits.
+ *   region; `shared/schemas/profile.ts`) and the display language the client reported (`locale`). No IP,
+ *   user agent, location or anything inferred about the user exists here, and none may be added. The
+ *   profile is only handed to the partner; it never decides who meets whom.
+ * - **Selection is random** among the eligible waiting connections (`randomIndex`), not FIFO, so two
+ *   colluding clients cannot target each other (or a victim) by timing their joins. The display language
+ *   is a soft preference (MATCH-01, `pickPartner`): two connections whose reported display languages
+ *   differ wait apart for at most `localePreferenceMs`; after that a waiter is paired with anyone, by the
+ *   next join or by `pairOverdue` (the DO's alarm), so no language group is starved. The queue is still kept oldest first,
+ *   which keeps `restore` and tests deterministic; the queue timeout (`expireWaiters`, I-12) bounds how
+ *   long anyone waits.
  * - **Self and double matches are impossible**: only `WAITING` connections are candidates, never the
  *   joining connection or another connection of the same session, and a pair removes both sides from
  *   the queue in the same transition.
@@ -53,6 +55,11 @@ export interface MatchRecord {
    * in `match.found` and dropped as soon as the connection leaves the queue.
    */
   readonly profile: Profile | null;
+  /**
+   * Set while `WAITING` if the client reported one: its display language, a matching hint only. Never
+   * sent to anyone, dropped as soon as the connection leaves the queue.
+   */
+  readonly locale: MatchLocale | null;
 }
 
 export interface MatchingState<K> {
@@ -116,6 +123,11 @@ export interface JoinContext<K> {
   readonly queueMaxLength: number;
   /** `retryAfterMs` sent with `queue_full`. */
   readonly queueFullRetryAfterMs: number;
+  /**
+   * After this long in the queue a waiter is paired with the next joiner whatever their display
+   * languages (`LIMITS.matchLocalePreferenceMs`); before it, same-language waiters are preferred.
+   */
+  readonly localePreferenceMs: number;
   /** A uniformly random integer in `[0, n)`; see `secureRandomIndex`. */
   readonly randomIndex: (n: number) => number;
   /** A fresh, unguessable match id; see `newMatchId`. */
@@ -145,6 +157,7 @@ export function idleRecord(sessionId: string): MatchRecord {
     lastMatchId: null,
     lastPartnerSessionId: null,
     profile: null,
+    locale: null,
   };
 }
 
@@ -162,8 +175,8 @@ export function addConnection<K>(
 
 /**
  * `queue.join` (protocol §5): allowed in `IDLE` and `ENDED`. Rule order: wrong state → `invalid_state`;
- * cooldown → `rate_limited`; then the connection is paired with a random eligible waiting connection,
- * or else waits — unless `queueMaxLength` connections already wait (`queue_full`). The cap only applies
+ * cooldown → `rate_limited`; then the connection is paired with an eligible waiting connection chosen by
+ * `pickPartner`, or else waits — unless `queueMaxLength` connections already wait (`queue_full`). The cap only applies
  * to connections that would have to wait: one that can be paired at once never grows the queue.
  *
  * The joiner always gets `queue.waiting` first, so every accepted join is answered the same way; when a
@@ -175,6 +188,7 @@ export function join<K>(
   key: K,
   ctx: JoinContext<K>,
   profile: Profile = {},
+  locale: MatchLocale | null = null,
 ): Transition<K> {
   const record = state.records.get(key);
   if (!record || (record.state !== "IDLE" && record.state !== "ENDED")) {
@@ -183,9 +197,8 @@ export function join<K>(
   const cooldown = ctx.requeueCooldownMs(record.sessionId, ctx.now);
   if (cooldown > 0) return { ok: false, code: "rate_limited", retryAfterMs: cooldown };
 
-  const candidates = state.queue.filter(
-    (other) => isEligible(state, key, record, other, ctx) && sameLanguage(profile, state, other),
-  );
+  const eligible = state.queue.filter((other) => isEligible(state, key, record, other, ctx));
+  const partner = pickPartner(state, eligible, locale, ctx);
   const expiresAt = ctx.now + ctx.queueTimeoutMs;
   const waiting: Outbound<K> = {
     to: key,
@@ -193,7 +206,7 @@ export function join<K>(
   };
   const records = new Map(state.records);
 
-  if (candidates.length === 0) {
+  if (partner === null) {
     if (state.queue.length >= ctx.queueMaxLength) {
       return { ok: false, code: "queue_full", retryAfterMs: ctx.queueFullRetryAfterMs };
     }
@@ -203,34 +216,123 @@ export function join<K>(
       waitingSince: ctx.now,
       queueExpiresAt: expiresAt,
       profile,
+      locale,
     });
     return applied({ ...state, records, queue: [...state.queue, key] }, [key], [waiting]);
   }
 
-  const index = ctx.randomIndex(candidates.length);
-  if (!Number.isInteger(index) || index < 0 || index >= candidates.length) {
-    throw new RangeError("randomIndex out of range");
-  }
-  const partner = candidates[index] as K;
-  const partnerRecord = state.records.get(partner) as MatchRecord;
+  const paired = pairUp(
+    state,
+    [partner, key],
+    [state.records.get(partner) as MatchRecord, { ...record, profile }],
+    ctx,
+  );
+  return applied(paired.state, [key, partner], [waiting, ...paired.send]);
+}
+
+/**
+ * Pair `waiter` and `other` (both in the queue or `other` joining): both become `MATCHED` under a fresh
+ * id, leave the queue, and get `match.found` with the other's profile. `records` holds their current
+ * records (the joiner's carries the profile it joins with).
+ */
+function pairUp<K>(
+  state: MatchingState<K>,
+  [first, second]: readonly [K, K],
+  [firstRecord, secondRecord]: readonly [MatchRecord, MatchRecord],
+  ctx: Pick<JoinContext<K>, "newMatchId">,
+): { state: MatchingState<K>; send: Outbound<K>[] } {
   const matchId = ctx.newMatchId();
   // Never reuse a live match id (protocol §3). A UUID v4 collision is practically impossible.
   if (state.pairs.has(matchId)) throw new Error("matchId collision");
-
-  records.set(key, matchedRecord(record.sessionId, matchId, partnerRecord.sessionId));
-  records.set(partner, matchedRecord(partnerRecord.sessionId, matchId, record.sessionId));
+  const records = new Map(state.records);
+  records.set(first, matchedRecord(firstRecord.sessionId, matchId, secondRecord.sessionId));
+  records.set(second, matchedRecord(secondRecord.sessionId, matchId, firstRecord.sessionId));
   const pairs = new Map(state.pairs);
-  pairs.set(matchId, [partner, key]);
+  pairs.set(matchId, [first, second]);
   const found = { v: PROTOCOL_VERSION, type: "match.found", matchId } as const;
-  return applied(
-    { records, queue: state.queue.filter((other) => other !== partner), pairs },
-    [key, partner],
-    [
-      waiting,
-      { to: key, event: { ...found, partner: partnerRecord.profile ?? {} } },
-      { to: partner, event: { ...found, partner: profile } },
+  return {
+    state: {
+      records,
+      queue: state.queue.filter((other) => other !== first && other !== second),
+      pairs,
+    },
+    send: [
+      { to: second, event: { ...found, partner: firstRecord.profile ?? {} } },
+      { to: first, event: { ...found, partner: secondRecord.profile ?? {} } },
     ],
-  );
+  };
+}
+
+/**
+ * When a waiter's display-language preference ends: `localePreferenceMs` after it joined. From then on it
+ * is paired with anyone (`pickPartner`, `pairOverdue`).
+ */
+export function preferenceEndsAt(record: MatchRecord, localePreferenceMs: number): number | null {
+  return record.state === "WAITING" && record.waitingSince !== null
+    ? record.waitingSince + localePreferenceMs
+    : null;
+}
+
+/**
+ * The earliest preference end after `now` among the waiters; the DO arms its alarm for it. `null` while
+ * fewer than two connections wait: a lone waiter has nobody to be paired with when its window ends, and
+ * the next join pairs it anyway.
+ */
+export function nextPreferenceEnd<K>(
+  state: MatchingState<K>,
+  now: number,
+  localePreferenceMs: number,
+): number | null {
+  if (state.queue.length < 2) return null;
+  let earliest = Number.POSITIVE_INFINITY;
+  for (const key of state.queue) {
+    const record = state.records.get(key);
+    const end = record ? preferenceEndsAt(record, localePreferenceMs) : null;
+    if (end !== null && end > now) earliest = Math.min(earliest, end);
+  }
+  return Number.isFinite(earliest) ? earliest : null;
+}
+
+/**
+ * Pair waiters whose display-language preference has ended (MATCH-01) with any eligible waiter, oldest
+ * overdue first, each with a random partner (`pickPartner`). Two waiters can only be in the queue
+ * together because their reported languages differed, so this is what keeps the preference bounded when
+ * nobody else joins. `contextFor` gives the exclusion and availability rules from the overdue waiter's
+ * point of view (the DO's `joinContext`). Returns `null` if nobody could be paired.
+ */
+export function pairOverdue<K>(
+  state: MatchingState<K>,
+  now: number,
+  contextFor: (key: K) => JoinContext<K>,
+): Applied<K> | null {
+  let current = state;
+  const changed: K[] = [];
+  const send: Outbound<K>[] = [];
+  for (const key of state.queue) {
+    const record = current.records.get(key);
+    if (record?.state !== "WAITING" || !current.queue.includes(key)) continue;
+    if (record.queueExpiresAt === null || record.queueExpiresAt <= now) continue;
+    const ctx = contextFor(key);
+    const end = preferenceEndsAt(record, ctx.localePreferenceMs);
+    if (end === null || end > now || !ctx.isAvailable(key)) continue;
+    const eligible = current.queue.filter((other) => isEligible(current, key, record, other, ctx));
+    if (eligible.length === 0) continue;
+    const index = ctx.randomIndex(eligible.length);
+    if (!Number.isInteger(index) || index < 0 || index >= eligible.length) {
+      throw new RangeError("randomIndex out of range");
+    }
+    const partner = eligible[index] as K;
+    const paired = pairUp(
+      current,
+      [key, partner],
+      [record, current.records.get(partner) as MatchRecord],
+      ctx,
+    );
+    current = paired.state;
+    changed.push(key, partner);
+    send.push(...paired.send);
+  }
+  return changed.length > 0 ? applied(current, changed, send) : null;
 }
 
 /** `queue.cancel` (protocol §5): `WAITING` → `IDLE` with `queue.left{cancelled}`; else `invalid_state`. */
@@ -434,7 +536,7 @@ export function isConsistentRecord(record: MatchRecord): boolean {
   const noLast = record.lastMatchId === null && record.lastPartnerSessionId === null;
   switch (record.state) {
     case "IDLE":
-      return noWaiting && noMatch && noLast && record.profile === null;
+      return noWaiting && noMatch && noLast && record.profile === null && record.locale === null;
     case "WAITING":
       return waiting && noMatch && noLast;
     case "MATCHED":
@@ -443,19 +545,52 @@ export function isConsistentRecord(record: MatchRecord): boolean {
         matched &&
         noLast &&
         record.profile === null &&
+        record.locale === null &&
         record.partnerSessionId !== record.sessionId
       );
     case "ENDED":
-      return noWaiting && noMatch && last && record.profile === null;
+      return noWaiting && noMatch && last && record.profile === null && record.locale === null;
     default:
       return false;
   }
 }
 
-/** Two conversation languages fit unless both are set and differ. */
-function sameLanguage<K>(profile: Profile, state: MatchingState<K>, other: K): boolean {
-  const theirs = state.records.get(other)?.profile?.language;
-  return profile.language === undefined || theirs === undefined || theirs === profile.language;
+/**
+ * The partner for a joiner among the eligible waiters (MATCH-01, docs/feature-expansion-plan.md §3), or
+ * `null` to wait:
+ *
+ * 1. Waiters whose preference has ended (waited `localePreferenceMs`) come first, whatever their
+ *    language: a random one of them. So the preference delays a waiter by that long at most.
+ * 2. Otherwise a random waiter with the joiner's display language.
+ * 3. Otherwise a random waiter whose language is unknown, or any waiter if the joiner's is.
+ * 4. Otherwise (every waiter reported a different language and is still within its window) the joiner
+ *    waits too; `pairOverdue` pairs them when the first window ends, if nobody else came.
+ *
+ * Every step is random within its group, so join timing still cannot target a specific person.
+ */
+export function pickPartner<K>(
+  state: MatchingState<K>,
+  candidates: readonly K[],
+  locale: MatchLocale | null,
+  ctx: Pick<JoinContext<K>, "now" | "localePreferenceMs" | "randomIndex">,
+): K | null {
+  if (candidates.length === 0) return null;
+  const recordOf = (other: K) => state.records.get(other) as MatchRecord;
+  const overdue = candidates.filter((other) => {
+    const end = preferenceEndsAt(recordOf(other), ctx.localePreferenceMs);
+    return end !== null && end <= ctx.now;
+  });
+  const sameLocale =
+    locale === null ? [] : candidates.filter((other) => recordOf(other).locale === locale);
+  const compatible =
+    locale === null ? candidates : candidates.filter((other) => recordOf(other).locale === null);
+  const pool = overdue.length > 0 ? overdue : sameLocale.length > 0 ? sameLocale : compatible;
+  if (pool.length === 0) return null;
+  const index = ctx.randomIndex(pool.length);
+  if (!Number.isInteger(index) || index < 0 || index >= pool.length) {
+    throw new RangeError("randomIndex out of range");
+  }
+  return pool[index] as K;
 }
 
 function isEligible<K>(
