@@ -3,7 +3,7 @@
 Status: first version (I-24). What has been validated about load, privacy and the operational safeguards, the
 limit values and why they are what they are, and the emergency stop procedure. Everything here was validated
 locally (workerd through Vitest and the Vite dev server); what needs a deployed environment or an operator decision
-is listed in [§7 Operator follow-ups](#7-operator-follow-ups) and is not claimed as done.
+is listed in [§7](#7-follow-ups-moved-to-i-34-and-i-35) (moved to I-34 and I-35) and is not claimed as done.
 
 Related: [protocol.md](protocol.md) (wire contract, §9 emergency stop), [architecture.md](architecture.md) (ADRs,
 what is stored), [threat-model.md](threat-model.md), [testing.md](testing.md).
@@ -233,22 +233,22 @@ not a cap on the bill (threat model).
 | End-to-end in real browsers | `pnpm test:e2e` |
 | Local load run (opt-in, loopback only) | `pnpm test:load` |
 
-## 7. Operator follow-ups
+## 7. Follow-ups moved to I-34 and I-35
 
-These need a deployed environment, Cloudflare account access or an operator decision. They are not done by I-24 and
-belong to the production issues. Each is done only by the operator or with the operator's explicit approval for that
-step; AI agents do not run them on their own (AGENTS.md), and nothing here is run from CI or by default:
+The parts of I-24 that need a deployed environment, Cloudflare account access or an operator decision were moved by
+the operator to I-34 (#34) and I-35 (#35). Each is done only by the operator or with the operator's explicit approval
+for that step; AI agents do not run them on their own (AGENTS.md), and nothing here runs from CI or by default.
 
-1. **Load on Cloudflare (I-35, staging from I-32).** Repeat a capacity run against the restricted staging environment,
-   with the operator's approval and only there, to measure the single Coordinator's throughput and latency on the
-   platform and to decide whether `maxConnections` can be raised.
-2. **Real hibernation (I-35).** Observe on staging that an idle Coordinator is evicted and woken with connected
-   clients, and that heartbeats do not keep it awake.
-3. **Free-tier usage (I-34).** Measure requests, Durable Object usage and storage per chat on staging with the
-   dashboard analytics, compare with the current allowances (§5), and configure usage notifications.
-4. **Emergency stop drill (I-35).** Turn the stop on and off on staging following §1, including the deploy freeze,
-   and record how long the configuration deploy takes to take effect.
-5. **Emergency stop durability (I-28 / I-32).** Decide whether to set `keep_vars`, and how the CI deploy workflow is
-   paused during a stop (§1).
-6. **Platform-level protection and logs (I-32 / I-34).** Review and decide platform-level protection for the
-   service, and review what the platform's request logs and analytics retain (IPs) against the privacy policy (I-31).
+**Moved to I-34 (#34), monitoring and cost safeguards:**
+
+- Measure Worker, Durable Object and storage usage per chat on staging and compare it with the current allowances (§5).
+- Configure usage notifications in the dashboard.
+- Review and decide platform-level protection for the service.
+- Review what the platform's request logs and analytics retain against the privacy policy (I-31).
+
+**Moved to I-35 (#35), production readiness and incident response:**
+
+- Run the capacity check on the restricted staging environment and decide the production `maxConnections`.
+- Observe hibernation eviction and wake-up of the Coordinator on staging.
+- Drill the emergency stop on staging following §1, including the deploy freeze, and record the time to take effect.
+- Decide on `keep_vars` and on how the CI deploy workflow is paused during a stop (§1).
