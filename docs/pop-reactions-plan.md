@@ -17,9 +17,13 @@ GitHub Milestone「POP Reactions」で管理し、REACT-01〜04は計画IDであ
 |---|---|---|---|
 | `good` | Good / Good | `ThumbsUp` | 肯定・共感 |
 | `heart` | Heart / Heart | `Heart` | 好意的な反応（恋愛的な演出はしない） |
+| `laugh` | Laugh / Laugh | `Laugh` | 笑い・面白い |
+| `celebrate` | Celebrate / Celebrate | `PartyPopper` | 祝福・お祝い |
 | `pop` | POP / POP | `Zap` | 驚き・盛り上がり |
 
-- IDは言語に依存しない固定値で、`src/shared/schemas` の `z.enum(["good", "heart", "pop"])` だけを正とする。
+- 2026-12-13 の運営者の指示で3種類から5種類に拡張した（`laugh`・`celebrate` を追加。実装は REACT-05、
+  全体計画は [feature-expansion-plan.md](feature-expansion-plan.md) §9）。#82・#83 は3種類で実装済み。
+- IDは言語に依存しない固定値で、`src/shared/schemas` の `z.enum(REACTIONS)` だけを正とする。
 - アイコンはアウトライン（塗りなし）。絵文字・画像素材・独自アイコンは使わない。
 - 既存のチャット用アイコン（`src/client/features/chat/icons.tsx`）は塗りのインラインSVGで、同等品はない。
   実装計画 §3 は Icons に Lucide を挙げており、運営者の決定どおり REACT-02で `lucide-react` を **固定バージョン** で追加する
@@ -49,7 +53,7 @@ GitHub Milestone「POP Reactions」で管理し、REACT-01〜04は計画IDであ
 
 ### 配置
 
-- 入力欄（Composer）のすぐ上に、3つのボタンを横一列で並べる。入力欄・送信ボタンの位置と大きさは変えない。
+- 入力欄（Composer）のすぐ上に、5つのボタン（Good / Heart / Laugh / Celebrate / POP の順）を横一列で並べる。入力欄・送信ボタンの位置と大きさは変えない。
 - 320pxでも横スクロールを出さない（3×48px＋2×12px＝168pxなので収まる）。
 - ボタンは `onPointerDown` で `preventDefault` し、入力欄のフォーカス（＝ソフトウェアキーボード）を奪わない。
   キーボード操作（Tab・Enter・Space）では通常どおりフォーカスが移る。
@@ -68,6 +72,8 @@ GitHub Milestone「POP Reactions」で管理し、REACT-01〜04は計画IDであ
 |---|---|---|---|---|
 | `good` | 軽いバウンス（scale 0.6→1.08→1） | 上へ浮上 | 後半でフェード | 1,500ms |
 | `heart` | ゆるい拡大縮小（1→1.06→1） | 上へ浮上 | 後半でフェード | 1,500ms |
+| `laugh` | 左右に軽く揺れる（±8°程度、2往復まで） | 上へ浮上 | 後半でフェード | 1,500ms |
+| `celebrate` | 軽く回転しながら弾む（−12°→0°、scale 0.6→1.08→1） | 上へ浮上 | 後半でフェード | 1,500ms |
 | `pop` | 短く弾ける（scale 0.4→1.15→1、やや速い） | 少し速く浮上 | 後半でフェード | 1,300ms |
 
 - 終了は `animationend` と、念のための上限タイマー（時間＋200ms）で要素を外す。どちらか先に来た方で1回だけ消す。
@@ -92,7 +98,7 @@ ACKは通常数十msで届くので体感の遅れは小さい。
 
 | 方向 | `type` | ペイロード（`v`・`type` 以外） |
 |---|---|---|
-| C→S | `chat.react` | `matchId`、`clientReactionId`（`clientMsgId` と同じ形式。UUIDを推奨）、`reaction`（`good \| heart \| pop`） |
+| C→S | `chat.react` | `matchId`、`clientReactionId`（`clientMsgId` と同じ形式。UUIDを推奨）、`reaction`（`good \| heart \| laugh \| celebrate \| pop`） |
 | S→送信者 | `chat.reacted` | `matchId`、`clientReactionId`、`reaction`、`sentAt` |
 | S→相手 | `chat.reaction` | `matchId`、`reactionId`（サーバーが生成するUUID）、`reaction`、`sentAt` |
 
@@ -130,7 +136,7 @@ ACKは通常数十msで届くので体感の遅れは小さい。
 
 ### サーバー（Coordinator DO）
 
-- セッション単位（内部 `sessionId`）。3種類で**共通**の1つの制限なので、アイコンを交互に押しても回避できない。
+- セッション単位（内部 `sessionId`）。全種類で**共通**の1つの制限なので、アイコンを交互に押しても回避できない。
 - `SessionLimitState` に `reactions: number[]`（受理した時刻だけ、最大 `reactionRate.count` 件、古い順）を追加する。
   既存の `sends`・`reports` と同じ仕組みで、接続中はアタッチメント（Hibernation後も保持）、接続の間は `LimitStore`
   （DO SQLite）に入るため、再読み込み・別タブ・再接続でリセットされない。既存データとの互換のため `.default([])`。
@@ -200,14 +206,14 @@ ACKは通常数十msで届くので体感の遅れは小さい。
 - 統合（workerd）: 正しい相手だけに配送、他のマッチ・マッチ前・終了後・ブロック後の拒否、相手切断中の拒否、
   再接続・別タブ・Hibernation後も制限が続く、メッセージと並行して送れる、上限超過は配送されない、
   `chat.reaction` が `chat.ended` の後に来ない。
-- E2E（Playwright・独立した2ブラウザコンテキスト）: 3種類の送受信、双方の表示、重複なし、連打、同時数上限、
+- E2E（Playwright・独立した2ブラウザコンテキスト）: 5種類の送受信、双方の表示、重複なし、連打、同時数上限、
   スクロール・入力・送信への影響なし、終了時の片付け、受信表示OFF、Reduced Motion、日本語・英語、320/375/390/768/1440px。
 - 不正利用: 直接のWebSocket送信、不正な種別・マッチID、過剰送信、制限中の再接続、複数タブ、終了・ブロックとの競合。
 - iOS Safari・Android Chromeの実機確認。できない場合は未検証として明記し、完了扱いにしない。
 
 ## 14. 共通の受入条件
 
-- [ ] Good・Heart・POPの3種類を送信できる
+- [ ] Good・Heart・Laugh・Celebrate・POPの5種類を送信できる
 - [ ] Lucideのアウトラインアイコンを使い、サイズ・線幅・配色が揃っている
 - [ ] 絵文字や不要な画像素材を使っていない。Acid Greenの既存デザインと整合している
 - [ ] 正しいチャット相手にのみ配送され、送信者・受信者の双方に演出が出る
