@@ -5,15 +5,22 @@ import {
   buildConnectRequest,
   type ConnectionAttachment,
   readAttachment,
+  writeAttachment,
 } from "../../../src/server/durable-objects/connection";
 import type { MatchingCoordinator } from "../../../src/server/durable-objects/matching-coordinator";
+import { earliestQueueExpiry, type MatchingState } from "../../../src/server/matching";
 import { createSessionToken, type Session } from "../../../src/server/session";
 import { CloseCode, decodeServerEvent } from "../../../src/shared/protocol";
 import type { ServerEvent } from "../../../src/shared/types";
 
 // Expiry and cleanup (I-12) over real sockets and the real Durable Object alarm, on a fresh Coordinator
-// instance per test. Queue timeouts are shortened per instance (`queueTimeoutMs`) and sessions are issued
-// close to their expiry, so the alarm fires within the test.
+// instance per test.
+//
+// Clock-independent by design: a slow CI runner must not change the outcome. Deadlines are moved into the
+// past inside the Coordinator (`expireSessionNow`, `expireQueueEntryNow`) and the alarm is run with
+// `runDurableObjectAlarm`, instead of issuing sessions a few hundred ms before their expiry and waiting.
+// Only the two tests that prove the stored alarm fires on its own wait for it, with a margin of seconds
+// between the deadline and the assertions made before it.
 
 const TEST_SECRET = "integration-test-session-secret-0123456789";
 const JOIN = '{"v":1,"type":"queue.join"}';
@@ -47,8 +54,8 @@ class TestClient {
     for (const waiter of this.waiters.splice(0)) waiter();
   }
 
-  async next(): Promise<ServerEvent> {
-    const deadline = Date.now() + 2_000;
+  async next(timeoutMs = 2_000): Promise<ServerEvent> {
+    const deadline = Date.now() + timeoutMs;
     while (this.frames.length === 0) {
       if (Date.now() > deadline) throw new Error("no frame received");
       await new Promise<void>((resolve) => {
@@ -160,25 +167,58 @@ function rawAttachments(stub: Stub, client: TestClient): Promise<unknown[]> {
   );
 }
 
-const sleepUntil = (at: number) =>
-  new Promise((resolve) => setTimeout(resolve, Math.max(0, at - Date.now() + 50)));
-
-/** A session that expires `ms` from now. */
+/** A session that expires `ms` from now (seconds or more: connecting must never race it). */
 const expiringSession = (ms: number) => newSession(Date.now() - LIMITS.sessionTtlMs + ms);
 
-/** Send unless the socket was already closed by the server (expiry may win the race). */
-function trySend(client: TestClient, frame: string): void {
-  try {
-    client.send(frame);
-  } catch {
-    // closed by the alarm
-  }
+/**
+ * Let the client's session expire now, as the Coordinator sees it: it reads `sessionExpiresAt` from the
+ * live attachment (alarm and every frame). The scheduled alarm is left as it is; run it with
+ * `runDurableObjectAlarm`.
+ */
+function expireSessionNow(stub: Stub, client: TestClient): Promise<void> {
+  return runInDurableObject(stub, (_instance, state) => {
+    for (const ws of state.getWebSockets(client.session.sessionId)) {
+      const current = readAttachment(ws);
+      if (current) writeAttachment(ws, { ...current, sessionExpiresAt: Date.now() - 1 });
+    }
+  });
 }
+
+/**
+ * Let the client's queue entry pass its deadline now, in memory (what the alarm and matching read) and in
+ * the attachment (what a hibernation restore rebuilds memory from). The scheduled alarm is left as it is.
+ */
+function expireQueueEntryNow(stub: Stub, client: TestClient): Promise<void> {
+  return runInDurableObject<MatchingCoordinator, void>(stub, (instance, state) => {
+    const at = Date.now() - 1;
+    const internal = instance as unknown as {
+      matching: MatchingState<WebSocket>;
+      nextQueueExpiry: number | null;
+    };
+    const records = new Map(internal.matching.records);
+    for (const [ws, record] of records) {
+      if (record.sessionId === client.session.sessionId && record.state === "WAITING") {
+        records.set(ws, { ...record, queueExpiresAt: at });
+      }
+    }
+    internal.matching = { ...internal.matching, records };
+    // The Coordinator caches the earliest queue deadline on every commit; keep it in step.
+    internal.nextQueueExpiry = earliestQueueExpiry(internal.matching);
+    for (const ws of state.getWebSockets(client.session.sessionId)) {
+      const current = readAttachment(ws);
+      if (current?.state === "WAITING") writeAttachment(ws, { ...current, queueExpiresAt: at });
+    }
+  });
+}
+
+/** Time for the real alarm in the two tests that wait for it: assertions before it take far less. */
+const REAL_ALARM_MS = 1_500;
+const REAL_ALARM_WAIT_MS = REAL_ALARM_MS + 5_000;
 
 describe("queue timeout", () => {
   it("sends queue.left{expired} from the real alarm and returns the waiter to IDLE", async () => {
     const stub = freshCoordinator();
-    await setQueueTimeout(stub, 300);
+    await setQueueTimeout(stub, REAL_ALARM_MS);
     const a = await connect(stub);
     a.send(JOIN);
     const waiting = await a.next();
@@ -191,7 +231,7 @@ describe("queue timeout", () => {
     });
 
     // No manual trigger: the alarm fires on its own.
-    expect(await a.next()).toEqual(LEFT_EXPIRED);
+    expect(await a.next(REAL_ALARM_WAIT_MS)).toEqual(LEFT_EXPIRED);
     expect(Date.now()).toBeGreaterThanOrEqual(expiresAt);
     expect(await attachment(stub, a)).toMatchObject({
       state: "IDLE",
@@ -204,10 +244,12 @@ describe("queue timeout", () => {
 
   it("is idempotent: a repeated or late alarm sends nothing more", async () => {
     const stub = freshCoordinator();
-    await setQueueTimeout(stub, 200);
+    await setQueueTimeout(stub, 60_000);
     const a = await connect(stub);
     a.send(JOIN);
     expect((await a.next()).type).toBe("queue.waiting");
+    await expireQueueEntryNow(stub, a);
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
     expect(await a.next()).toEqual(LEFT_EXPIRED);
     await runDurableObjectAlarm(stub);
     await runDurableObjectAlarm(stub);
@@ -218,12 +260,13 @@ describe("queue timeout", () => {
 
   it("lets the expired waiter join again with a fresh deadline", async () => {
     const stub = freshCoordinator();
-    await setQueueTimeout(stub, 200);
+    await setQueueTimeout(stub, 60_000);
     const a = await connect(stub);
     a.send(JOIN);
     expect((await a.next()).type).toBe("queue.waiting");
+    await expireQueueEntryNow(stub, a);
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
     expect(await a.next()).toEqual(LEFT_EXPIRED);
-    await setQueueTimeout(stub, 60_000);
     // A queue timeout counts as leaving the queue: the requeue cooldown applies (I-20).
     a.send(JOIN);
     const cooling = (await a.next()) as { code: string; retryAfterMs: number };
@@ -241,8 +284,9 @@ describe("queue timeout", () => {
 
   it("re-arms for the next earliest deadline after each run (queue, then session)", async () => {
     const stub = freshCoordinator();
-    await setQueueTimeout(stub, 200);
-    const idle = await connect(stub, await expiringSession(900));
+    // Deadlines in this order: waiter's queue entry, idle's session, waiter's session (full TTL).
+    await setQueueTimeout(stub, 60_000);
+    const idle = await connect(stub, await expiringSession(10 * 60_000));
     const waiter = await connect(stub);
     // Before the join the earliest deadline is idle's session expiry.
     expect(await scheduledAlarm(stub)).toBe(idle.session.expiresAt);
@@ -250,9 +294,13 @@ describe("queue timeout", () => {
     const { expiresAt } = (await waiter.next()) as { expiresAt: number };
     expect(await scheduledAlarm(stub)).toBe(expiresAt);
 
+    await expireQueueEntryNow(stub, waiter);
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
     expect(await waiter.next()).toEqual(LEFT_EXPIRED);
     expect(await scheduledAlarm(stub)).toBe(idle.session.expiresAt);
 
+    await expireSessionNow(stub, idle);
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
     expect(await idle.next()).toEqual(SESSION_EXPIRED);
     expect(await idle.closed).toEqual({
       code: CloseCode.sessionInvalid,
@@ -300,13 +348,13 @@ describe("queue timeout", () => {
 
   it("answers a frame after the deadline as if the alarm had run: cancel → expired, then invalid_state", async () => {
     const stub = freshCoordinator();
-    await setQueueTimeout(stub, 200);
+    await setQueueTimeout(stub, 60_000);
     const a = await connect(stub);
     a.send(JOIN);
-    const { expiresAt } = (await a.next()) as { expiresAt: number };
-    // Emulate an alarm that has not run yet.
+    expect((await a.next()).type).toBe("queue.waiting");
+    // Emulate an alarm that has not run yet, then let the deadline pass.
     await runInDurableObject(stub, (_instance, state) => state.storage.deleteAlarm());
-    await sleepUntil(expiresAt);
+    await expireQueueEntryNow(stub, a);
     expect(a.frames).toEqual([]);
     a.send(CANCEL);
     expect(await a.next()).toEqual(LEFT_EXPIRED);
@@ -323,14 +371,13 @@ describe("queue timeout", () => {
 
   it("never matches a waiter past its deadline, even before the alarm ran", async () => {
     const stub = freshCoordinator();
-    await setQueueTimeout(stub, 200);
+    await setQueueTimeout(stub, 60_000);
     const a = await connect(stub);
     const b = await connect(stub);
     a.send(JOIN);
-    const { expiresAt } = (await a.next()) as { expiresAt: number };
+    expect((await a.next()).type).toBe("queue.waiting");
     await runInDurableObject(stub, (_instance, state) => state.storage.deleteAlarm());
-    await sleepUntil(expiresAt);
-    await setQueueTimeout(stub, 60_000);
+    await expireQueueEntryNow(stub, a);
     b.send(JOIN);
     expect(await a.next()).toEqual(LEFT_EXPIRED);
     expect((await b.next()).type).toBe("queue.waiting");
@@ -346,7 +393,7 @@ describe("queue timeout", () => {
 describe("hibernation restore", () => {
   it("keeps the waiter's deadline and the alarm; the alarm still expires it", async () => {
     const stub = freshCoordinator();
-    await setQueueTimeout(stub, 400);
+    await setQueueTimeout(stub, REAL_ALARM_MS);
     const a = await connect(stub);
     a.send(JOIN);
     const { expiresAt } = (await a.next()) as { expiresAt: number };
@@ -357,20 +404,21 @@ describe("hibernation restore", () => {
       expect.objectContaining({ state: "WAITING", queueExpiresAt: expiresAt }),
     ]);
     expect(await scheduledAlarm(stub)).toBe(expiresAt);
-    expect(await a.next()).toEqual(LEFT_EXPIRED);
+    expect(await a.next(REAL_ALARM_WAIT_MS)).toEqual(LEFT_EXPIRED);
     expect(await attachment(stub, a)).toMatchObject({ state: "IDLE" });
   });
 
   it("expires a waiter whose deadline passed while the object was hibernating", async () => {
     const stub = freshCoordinator();
-    await setQueueTimeout(stub, 200);
+    await setQueueTimeout(stub, 60_000);
     const a = await connect(stub);
     a.send(JOIN);
     const { expiresAt } = (await a.next()) as { expiresAt: number };
     await runInDurableObject(stub, (_instance, state) =>
       state.storage.setAlarm(expiresAt + 60_000),
     );
-    await sleepUntil(expiresAt);
+    // The deadline passes while the object hibernates: only the attachment survives, and it is past due.
+    await expireQueueEntryNow(stub, a);
     await runInDurableObject<MatchingCoordinator, unknown>(stub, (instance) =>
       instance.restoreConnections(),
     );
@@ -384,7 +432,9 @@ describe("hibernation restore", () => {
 describe("session expiry in every state", () => {
   it("IDLE: session_expired / 4401 and the alarm is cleared", async () => {
     const stub = freshCoordinator();
-    const a = await connect(stub, await expiringSession(300));
+    const a = await connect(stub);
+    await expireSessionNow(stub, a);
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
     expect(await a.next()).toEqual(SESSION_EXPIRED);
     expect(await a.closed).toEqual({ code: CloseCode.sessionInvalid, reason: "session_expired" });
     expect(await rawAttachments(stub, a)).toEqual(
@@ -396,9 +446,11 @@ describe("session expiry in every state", () => {
   it("WAITING: leaves the queue with session_expired (no queue.left) and is never matched", async () => {
     const stub = freshCoordinator();
     await setQueueTimeout(stub, 60_000);
-    const a = await connect(stub, await expiringSession(400));
+    const a = await connect(stub);
     a.send(JOIN);
     expect((await a.next()).type).toBe("queue.waiting");
+    await expireSessionNow(stub, a);
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
     expect(await a.next()).toEqual(SESSION_EXPIRED);
     expect(await a.closed).toEqual({ code: CloseCode.sessionInvalid, reason: "session_expired" });
     expect(await attachment(stub, a)).toBeNull();
@@ -413,9 +465,11 @@ describe("session expiry in every state", () => {
 
   it("MATCHED: ends the chat; the partner gets partner_disconnected once and stays ENDED", async () => {
     const stub = freshCoordinator();
-    const a = await connect(stub, await expiringSession(600));
+    const a = await connect(stub);
     const b = await connect(stub);
     const matchId = await pair(a, b);
+    await expireSessionNow(stub, a);
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
     expect(await a.next()).toEqual(SESSION_EXPIRED);
     expect(await b.next()).toEqual(ended(matchId, "partner_disconnected"));
     await runDurableObjectAlarm(stub);
@@ -426,7 +480,7 @@ describe("session expiry in every state", () => {
 
   it("ENDED: drops the last match with the record; the former partner hears nothing", async () => {
     const stub = freshCoordinator();
-    const a = await connect(stub, await expiringSession(600));
+    const a = await connect(stub);
     const b = await connect(stub);
     const matchId = await pair(a, b);
     a.leave(matchId);
@@ -434,6 +488,8 @@ describe("session expiry in every state", () => {
     expect(await b.next()).toEqual(ended(matchId, "partner_left"));
     expect(await attachment(stub, a)).toMatchObject({ state: "ENDED", lastMatchId: matchId });
 
+    await expireSessionNow(stub, a);
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
     expect(await a.next()).toEqual(SESSION_EXPIRED);
     expect(await a.closed).toEqual({ code: CloseCode.sessionInvalid, reason: "session_expired" });
     // Whatever lingers of the socket carries no ids any more.
@@ -445,16 +501,31 @@ describe("session expiry in every state", () => {
     expect(await attachment(stub, b)).toMatchObject({ state: "ENDED", lastMatchId: matchId });
   });
 
-  it("a frame racing the expiry gets session_expired either way", async () => {
-    const stub = freshCoordinator();
-    const a = await connect(stub, await expiringSession(300));
-    await sleepUntil(a.session.expiresAt);
-    trySend(a, JOIN);
-    expect(await a.next()).toEqual(SESSION_EXPIRED);
-    expect(await a.closed).toEqual({ code: CloseCode.sessionInvalid, reason: "session_expired" });
-    await settle();
-    expect(a.frames).toEqual([]);
-  });
+  // Both orders of a frame racing the expiry, each forced: the frame reaches the object after the
+  // deadline but before the alarm ran, or the alarm ran first and the frame meets a closed socket.
+  it.each(["frame", "alarm"] as const)(
+    "a frame racing the expiry gets session_expired either way (%s first)",
+    async (first) => {
+      const stub = freshCoordinator();
+      const a = await connect(stub);
+      await expireSessionNow(stub, a);
+      if (first === "alarm") {
+        expect(await runDurableObjectAlarm(stub)).toBe(true);
+        await a.closed;
+        expect(() => a.send(JOIN)).toThrow();
+      } else {
+        a.send(JOIN);
+      }
+      expect(await a.next()).toEqual(SESSION_EXPIRED);
+      expect(await a.closed).toEqual({
+        code: CloseCode.sessionInvalid,
+        reason: "session_expired",
+      });
+      await runDurableObjectAlarm(stub);
+      await settle();
+      expect(a.frames).toEqual([]);
+    },
+  );
 });
 
 describe("orphan sweep", () => {
@@ -510,7 +581,7 @@ describe("no alarm busy loop", () => {
     const stub = freshCoordinator();
     const logged: unknown[] = [];
     vi.spyOn(console, "error").mockImplementation((...args) => logged.push(...args));
-    await setQueueTimeout(stub, 200);
+    await setQueueTimeout(stub, 60_000);
     const a = await connect(stub);
     a.send(JOIN);
     const { expiresAt } = (await a.next()) as { expiresAt: number };
@@ -520,7 +591,7 @@ describe("no alarm busy loop", () => {
       // Keep the real alarm from firing on its own; runDurableObjectAlarm runs it on demand below.
       return state.storage.setAlarm(expiresAt + 60_000);
     });
-    await sleepUntil(expiresAt);
+    await expireQueueEntryNow(stub, a);
     const before = Date.now();
     expect(await runDurableObjectAlarm(stub)).toBe(true);
     const rearmed = (await scheduledAlarm(stub)) as number;
@@ -546,13 +617,15 @@ describe("privacy", () => {
     for (const method of ["log", "info", "warn", "error", "debug"] as const) {
       vi.spyOn(console, method).mockImplementation((...args) => logged.push(...args));
     }
-    const a = await connect(stub, await expiringSession(800));
+    const a = await connect(stub);
     const b = await connect(stub);
     const matchId = await pair(a, b);
     const clientMsgId = "client-msg-id-never-stored-on-expiry";
     a.chat(matchId, clientMsgId);
     expect((await b.next()).type).toBe("chat.message");
     expect((await a.next()).type).toBe("chat.ack");
+    await expireSessionNow(stub, a);
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
     expect(await a.next()).toEqual(SESSION_EXPIRED);
     expect(await b.next()).toEqual(ended(matchId, "partner_disconnected"));
 

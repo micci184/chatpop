@@ -26,8 +26,9 @@ WebSocket Hibernation) with a React / TypeScript / Vite client. Nonprofit, no ad
 | Lint (Biome; `pnpm lint:fix` to apply safe fixes) | `pnpm lint` |
 | Format / check formatting | `pnpm format` / `pnpm format:check` |
 | Regenerate Worker types after editing `wrangler.jsonc` | `pnpm cf-typegen` |
+| Check deployment config for misconfiguration (no values printed) | `pnpm check:deploy` |
 
-CI (`.github/workflows/ci.yml`) runs lint, format check, typecheck, test and build on every PR and push to `main`,
+CI (`.github/workflows/ci.yml`) runs lint, format check, typecheck, the deploy config check, test and build on every PR and push to `main`,
 and the Playwright E2E suite in a parallel job (see `docs/testing.md`).
 
 Requirements: Node.js >= 22.19 (see `.nvmrc`), pnpm 11 (via Corepack, pinned in `package.json`).
@@ -35,23 +36,29 @@ Requirements: Node.js >= 22.19 (see `.nvmrc`), pnpm 11 (via Corepack, pinned in 
 ## Agent Skills
 
 Project skills live in `.claude/skills/` (Claude Code loads them automatically; other agents can read them
-as step-by-step guides). They only work locally and never deploy or touch a Cloudflare account.
+as step-by-step guides). Only `deploy` touches a Cloudflare account, and only after the operator's explicit
+approval of each command; the others work locally.
 
 | Skill | Use it to |
 |---|---|
 | `setup` | check prerequisites, install dependencies, create `.dev.vars`, start `pnpm dev`, run the checks |
 | `customize` | change the name, copy, logo, icons, colors or limits through the validated settings |
+| `deploy` | deploy to Cloudflare with an approval gate: auth, Turnstile, secrets, smoke test, emergency stop, rollback, removal |
+| `security-review` | review configuration, authorization, logging, limits and the publication gate; report vulnerabilities privately |
 
 `tests/unit/skills.test.ts` keeps every skill in step with the repository and fails when one drifts:
 
 - files and folders it names exist (dotfiles included; for `<placeholder>` paths the folder must exist or be
   created by the skill; `*` globs must match a file);
 - identifiers it names (`THEME.stylesheet`, `documentTitle(...)`, `LimitsSchema`, `BRANDING` keys, required
-  secrets) are exported by `src/config` or configured; `/api/…` routes exist in `src/server/app.ts`;
+  secrets, vars) are exported by `src/config`, configured, or used in `src/`; `/api/…` routes exist in
+  `src/server/app.ts`;
 - text limits it quotes (`name` ≤ 32 …) equal the `BrandingSchema` limits, and the Node.js version equals
   `engines` in `package.json`;
-- every `pnpm <script>` is a real script, every `pnpm exec <bin>` an installed binary, and `npx` is not used;
-- `wrangler` appears only as `wrangler types` / `wrangler dev` (never `--remote`), except on lines that forbid it;
+- every `pnpm <script>` is a real script, every `pnpm exec <bin>` / `pnpm <bin>` an installed binary, and
+  `npx` is not used;
+- `wrangler` appears only as `wrangler types` / `wrangler dev` (never `--remote`), except on lines that forbid it
+  and in `deploy`, which may name its account commands only behind its approval gate;
 - `.dev.vars` is only used with `grep -c`, `grep -q`, `test -f`, `cp`, `sed -i` or appended to; no
   `printenv`, `echo` of a secret, or key values; and the skill requires explicit approval for deploys.
 
@@ -64,7 +71,7 @@ rule fires.
 - `src/server` — Worker (Hono API under `/api`, Durable Objects)
 - `src/shared` — protocol / Zod schemas / types shared by client and server
 - `src/config` — branding, theme, limits, all validated (how to rebrand: `docs/customization.md`, `customize` skill)
-- `.claude/skills` — Agent Skills (`setup`, `customize`)
+- `.claude/skills` — Agent Skills (`setup`, `customize`, `deploy`, `security-review`)
 - `examples/themes` — example alternative themes (not shipped)
 - `public/assets` — brand assets (logo, favicons, `theme.css`); do not replace the logo without review
 - `tests/{unit,integration,e2e,load}` — `tests/integration/workerd` runs inside workerd (Workers Vitest integration),
