@@ -109,7 +109,7 @@ the connections whose record changed and the events to send; it never touches so
 (`randomIndex`, `newMatchId`) and clock are injected so tests are deterministic. The Coordinator DO keys the engine by
 WebSocket, never by `sessionId`, so ending an old connection cannot touch a newer one of the same session.
 
-- **Only the optional profile.** A connection is its internal `sessionId`, the queue / match fields above and, while waiting, the optional profile the user typed (nickname, age group, region) and the display language the client reported. No profile field filters candidates; the display language only orders the preference below. Nothing is inferred (no IP, user agent or location).
+- **Only the optional profile.** A connection is its internal `sessionId`, the queue / match fields above and, while waiting, the optional profile the user typed (nickname, age group, region, subdivision) and the display language the client reported. No profile field filters candidates; the display language only orders the preference below. Nothing is inferred (no IP, user agent or location).
 - **Random selection** among the eligible waiting connections (Web Crypto, rejection sampling), not FIFO: the time or
   order of joining does not decide who meets whom, so colluding clients cannot target each other or a victim by
   timing their joins. Waiting is bounded by the queue timeout (I-12).

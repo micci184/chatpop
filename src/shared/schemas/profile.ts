@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { COUNTRY_CODES, isSubdivisionOf } from "../geo";
 import { codePointLength, FORBIDDEN_TEXT_CHARS, isNoncharacter, VISIBLE_TEXT_CHAR } from "./common";
 
 /**
@@ -15,29 +16,11 @@ export const NICKNAME_MAX_CODE_POINTS = 16;
  */
 export const AGE_GROUPS = ["20s", "30s", "40s", "50plus"] as const;
 
-/** Countries / regions (ISO 3166-1 alpha-2), plus `other`. Names are localized on the client. */
-export const REGIONS = [
-  "JP",
-  "US",
-  "GB",
-  "CA",
-  "AU",
-  "KR",
-  "TW",
-  "HK",
-  "CN",
-  "SG",
-  "PH",
-  "TH",
-  "VN",
-  "ID",
-  "IN",
-  "DE",
-  "FR",
-  "ES",
-  "BR",
-  "other",
-] as const;
+/**
+ * Countries / regions: every current ISO 3166-1 alpha-2 code (GEO-01, `src/shared/geo`), plus `other`.
+ * Names are localized on the client.
+ */
+export const REGIONS = [...COUNTRY_CODES, "other"] as const;
 
 /**
  * Display languages a client may report with `queue.join` (`locale`, MATCH-01). Only a matching hint:
@@ -65,13 +48,37 @@ export const AgeGroupSchema = z.enum(AGE_GROUPS);
 export const RegionSchema = z.enum(REGIONS);
 export const MatchLocaleSchema = z.enum(MATCH_LOCALES);
 
-export const ProfileSchema = z.strictObject({
+/**
+ * A main subdivision (ISO 3166-2, e.g. `JP-47`). Its shape only: that it belongs to the profile's
+ * `region` is checked by `ProfileSchema` (GEO-02).
+ */
+export const SubdivisionSchema = z.string().regex(/^[A-Z]{2}-[A-Z0-9]{1,3}$/);
+
+/** The profile's fields without the cross-field check; for schemas that extend it (old attachments). */
+export const ProfileObjectSchema = z.strictObject({
   nickname: NicknameSchema.optional(),
   ageGroup: AgeGroupSchema.optional(),
   region: RegionSchema.optional(),
+  subdivision: SubdivisionSchema.optional(),
+});
+
+/**
+ * The profile. A `subdivision` needs a `region` it belongs to (`isSubdivisionOf`): none for `other` or a
+ * country without subdivision data; any other pair is invalid (`invalid_event`).
+ */
+export const ProfileSchema = ProfileObjectSchema.superRefine((profile, ctx) => {
+  if (profile.subdivision === undefined) return;
+  if (profile.region === undefined || !isSubdivisionOf(profile.region, profile.subdivision)) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["subdivision"],
+      message: "subdivision does not belong to region",
+    });
+  }
 });
 
 export type Profile = z.infer<typeof ProfileSchema>;
 export type AgeGroup = z.infer<typeof AgeGroupSchema>;
 export type Region = z.infer<typeof RegionSchema>;
+export type Subdivision = z.infer<typeof SubdivisionSchema>;
 export type MatchLocale = z.infer<typeof MatchLocaleSchema>;

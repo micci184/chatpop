@@ -73,6 +73,8 @@ any required procedure. Claude Code does not and cannot conclude this. Record on
 |---|---|
 | Message bodies are relayed in memory only, never stored or logged; the operator has no way to read them | ADR-002, architecture.md "Server-side state", operations.md §4 (lifecycle and log audits) |
 | Typing state is relayed, never stored | protocol.md §5 (`chat.typing`) |
+| The optional profile (nickname, age group, country / region, subdivision) is self-reported, held only while waiting, handed to the partner once, never stored or logged; no location or IP inference | protocol.md §5 "Profile", docs/geo-data.md (GEO-02) |
+| The display language is sent while searching as a matching hint, never to the partner, never stored or logged; only a manual choice is kept in `localStorage` | protocol.md §5 "Profile" (`locale`, MATCH-01), client-state.md "Privacy" (I18N-01) |
 | No name, e-mail, phone, age or gender is collected; age is not used for matching | UI (no such inputs), plan §7.2 / issue scope |
 | The application stores or logs no IP address or user agent | operations.md §4 (lifecycle audit with IP / UA markers), ADR-008 (`remoteip` not sent) |
 | One cookie, `__Host-chatpop_session`: random id, expiry, HMAC tag, HttpOnly; valid `LIMITS.sessionTtlMs`. The server stores neither the cookie nor a list of sessions, but the internal id is the key of the limit, block and report records | ADR-007, `src/server/session/cookie.ts`, architecture.md "Server-side state" |

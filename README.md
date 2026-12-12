@@ -23,7 +23,7 @@ deploy to your own Cloudflare account, with Agent Skills that guide each step.
 - Random 1:1 matching through a single server-side queue; the server decides every pairing and every delivery.
 - Text chat with typing indicator, end of chat, requeue, and a "partner left" notice.
 - Block (the pair is not matched again) and report (an explicit, time-limited record for the operator).
-- Anonymous sessions: no account. An optional nickname, age group and country / region are shown to the partner and never stored. Matching is random, with a light preference for someone using the same display language that never makes anyone wait more than 10 s longer. A Cloudflare Turnstile check starts each session.
+- Anonymous sessions: no account. An optional nickname, age group, country / region and state / province are shown to the partner and never stored. Matching is random, with a light preference for someone using the same display language that never makes anyone wait more than 10 s longer. A Cloudflare Turnstile check starts each session.
 - Display language: Japanese or English, switchable on the top screen.
 - Message bodies are relayed, never stored, and never written to logs.
 - Rate limits, connection caps and an emergency stop for the operator.

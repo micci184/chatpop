@@ -66,7 +66,7 @@ class TestClient {
   }
 
   chat(matchId: string, clientMsgId: string, text: string): void {
-    this.send(JSON.stringify({ v: 5, type: "chat.send", matchId, clientMsgId, text }));
+    this.send(JSON.stringify({ v: 6, type: "chat.send", matchId, clientMsgId, text }));
   }
 
   async close(): Promise<void> {
@@ -108,7 +108,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
 
 const join = (profile?: object, locale?: string) =>
   JSON.stringify({
-    v: 5,
+    v: 6,
     type: "queue.join",
     ...(profile && { profile }),
     ...(locale && { locale }),
@@ -210,6 +210,37 @@ describe("profile", () => {
     // Nobody else joins: the alarm armed for a's window end pairs them.
     expect((await a.next()).type).toBe("match.found");
     expect((await b.next()).type).toBe("match.found");
+  });
+
+  it("hands on the subdivision with the country after the match, and nothing before it", async () => {
+    const stub = freshCoordinator();
+    const a = await connect(stub);
+    const b = await connect(stub);
+    const pa = { ageGroup: "30s", region: "JP", subdivision: "JP-47" };
+    a.send(join(pa));
+    expect((await a.next()).type).toBe("queue.waiting");
+    b.send(join({ region: "US", subdivision: "US-CA" }));
+    expect((await b.next()).type).toBe("queue.waiting");
+    expect(await b.next()).toMatchObject({ type: "match.found", partner: pa });
+    expect(await a.next()).toMatchObject({
+      type: "match.found",
+      partner: { region: "US", subdivision: "US-CA" },
+    });
+  });
+
+  it.each([
+    ["without a country", { subdivision: "JP-13" }],
+    ["of another country", { region: "US", subdivision: "JP-13" }],
+    ["with other", { region: "other", subdivision: "JP-13" }],
+    ["unknown", { region: "JP", subdivision: "JP-99" }],
+  ])("refuses a subdivision %s, without queueing it", async (_name, profile) => {
+    const stub = freshCoordinator();
+    const a = await connect(stub);
+    a.send(join(profile));
+    expect(await a.next()).toMatchObject({ type: "error", code: "invalid_event" });
+    await runInDurableObject(stub, (_instance, state) => {
+      for (const ws of state.getWebSockets()) expect(readAttachment(ws)?.state).toBe("IDLE");
+    });
   });
 
   it("refuses a display language outside the list", async () => {

@@ -39,7 +39,7 @@ beforeEach(() => {
     "fetch",
     vi.fn(
       async () =>
-        new Response(JSON.stringify({ v: 5, sessionExpiresAt: Date.now() + 1 }), { status: 201 }),
+        new Response(JSON.stringify({ v: 6, sessionExpiresAt: Date.now() + 1 }), { status: 201 }),
     ),
   );
 });
@@ -156,6 +156,62 @@ describe("LandingPage: optional profile and display language", () => {
     expect(onStart).toHaveBeenCalledWith({ nickname: "そら", ageGroup: "20s" });
     // No conversation-language field any more (MATCH-01).
     expect(screen.queryByLabelText("会話言語")).toBeNull();
+  });
+
+  it("offers the subdivision only for the chosen country and resets it when the country changes", async () => {
+    const onStart = vi.fn();
+    const user = userEvent.setup();
+    render(<LandingPage onStart={onStart} />);
+    const second = () => screen.getAllByRole("combobox")[2] as HTMLSelectElement;
+    // No country yet: the second field says why it is disabled.
+    expect(second().disabled).toBe(true);
+    expect(second().labels?.[0]?.textContent).toBe("都道府県・州など");
+    expect(second().options[0]?.textContent).toBe("先に国・地域を選択");
+
+    await user.selectOptions(screen.getByLabelText("国・地域"), "JP");
+    const prefecture = await screen.findByRole("combobox", { name: "都道府県" });
+    await waitFor(() => expect((prefecture as HTMLSelectElement).disabled).toBe(false));
+    // 47 prefectures plus "not set", in the customary order.
+    expect((prefecture as HTMLSelectElement).options).toHaveLength(48);
+    expect((prefecture as HTMLSelectElement).options[1]?.textContent).toBe("北海道");
+    await user.selectOptions(prefecture, "JP-47");
+
+    await user.selectOptions(screen.getByLabelText("国・地域"), "US");
+    const state = await screen.findByRole("combobox", { name: "州・特別区" });
+    await waitFor(() => expect((state as HTMLSelectElement).disabled).toBe(false));
+    expect((state as HTMLSelectElement).value).toBe("");
+
+    // A country without subdivision data, and "other": country only.
+    await user.selectOptions(screen.getByLabelText("国・地域"), "VA");
+    expect(second().disabled).toBe(true);
+    expect(second().options[0]?.textContent).toBe("選択肢なし");
+    await user.selectOptions(screen.getByLabelText("国・地域"), "other");
+    expect(second().disabled).toBe(true);
+
+    await user.selectOptions(screen.getByLabelText("国・地域"), "JP");
+    await waitFor(() => expect(second().disabled).toBe(false));
+    await user.selectOptions(second(), "JP-13");
+    await user.click(getCta());
+    await passTurnstile();
+    expect(onStart).toHaveBeenCalledWith({ region: "JP", subdivision: "JP-13" });
+  });
+
+  it("keeps the country and subdivision across a display-language switch, with names in the new language", async () => {
+    const user = userEvent.setup();
+    render(<App path="/" />);
+    await user.selectOptions(screen.getByLabelText("国・地域"), "JP");
+    const prefecture = await screen.findByRole("combobox", { name: "都道府県" });
+    await waitFor(() => expect((prefecture as HTMLSelectElement).disabled).toBe(false));
+    await user.selectOptions(prefecture, "JP-13");
+    await user.click(screen.getByRole("button", { name: "English" }));
+    const country = screen.getByLabelText("Country / region") as HTMLSelectElement;
+    expect(country.value).toBe("JP");
+    expect(country.selectedOptions[0]?.textContent).toBe("Japan");
+    const english = (await screen.findByRole("combobox", {
+      name: "Prefecture",
+    })) as HTMLSelectElement;
+    await waitFor(() => expect(english.value).toBe("JP-13"));
+    expect(english.selectedOptions[0]?.textContent).toBe("Tokyo");
   });
 
   it("does not start with an invalid nickname, and says why next to the field", async () => {

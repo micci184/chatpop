@@ -6,15 +6,17 @@ import {
   NICKNAME_MAX_CODE_POINTS,
   type Profile,
   type Region,
+  type Subdivision,
 } from "../../shared/schemas";
 import { Button, Logo } from "../components";
 import { LANDING_COPY_I18N } from "../features/landing/copy";
 import {
   AGE_GROUP_OPTIONS,
   ageGroupLabel,
-  REGION_OPTIONS,
   regionLabel,
+  regionOptions,
 } from "../features/profile/labels";
+import { subdivisionFieldLabel, useSubdivisionNames } from "../features/profile/subdivisions";
 import { HumanCheck, type HumanCheckProps } from "../features/turnstile/HumanCheck";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { LOCALE_NAMES, LOCALES, useCopy, useLocale } from "../i18n/locale";
@@ -97,6 +99,7 @@ function Select<T extends string>({
   optionLabel,
   unset,
   describedBy,
+  disabled,
   onChange,
 }: {
   label: string;
@@ -105,6 +108,8 @@ function Select<T extends string>({
   optionLabel: (option: T) => string;
   unset: string;
   describedBy?: string | undefined;
+  /** No choice possible yet; `unset` then says why. */
+  disabled?: boolean | undefined;
   onChange: (value: T | "") => void;
 }) {
   const id = useId();
@@ -117,8 +122,12 @@ function Select<T extends string>({
         id={id}
         value={value}
         aria-describedby={describedBy}
+        disabled={disabled}
         onChange={(event) => onChange(event.target.value as T | "")}
-        className={cx(controlClass, "cursor-pointer")}
+        className={cx(
+          controlClass,
+          "cursor-pointer disabled:cursor-not-allowed disabled:bg-background disabled:text-muted",
+        )}
       >
         <option value="">{unset}</option>
         {options.map((option) => (
@@ -144,7 +153,14 @@ export function LandingPage({ onStart, verification }: LandingPageProps) {
   const [started, setStarted] = useState(false);
   const [nickname, setNickname] = useState("");
   const [ageGroup, setAgeGroup] = useState<AgeGroup | "">("");
-  const [region, setRegion] = useState<Region | "">("");
+  const [region, setRegionState] = useState<Region | "">("");
+  const [subdivision, setSubdivision] = useState<Subdivision | "">("");
+  // Changing the country clears the subdivision: it belonged to the old one (GEO-02).
+  const setRegion = (next: Region | "") => {
+    setRegionState(next);
+    setSubdivision("");
+  };
+  const subdivisions = useSubdivisionNames(region === "other" ? "" : region, locale);
   const [showNicknameError, setShowNicknameError] = useState(false);
   const consentId = useId();
   const nicknameId = useId();
@@ -157,7 +173,21 @@ export function LandingPage({ onStart, verification }: LandingPageProps) {
     ...(trimmed !== "" && { nickname: trimmed }),
     ...(ageGroup !== "" && { ageGroup }),
     ...(region !== "" && { region }),
+    ...(region !== "" && subdivision !== "" && { subdivision }),
   });
+
+  const subdivisionPlaceholder =
+    region === "" || region === "other"
+      ? region === ""
+        ? copy.subdivisionNeedsCountry
+        : copy.subdivisionNotAvailable
+      : subdivisions.status === "none"
+        ? copy.subdivisionNotAvailable
+        : subdivisions.status === "loading"
+          ? copy.subdivisionLoading
+          : subdivisions.status === "error"
+            ? copy.subdivisionLoadFailed
+            : copy.unset;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -217,22 +247,36 @@ export function LandingPage({ onStart, verification }: LandingPageProps) {
                   </p>
                 )}
               </div>
-              <div className="flex gap-3">
-                <Select
-                  label={copy.ageGroup}
-                  value={ageGroup}
-                  options={AGE_GROUP_OPTIONS}
-                  optionLabel={(option) => ageGroupLabel(option, locale)}
-                  unset={copy.unset}
-                  onChange={setAgeGroup}
-                />
+              <Select
+                label={copy.ageGroup}
+                value={ageGroup}
+                options={AGE_GROUP_OPTIONS}
+                optionLabel={(option) => ageGroupLabel(option, locale)}
+                unset={copy.unset}
+                onChange={setAgeGroup}
+              />
+              {/* Country, then its subdivision: side by side from `sm`, stacked on phones. */}
+              <div className="flex flex-col gap-3 sm:flex-row">
                 <Select
                   label={copy.region}
                   value={region}
-                  options={REGION_OPTIONS}
+                  options={regionOptions(locale)}
                   optionLabel={(option) => regionLabel(option, locale)}
                   unset={copy.unset}
                   onChange={setRegion}
+                />
+                <Select
+                  label={subdivisionFieldLabel(region === "other" ? "" : region, locale)}
+                  value={subdivisions.status === "ready" ? subdivision : ""}
+                  options={subdivisions.status === "ready" ? subdivisions.options : []}
+                  optionLabel={(option) =>
+                    subdivisions.status === "ready"
+                      ? (subdivisions.names.get(option) ?? option)
+                      : option
+                  }
+                  unset={subdivisionPlaceholder}
+                  disabled={subdivisions.status !== "ready"}
+                  onChange={setSubdivision}
                 />
               </div>
             </fieldset>

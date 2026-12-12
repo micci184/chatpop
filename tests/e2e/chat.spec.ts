@@ -52,6 +52,32 @@ test("two independent browsers match, chat in plain text and end the chat", asyn
   await b.expectEnded(ENDED_COPY.partner_left.title);
 });
 
+test("a country and its subdivision reach the partner, named in the partner's language", async ({
+  newUser,
+}) => {
+  const a = await newUser("alice");
+  const b = await newUser("bob");
+  await a.page.goto("/");
+  await a.page.getByLabel("ニックネーム").fill("みかん");
+  await a.page.getByLabel("国・地域").selectOption("JP");
+  const prefecture = a.page.getByRole("combobox", { name: "都道府県" });
+  await expect(prefecture).toBeEnabled();
+  await prefecture.selectOption("JP-47");
+  await a.page.getByRole("button", { name: "はじめる" }).click();
+  await expect(a.heading()).toHaveText(WAITING_COPY.title);
+  await b.start();
+  await a.expectInChat();
+  await b.expectInChat();
+  await expect(b.heading()).toHaveText("みかん");
+  await expect(b.page.getByText(/日本・沖縄県/)).toBeVisible();
+  // Long names still fit on a narrow screen: the line truncates instead of pushing the menu off.
+  await b.page.setViewportSize({ width: 320, height: 640 });
+  await expect(b.page.getByRole("button", { name: "メニュー" })).toBeInViewport();
+  expect(await b.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+    true,
+  );
+});
+
 test("a partner closing the browser ends the chat for the other side", async ({ newUser }) => {
   const a = await newUser("alice");
   const b = await newUser("bob");
@@ -119,7 +145,7 @@ test("opening chatpop in another tab of the same browser takes the session over"
   const ready = await tab.evaluate(
     () =>
       new Promise<string>((resolve, reject) => {
-        const ws = new WebSocket(`${location.origin.replace(/^http/, "ws")}/api/ws?v=5`);
+        const ws = new WebSocket(`${location.origin.replace(/^http/, "ws")}/api/ws?v=6`);
         ws.onmessage = (event) => resolve(JSON.parse(event.data as string).type as string);
         ws.onclose = (event) => reject(new Error(`closed ${event.code}`));
       }),
