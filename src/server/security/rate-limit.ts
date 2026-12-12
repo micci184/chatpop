@@ -30,6 +30,11 @@ export const SessionLimitStateSchema = z.strictObject({
   errors: WindowCountSchema.nullable(),
   /** Protocol violations (`LIMITS.violationRate`). */
   violations: WindowCountSchema.nullable(),
+  /**
+   * Times of the stored `chat.report`s inside the sliding window, oldest first (`LIMITS.reportRate`, I-21).
+   * Defaults to empty so limit state saved before I-21 still parses.
+   */
+  reports: z.array(TimestampSchema).max(LIMITS.reportRate.count).default([]),
   /** Accepted connections (`LIMITS.connectRate`). */
   connects: WindowCountSchema.nullable(),
   /** When the session last left the queue or a chat; starts the requeue cooldown. */
@@ -50,6 +55,7 @@ export interface RateLimitConfig {
   readonly errorReplyRate: Rate;
   readonly violationRate: Rate;
   readonly connectRate: Rate;
+  readonly reportRate: Rate;
   readonly requeueCooldownMs: number;
 }
 
@@ -59,6 +65,7 @@ export const DEFAULT_RATE_LIMITS: RateLimitConfig = {
   errorReplyRate: LIMITS.errorReplyRate,
   violationRate: LIMITS.violationRate,
   connectRate: LIMITS.connectRate,
+  reportRate: LIMITS.reportRate,
   requeueCooldownMs: LIMITS.requeueCooldownMs,
 };
 
@@ -66,6 +73,7 @@ export function emptyLimitState(): SessionLimitState {
   return {
     frames: null,
     sends: [],
+    reports: [],
     errors: null,
     violations: null,
     connects: null,
@@ -150,6 +158,42 @@ export function recordSend(
   return { ...state, sends };
 }
 
+/** The times in `times` still inside a sliding window at `now` (future ones are kept: fail closed). */
+function recent(times: readonly number[], now: number, rate: Rate): number[] {
+  return times.filter((at) => now - at < rate.windowMs);
+}
+
+/** How long until a sliding window over `times` admits one more; `0` if now. */
+function slidingRetryAfterMs(times: readonly number[], now: number, rate: Rate): number {
+  const inWindow = recent(times, now, rate);
+  if (inWindow.length < rate.count) return 0;
+  const oldest = inWindow[inWindow.length - rate.count] as number;
+  return Math.max(1, oldest + rate.windowMs - Math.max(now, oldest));
+}
+
+/**
+ * How long until one more `chat.report` may be stored (`LIMITS.reportRate`, sliding window, I-21); `0` if
+ * now. Checking changes nothing: only stored reports are recorded (`recordReport`), so a repeat for the
+ * same match or a refused report costs nothing.
+ */
+export function reportRetryAfterMs(
+  state: SessionLimitState,
+  now: number,
+  config: RateLimitConfig = DEFAULT_RATE_LIMITS,
+): number {
+  return slidingRetryAfterMs(state.reports, now, config.reportRate);
+}
+
+/** Record a stored `chat.report`; keeps at most `reportRate.count` times. */
+export function recordReport(
+  state: SessionLimitState,
+  now: number,
+  config: RateLimitConfig = DEFAULT_RATE_LIMITS,
+): SessionLimitState {
+  const rate = config.reportRate;
+  return { ...state, reports: [...recent(state.reports, now, rate), now].slice(-rate.count) };
+}
+
 /** Admission of one non-fatal `error` reply (`LIMITS.errorReplyRate`): `send` false means drop it. */
 export function admitErrorReply(
   state: SessionLimitState,
@@ -219,6 +263,7 @@ export function limitStateIdleAt(
   add(state.violations, config.violationRate);
   add(state.connects, config.connectRate);
   for (const at of state.sends) ends.push(at + config.messageRate.windowMs);
+  for (const at of state.reports) ends.push(at + config.reportRate.windowMs);
   if (state.lastQueueExitAt !== null) ends.push(state.lastQueueExitAt + config.requeueCooldownMs);
   return ends.length === 0 ? null : Math.max(...ends);
 }

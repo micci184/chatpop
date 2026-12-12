@@ -181,6 +181,29 @@ export const LIMITS = defineLimits({
   pingIntervalMs: 25_000,
   /** The client treats the connection as lost if no pong arrives within this time (provisional). */
   pongTimeoutMs: 10_000,
+  /**
+   * `chat.report` limit per session (keyed by sessionId, in the I-20 limit state, so it survives
+   * reconnects and new tabs): at most `count` stored reports per sliding `windowMs`; a repeat for the
+   * same match is not counted (provisional, I-21).
+   */
+  reportRate: { count: 5, windowMs: 60 * 60_000 },
+  /** How long a report is kept before the expiry alarm deletes it (provisional; reviewed by I-31 / I-33). */
+  reportTtlMs: 30 * 24 * 60 * 60_000,
+  /**
+   * Most reports kept per reporting session; a further report replaces that session's oldest one, so one
+   * session can never hold more than this share of the store (provisional, I-21).
+   */
+  reportMaxPerSession: 20,
+  /**
+   * Most reports kept at once (all sessions); a further report replaces the oldest one, so a new report is
+   * never refused for lack of space (provisional, I-21).
+   */
+  reportMaxStored: 10_000,
+  /**
+   * Most blocks one session keeps; a further block replaces that session's oldest one, so blocking
+   * never fails and storage stays bounded (I-21). A session needs this many matches to get there.
+   */
+  blockMaxPerSession: 100,
   /** Upper bound on a Turnstile response token accepted by `POST /api/session`. */
   turnstileTokenMaxLength: 2_048,
 } as const);

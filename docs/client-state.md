@@ -91,7 +91,8 @@ If `match.found` arrives after the user pressed cancel (protocol §5), the user'
 
 The client sends `chat.block` / `chat.report` for the current match (chat) or the last match (end screen, while the
 connection lives) and tracks their progress (`sending` → `done` on `chat.blocked` / `chat.reported`, `failed` on a
-rejection). What the server records is I-21.
+rejection, e.g. `rate_limited` for the report limit). What the server records and for how long is in
+architecture.md "Blocks and reports"; the report dialog states the same (`REPORT_COPY.disclosure`).
 
 ## Privacy
 
