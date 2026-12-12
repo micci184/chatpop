@@ -88,16 +88,42 @@ export const NON_TEXT_CONTRAST_PAIRS: readonly ContrastPair[] = [
 export const MIN_TEXT_CONTRAST = 4.5;
 export const MIN_NON_TEXT_CONTRAST = 3;
 
+const stripComments = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
+
+/** The first top-level `:root { … }` block: its body and where it sits in the comment-free CSS. */
+function firstRootBlock(css: string): { body: string; start: number; end: number } | null {
+  const match = /:root\s*\{([^}]*)\}/.exec(css);
+  if (!match) return null;
+  return { body: match[1] ?? "", start: match.index, end: match.index + match[0].length };
+}
+
 /** Declarations of the first `:root { … }` block, by custom property name. */
 export function parseRootTokens(css: string): Map<string, string> {
-  const withoutComments = css.replace(/\/\*[\s\S]*?\*\//g, "");
-  const root = /:root\s*\{([^}]*)\}/.exec(withoutComments)?.[1] ?? "";
+  const body = firstRootBlock(stripComments(css))?.body ?? "";
   const tokens = new Map<string, string>();
-  for (const match of root.matchAll(/(--[A-Za-z0-9-]+)\s*:\s*([^;]+);/g)) {
+  for (const match of body.matchAll(/(--[A-Za-z0-9-]+)\s*:\s*([^;]+);/g)) {
     const [, name = "", value = ""] = match;
     tokens.set(name, value.trim().replace(/\s+/g, " "));
   }
   return tokens;
+}
+
+/**
+ * Color tokens declared anywhere but the first `:root` block: a second `:root`, a media query
+ * (`prefers-color-scheme: dark`, …) or another selector. The browser would apply them over the
+ * checked values, so contrast could no longer be guaranteed; themes must define colors once.
+ * (Other tokens may be redefined, e.g. the motion tokens under `prefers-reduced-motion`.)
+ */
+export function colorRedefinitions(css: string): string[] {
+  const clean = stripComments(css);
+  const root = firstRootBlock(clean);
+  const found = new Set<string>();
+  for (const match of clean.matchAll(/(--color-[A-Za-z0-9-]+)\s*:/g)) {
+    const at = match.index;
+    if (root && at >= root.start && at < root.end) continue;
+    found.add(match[1] ?? "");
+  }
+  return [...found];
 }
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
@@ -139,6 +165,7 @@ export interface ThemeReport {
 
 /**
  * Checks a theme stylesheet: every palette token is `#rrggbb`, every role and layout token exists,
+ * colors are defined only in the first `:root` block (so the checked values are the ones applied),
  * and every contrast pair in use meets WCAG 2.2 AA.
  */
 export function checkTheme(css: string): ThemeReport {
@@ -158,6 +185,11 @@ export function checkTheme(css: string): ThemeReport {
   }
   for (const name of LAYOUT_TOKENS) {
     if (!tokens.has(name)) problems.push(`${name} is missing`);
+  }
+  for (const name of colorRedefinitions(css)) {
+    problems.push(
+      `${name} is redefined outside the first :root block (define colors once; contrast is checked there)`,
+    );
   }
 
   const check = (pairs: readonly ContrastPair[], min: number) => {

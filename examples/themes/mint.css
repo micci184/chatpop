@@ -2,7 +2,7 @@
  *
  * Shows that a rebrand is a stylesheet swap: the same tokens as public/assets/theme.css with another
  * palette that still passes every WCAG 2.2 AA pair the screens use (checked by `checkTheme`,
- * src/config/theme.ts, and by tests/unit/client/theme.test.ts). To try it, copy it to
+ * src/config/theme.ts, and by tests/unit/client/branding.test.ts). To try it, copy it to
  * public/assets/themes/mint.css and set THEME.stylesheet to "/assets/themes/mint.css"
  * (docs/customization.md).
  */

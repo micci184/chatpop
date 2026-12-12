@@ -18,19 +18,73 @@ export interface BrandHeadInput {
   theme: { stylesheet: string; themeColorToken: string };
   /** Contents of the theme stylesheet. */
   themeCss: string;
+  /**
+   * Reads a brand asset by its served path (`/assets/…`, i.e. a file under `public/`): its text, or
+   * null when the file does not exist. When given, the logo and icons must exist and an SVG logo's
+   * viewBox must match `logo.width` / `logo.height`. The build always passes it (vite.config.ts).
+   */
+  readAsset?: ((path: string) => string | null) | undefined;
+}
+
+/**
+ * Problems with the brand's files: a logo or icon that does not exist (a typo would otherwise build
+ * fine and break the `<img>` / favicon in production), or an SVG logo whose viewBox size differs from
+ * `logo.width` / `logo.height` (the rendered aspect ratio would be wrong).
+ */
+export function checkBrandAssets(
+  branding: BrandingInput,
+  readAsset: (path: string) => string | null,
+): string[] {
+  const problems: string[] = [];
+  const files: [string, string][] = [
+    ["logo.src", branding.logo.src],
+    ["icons.svg", branding.icons.svg],
+    ["icons.ico", branding.icons.ico],
+    ["icons.png", branding.icons.png],
+  ];
+  for (const [field, path] of files) {
+    const content = readAsset(path);
+    if (content === null) {
+      problems.push(`BRANDING.${field}: ${path} does not exist under public/`);
+      continue;
+    }
+    if (field === "logo.src" && path.endsWith(".svg")) {
+      const viewBox = /<svg\b[^>]*\bviewBox="([^"]+)"/.exec(content)?.[1];
+      const [, , width, height] = (viewBox ?? "")
+        .trim()
+        .split(/[\s,]+/)
+        .map(Number);
+      if (width !== branding.logo.width || height !== branding.logo.height) {
+        problems.push(
+          `BRANDING.logo: width/height ${branding.logo.width}×${branding.logo.height} do not match ` +
+            `the SVG viewBox ${viewBox ?? "(none)"}`,
+        );
+      }
+    }
+  }
+  return problems;
 }
 
 /**
  * The `<head>` tags that depend on the brand: title, description, theme color, icons and the theme
- * stylesheet. Values are HTML-escaped. Throws when the theme breaks its contract (`checkTheme`), so
- * the build fails instead of shipping a theme with missing tokens or insufficient contrast.
+ * stylesheet. Values are HTML-escaped. Throws when the theme breaks its contract (`checkTheme`) or a
+ * brand file is missing (`checkBrandAssets`), so the build fails instead of shipping a theme with
+ * missing tokens or insufficient contrast, or a broken logo / favicon.
  */
-export function renderBrandHead({ branding, theme, themeCss }: BrandHeadInput): string {
+export function renderBrandHead({ branding, theme, themeCss, readAsset }: BrandHeadInput): string {
   if (
     !/^\/assets\/[A-Za-z0-9._/-]+\.css$/.test(theme.stylesheet) ||
     theme.stylesheet.includes("..")
   ) {
     throw new Error(`THEME.stylesheet must be /assets/<file>.css, got "${theme.stylesheet}"`);
+  }
+  if (readAsset) {
+    const assetProblems = checkBrandAssets(branding, readAsset);
+    if (assetProblems.length > 0) {
+      throw new Error(
+        `Brand assets are invalid:\n- ${assetProblems.join("\n- ")}\nSee docs/customization.md.`,
+      );
+    }
   }
   const report = checkTheme(themeCss);
   if (report.problems.length > 0) {

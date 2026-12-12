@@ -2,6 +2,9 @@ import { z } from "zod";
 import { describeIssues } from "./validation";
 
 const MINUTE = 60_000;
+
+/** Frames besides messages and typing a client may send in one frameRate window (join, cancel, leave, block, report…). */
+const FRAME_RATE_SLACK = 4;
 const HOUR = 60 * MINUTE;
 
 /** A finite integer in `[min, max]`; `Infinity`, `NaN` and fractions are rejected by `z.int()`. */
@@ -22,7 +25,8 @@ export const LimitsSchema = z
     messageMaxLineBreaks: int(0, 200),
     frameMaxBytes: int(1_024, 64 * 1_024),
     messageRate: rate(100),
-    requeueCooldownMs: int(0, MINUTE),
+    /** At least 1 s: 0 would turn the requeue protection off. */
+    requeueCooldownMs: int(1_000, MINUTE),
     frameRate: rate(1_000),
     errorReplyRate: rate(100),
     violationRate: rate(1_000),
@@ -67,6 +71,20 @@ export const LimitsSchema = z
     }
     if (l.queueMaxLength > l.maxConnections) {
       issue("queueMaxLength", "cannot exceed maxConnections");
+    }
+    // A well-behaved client must never hit the frame limit (going over it counts as a violation and
+    // ends in 4008): in any frameRate window it may send messageRate's worst-case burst, a typing
+    // update every typingMinIntervalMs, and a few queue / leave / safety events.
+    const window = l.frameRate.windowMs;
+    const maxMessages = l.messageRate.count * Math.ceil(window / l.messageRate.windowMs);
+    const maxTyping = Math.ceil(window / l.typingMinIntervalMs) + 1;
+    const needed = maxMessages + maxTyping + FRAME_RATE_SLACK;
+    if (l.frameRate.count < needed) {
+      issue(
+        "frameRate",
+        `count ${l.frameRate.count} per ${window} ms is below what a normal client may send ` +
+          `(${maxMessages} messages + ${maxTyping} typing + ${FRAME_RATE_SLACK} other = ${needed})`,
+      );
     }
   });
 

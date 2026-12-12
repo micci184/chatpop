@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { cloudflare } from "@cloudflare/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
@@ -36,8 +36,9 @@ function securityHeaders(): Plugin {
 
 /**
  * Brand and theme (I-25, docs/customization.md): fills index.html's head from src/config/branding.ts
- * and src/config/theme.ts, after checking the theme stylesheet (tokens, WCAG 2.2 AA contrast). A theme
- * that breaks the contract fails the dev server and the build.
+ * and src/config/theme.ts, after checking the theme stylesheet (tokens, WCAG 2.2 AA contrast) and that
+ * the logo and icons exist under public/. A theme or brand file that breaks this fails the dev server
+ * and the build.
  */
 function brandHead(): Plugin {
   return {
@@ -45,11 +46,14 @@ function brandHead(): Plugin {
     transformIndexHtml: {
       order: "pre",
       handler(html) {
-        const themeCss = readFileSync(
-          fileURLToPath(new URL(`./public${THEME.stylesheet}`, import.meta.url)),
-          "utf8",
-        );
-        return injectBrandHead(html, { branding: BRANDING, theme: THEME, themeCss });
+        const publicFile = (path: string) =>
+          fileURLToPath(new URL(`./public${path}`, import.meta.url));
+        const readAsset = (path: string) => {
+          const file = publicFile(path);
+          return existsSync(file) ? readFileSync(file, "latin1") : null;
+        };
+        const themeCss = readFileSync(publicFile(THEME.stylesheet), "utf8");
+        return injectBrandHead(html, { branding: BRANDING, theme: THEME, themeCss, readAsset });
       },
     },
   };

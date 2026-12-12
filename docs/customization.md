@@ -47,6 +47,9 @@ A theme must define (on `:root`):
   `-danger`, `-on-primary`;
 - role tokens `--color-border`, `--color-focus`, `--color-scrim` (may reference the palette with `var()`);
 - the spacing, radius, shadow, type, motion and layout tokens listed in `LAYOUT_TOKENS`;
+- colors (`--color-*`) defined only in the first `:root` block: a redefinition in a later `:root`, a media
+  query such as `prefers-color-scheme: dark` or another selector is refused, because the browser would apply
+  it over the checked values (other tokens may be redefined, e.g. motion under `prefers-reduced-motion`);
 - WCAG 2.2 AA for every pair the screens use (`TEXT_CONTRAST_PAIRS` at 4.5:1, `NON_TEXT_CONTRAST_PAIRS` at
   3:1, with where each pair appears). This is the "warning" the plan asked for: a theme that fails is
   refused by the build with the failing pairs and ratios, rather than shipped.
@@ -56,6 +59,9 @@ A theme must define (on `:root`):
 1. copy it to `public/assets/themes/mint.css`;
 2. set `THEME.stylesheet` to `"/assets/themes/mint.css"` in `src/config/theme.ts`;
 3. run `pnpm dev` or `pnpm build`; problems are listed if the theme breaks the contract.
+
+The build also checks that `BRANDING.logo.src` and every `BRANDING.icons.*` file exists under `public/`, and
+that an SVG logo's viewBox size equals `logo.width` × `logo.height`.
 
 `THEME.themeColorToken` picks the token used for `<meta name="theme-color">` (default `background`).
 
@@ -75,7 +81,10 @@ changing it means adding a pinned font package (docs/dependencies.md).
 - combinations must make sense: a frame fits the longest message (`frameMaxBytes ≥ 4 × messageMaxCodePoints
   + 256`), `typingIntervalToleranceMs < typingMinIntervalMs < typingTtlMs`, `pongTimeoutMs < pingIntervalMs`,
   `queueTimeoutMs < sessionTtlMs`, `queueMaxLength ≤ maxConnections`, `messageMaxLineBreaks <
-  messageMaxCodePoints`.
+  messageMaxCodePoints`, and `frameRate` leaves room for a normal client: in one `frameRate` window, the
+  worst-case `messageRate` burst plus a typing update every `typingMinIntervalMs` plus 4 other frames, so
+  legitimate users are never cut off with `policy_violation`. `requeueCooldownMs` is at least 1 s (0 would
+  turn the protection off).
 
 The exact bounds are in `src/config/limits.ts`. Values marked provisional are finalized by load testing
 (I-24); changing a limit can change the protocol's behaviour for clients (docs/protocol.md §8).

@@ -12,11 +12,12 @@ import {
 } from "../../../src/config/branding";
 import {
   BRAND_HEAD_MARKER,
+  checkBrandAssets,
   injectBrandHead,
   renderBrandHead,
 } from "../../../src/config/document-head";
 import { defineLimits, LIMITS, type LimitsInput, LimitsSchema } from "../../../src/config/limits";
-import { checkTheme, THEME } from "../../../src/config/theme";
+import { checkTheme, colorRedefinitions, THEME } from "../../../src/config/theme";
 
 describe("limits", () => {
   it("the shipped limits pass the schema", () => {
@@ -31,6 +32,7 @@ describe("limits", () => {
     ["not a number", { queueMaxLength: Number.NaN }, "queueMaxLength"],
     ["a fraction", { requeueCooldownMs: 1.5 }, "requeueCooldownMs"],
     ["negative", { requeueCooldownMs: -1 }, "requeueCooldownMs"],
+    ["a requeue cooldown of 0 (protection off)", { requeueCooldownMs: 0 }, "requeueCooldownMs"],
     ["a zero rate", { messageRate: { count: 0, windowMs: 10_000 } }, "messageRate.count"],
     ["an extreme rate", { frameRate: { count: 1_000_000, windowMs: 1_000 } }, "frameRate.count"],
     ["a 1 ms window", { connectRate: { count: 10, windowMs: 1 } }, "connectRate.windowMs"],
@@ -64,9 +66,29 @@ describe("limits", () => {
       { queueTimeoutMs: 3_600_000, sessionTtlMs: 3_600_000 },
       "queueTimeoutMs",
     ],
+    [
+      "a frame rate below the message rate a client may use",
+      { messageRate: { count: 100, windowMs: 10_000 }, frameRate: { count: 40, windowMs: 10_000 } },
+      "frameRate",
+    ],
+    [
+      "a short frame window that a message burst overruns",
+      { frameRate: { count: 10, windowMs: 1_000 } },
+      "frameRate",
+    ],
   ])("rejects inconsistent limits: %s", (_name, change, path) => {
     const result = LimitsSchema.safeParse(withChange(change));
     expect(result.error?.issues.map((i) => i.path.join("."))).toEqual([path]);
+  });
+
+  it("accepts a frame rate with room for messages, typing and other events", () => {
+    // 10 messages + 6 typing updates + 4 others = 20 frames per 10 s window.
+    expect(
+      LimitsSchema.safeParse(withChange({ frameRate: { count: 20, windowMs: 10_000 } })).success,
+    ).toBe(true);
+    expect(
+      LimitsSchema.safeParse(withChange({ frameRate: { count: 19, windowMs: 10_000 } })).success,
+    ).toBe(false);
   });
 
   it("defineLimits throws a readable error and returns valid limits unchanged", () => {
@@ -161,6 +183,24 @@ describe("theme", () => {
     expect(checkTheme(mintTheme).problems).toEqual([]);
   });
 
+  it("lets non-color tokens be redefined later (reduced motion), but not colors", () => {
+    expect(defaultTheme).toMatch(/prefers-reduced-motion[\s\S]*:root/);
+    expect(colorRedefinitions(defaultTheme)).toEqual([]);
+  });
+
+  it.each([
+    [
+      "a dark-mode media query",
+      "@media (prefers-color-scheme: dark) { :root { --color-muted: #FFF0F8; } }",
+    ],
+    ["a second :root block", ":root { --color-text: #FFE0F0; }"],
+    ["another selector", "body { --color-primary: #FFD0E8; }"],
+  ])("refuses colors redefined in %s, which the browser would apply unchecked", (_name, extra) => {
+    const { problems } = checkTheme(`${defaultTheme}\n${extra}\n`);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toMatch(/^--color-[a-z]+ is redefined outside the first :root block/);
+  });
+
   it("reports missing tokens, non-hex palette colors and failing contrast", () => {
     const broken = defaultTheme
       .replace(/--color-accent:[^;]+;/, "")
@@ -211,6 +251,49 @@ describe("page head", () => {
     expect(head).toContain('<meta name="theme-color" content="#B9EEDB" />');
     expect(head).toContain('href="/assets/themes/mint.css"');
     expect(head).not.toContain("chatpop");
+  });
+
+  describe("brand assets", () => {
+    const files: Record<string, string> = {
+      "/assets/logo.svg": logoSvg,
+      "/assets/favicon.svg": "<svg/>",
+      "/assets/favicon.ico": "ico",
+      "/assets/favicon.png": "png",
+    };
+    const readAsset = (path: string) => files[path] ?? null;
+
+    it("accepts the default logo and icons", () => {
+      expect(checkBrandAssets(BRANDING, readAsset)).toEqual([]);
+    });
+
+    it("reports a missing logo or icon (e.g. a typo)", () => {
+      const typo = {
+        ...BRANDING,
+        logo: { ...BRANDING.logo, src: "/assets/logo-typo-x7q.svg" },
+        icons: { ...BRANDING.icons, png: "/assets/favicon-typo-x7q.png" },
+      };
+      expect(checkBrandAssets(typo, readAsset)).toEqual([
+        "BRANDING.logo.src: /assets/logo-typo-x7q.svg does not exist under public/",
+        "BRANDING.icons.png: /assets/favicon-typo-x7q.png does not exist under public/",
+      ]);
+    });
+
+    it("reports an SVG logo whose viewBox does not match width / height", () => {
+      const wrongSize = { ...BRANDING, logo: { ...BRANDING.logo, width: 400 } };
+      expect(checkBrandAssets(wrongSize, readAsset)).toEqual([
+        expect.stringMatching(
+          /^BRANDING\.logo: width\/height 400×105 do not match the SVG viewBox/,
+        ),
+      ]);
+    });
+
+    it("makes the head refuse to render when a brand file is missing", () => {
+      const input = { branding: BRANDING, theme: THEME, themeCss: defaultTheme };
+      expect(renderBrandHead({ ...input, readAsset })).toContain("<title>chatpop</title>");
+      expect(() => renderBrandHead({ ...input, readAsset: () => null })).toThrow(
+        /Brand assets are invalid[\s\S]*logo\.src/,
+      );
+    });
   });
 
   it("refuses a theme that breaks the contract or a stylesheet outside /assets", () => {
