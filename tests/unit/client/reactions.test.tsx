@@ -204,7 +204,7 @@ describe("reaction store", () => {
     store.receive({ v, type: "chat.ended", matchId: OTHER_MATCH, reason: "left" });
     expect(store.getSnapshot().active).toHaveLength(2);
     store.receive({ v, type: "chat.ended", matchId: MATCH, reason: "partner_left" });
-    expect(store.getSnapshot()).toEqual({ active: [], waiting: false });
+    expect(store.getSnapshot()).toMatchObject({ active: [], waiting: false });
     expect(vi.getTimerCount()).toBe(0);
     store.receive(partner(2));
     expect(store.react("pop")).toBe(false);

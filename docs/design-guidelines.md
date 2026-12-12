@@ -30,7 +30,7 @@ ui-reference.pngはUIの完成イメージ。ただし下部の3つの特長ア�
 ## POP Reactions
 
 仕様の正は docs/pop-reactions-plan.md。デザイン上の要点:
-- 入力欄の上に Good（ThumbsUp）・Heart（Heart）・Laugh（Laugh）・Celebrate（PartyPopper）・POP（Zap）の5ボタン（3種類で実装済み、5種類はREACT-05）。Lucideのアウトライン、24px、線1.8、Ink（primary）。
+- 入力欄の上に Good（ThumbsUp）・Heart（Heart）・Laugh（Laugh）・Celebrate（PartyPopper）・POP（Zap）の5ボタン。Lucideのアウトライン、24px、線1.8、Ink（primary）。
 - 通常時はグレー（accent）の正円、ホバー・押下・浮上する円は Brand。リアクションごとの色（赤・ピンク）は使わない。
 - 浮上はチャット表示領域の右下から上へ、transform と opacity のみ。全画面・紙吹雪・点滅・効果音・振動はなし。
   同時に出るものは左へ64pxずつずらし（右下から 0・−64・−128px）、円が重ならない。

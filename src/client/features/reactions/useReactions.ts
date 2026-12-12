@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ClientEvent, MatchId } from "../../../shared/types";
 import { useReducedMotion } from "../../hooks/useReducedMotion";
+import { receivedReactionsShown, setReceivedReactionsShown } from "./preference";
 import { createReactionStore, type ReactionStore } from "./store";
 
 /**
@@ -19,6 +20,8 @@ export function useReactions(matchId: MatchId, send: (event: ClientEvent) => voi
       matchId,
       send: (event) => sendRef.current(event),
       reducedMotion: () => reducedRef.current,
+      showReceived: receivedReactionsShown(),
+      onShowReceivedChange: setReceivedReactionsShown,
     }),
   );
   useEffect(() => {

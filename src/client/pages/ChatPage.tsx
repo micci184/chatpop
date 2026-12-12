@@ -139,6 +139,7 @@ export function ChatPage({
           onReport={() => setReportOpen(true)}
           blockStatus={blockStatus}
           reportStatus={reportStatus}
+          reactions={reactions}
         />
         <SafetyNotice reportStatus={reportStatus} blockStatus={blockStatus} />
         <MessageList
@@ -149,7 +150,7 @@ export function ChatPage({
         />
         {reactions && <ReactionBar store={reactions} />}
         <Composer onSend={onSend} onTyping={onTyping} />
-        <ChatAnnouncer messages={messages} />
+        <ChatAnnouncer messages={messages} reactions={reactions} />
         <BlockDialog
           open={blockOpen && canStartSafetyAction(blockStatus)}
           chatActive
