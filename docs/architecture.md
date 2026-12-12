@@ -45,7 +45,8 @@ flowchart TD
 Workers-only APIs.
 
 **Why limits live in `src/config/limits.ts`:** the plan's layout puts limits in `src/config` (next to branding and
-theme), which is already shared by both builds; deployers customizing their instance look there. `src/shared`
+theme), which is already shared by both builds; deployers customizing their instance look there
+([customization.md](customization.md)). `src/shared`
 imports from it, never the other way round.
 
 ## Server-side state

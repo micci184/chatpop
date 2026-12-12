@@ -1,7 +1,12 @@
+import { existsSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { cloudflare } from "@cloudflare/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
+import { BRANDING } from "./src/config/branding";
+import { injectBrandHead } from "./src/config/document-head";
+import { THEME } from "./src/config/theme";
 import { devDocumentHeaders } from "./src/server/security/dev-headers";
 import { renderHeadersFile } from "./src/server/security/headers";
 
@@ -29,11 +34,36 @@ function securityHeaders(): Plugin {
   };
 }
 
+/**
+ * Brand and theme (I-25, docs/customization.md): fills index.html's head from src/config/branding.ts
+ * and src/config/theme.ts, after checking the theme stylesheet (tokens, WCAG 2.2 AA contrast) and that
+ * the logo and icons exist under public/. A theme or brand file that breaks this fails the dev server
+ * and the build.
+ */
+function brandHead(): Plugin {
+  return {
+    name: "chatpop:brand-head",
+    transformIndexHtml: {
+      order: "pre",
+      handler(html) {
+        const publicFile = (path: string) =>
+          fileURLToPath(new URL(`./public${path}`, import.meta.url));
+        const readAsset = (path: string) => {
+          const file = publicFile(path);
+          return existsSync(file) ? readFileSync(file, "latin1") : null;
+        };
+        const themeCss = readFileSync(publicFile(THEME.stylesheet), "utf8");
+        return injectBrandHead(html, { branding: BRANDING, theme: THEME, themeCss, readAsset });
+      },
+    },
+  };
+}
+
 // The Cloudflare plugin runs the Worker in workerd during `vite dev`,
 // so the SPA and the API share one origin locally as they do in production.
 export default defineConfig(({ command }) => ({
   // Only the dev server's Worker may pick the relaxed policy (src/server/index.ts). Keyed on the command,
   // not on the mode or NODE_ENV, so no build can ever ship it.
   define: { __CHATPOP_DEV_SERVER__: JSON.stringify(command === "serve") },
-  plugins: [react(), tailwindcss(), cloudflare(), securityHeaders()],
+  plugins: [brandHead(), react(), tailwindcss(), cloudflare(), securityHeaders()],
 }));

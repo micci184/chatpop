@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { documentTitle } from "../../config/branding";
 import { Button } from "../components";
 import {
   CANCELLED_COPY,
@@ -126,7 +127,7 @@ export function WaitingPage({
   const actionsRef = useRef<HTMLDivElement>(null);
   const content = contentFor(state, { onCancel, onRetry });
   const cancelling = state.status === "waiting" && state.cancelling;
-  useDocumentTitle(`${content.title} | chatpop`);
+  useDocumentTitle(documentTitle(content.title));
 
   // The live region starts empty: on arrival the shell focuses the heading, which already reads
   // the state, so a filled region would be read a second time. Only later changes are announced.
