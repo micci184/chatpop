@@ -17,9 +17,8 @@ Sources of truth: `AGENTS.md` (rules), `docs/threat-model.md`, `docs/protocol.md
 1. **Nothing exploitable goes public.** Do not write vulnerability details, reproduction steps, payloads,
    bypasses of limits, concrete abuse thresholds framed as bypasses, secrets, account or environment
    identifiers into GitHub issues, PR descriptions, review comments, commit messages, docs or code comments.
-2. **Report privately.** Tell the operator in this chat. Point to the private path: `SECURITY.md` once it
-   exists (I-29), and GitHub Private Vulnerability Reporting on the repository ("Security" tab → "Report a
-   vulnerability"). If private reporting is not enabled yet, say so and suggest that the operator enable it in
+2. **Report privately.** Tell the operator in this chat. Point to the private path in `SECURITY.md`:
+   GitHub Private Vulnerability Reporting on the repository ("Security" tab → "Report a vulnerability"). If private reporting is not enabled yet, say so and suggest that the operator enable it in
    the repository settings (their decision); until then the finding stays in this chat. Do not open a public
    issue for it, even a vague one, unless the operator decides to after the fix ships.
 3. **Public wording, when a fix is public.** A fixing PR or commit describes the change neutrally

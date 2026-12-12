@@ -1,6 +1,6 @@
 {
   // Node-side code: tool configs, tests that drive workerd from Node (Wrangler test harness), and the
-  // tests that read the repository with node:fs (Agent Skills check, static log audit).
+  // tests that read the repository with node:fs (Agent Skills check, static log audit, OSS docs check).
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "lib": ["ES2023"],
@@ -12,6 +12,7 @@
     "tests/integration/routing",
     "tests/unit/skills.test.ts",
     "tests/unit/log-audit.test.ts",
+    "tests/unit/oss-docs.test.ts",
     "scripts"
   ]
 }

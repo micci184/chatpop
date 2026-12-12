@@ -2,6 +2,7 @@
   "name": "chatpop",
   "version": "0.0.0",
   "private": true,
+  "license": "MIT",
   "description": "Anonymous random chat on Cloudflare Workers — No names. Just vibes.",
   "type": "module",
   "packageManager": "pnpm@11.9.0",

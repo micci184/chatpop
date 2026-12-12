@@ -1,0 +1,9 @@
+# Issue forms for this public repository. Security problems are never reported through an issue (SECURITY.md).
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability (private)
+    url: https://github.com/micci184/chatpop/security/advisories/new
+    about: Report vulnerabilities privately through GitHub Private Vulnerability Reporting. Never in a public issue.
+  - name: Security policy
+    url: https://github.com/micci184/chatpop/blob/main/SECURITY.md
+    about: What to report, what is in scope, and what to do if private reporting is not available.
