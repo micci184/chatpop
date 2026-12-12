@@ -11,7 +11,8 @@ truth for matching; the client only shows what server events, connection ends an
 | Preflight | `src/client/features/session/checkSession.ts` | `GET /api/session` before a reconnect: `valid` / `invalid` / `unavailable` / `failed`. |
 | State machine | `src/client/features/session/flow.ts` | Pure `flowReducer`: one `FlowState` per screen (`landing`, `waiting`, `chat`, `ended`, `error`). Reuses `matchingReducer` (I-14) for the waiting screen. |
 | Owner | `src/client/features/session/useChatFlow.ts` | Holds the connection and the state, routes events, turns intents into client events, runs the cooldown / retry timers. |
-| Chat wiring | `src/client/features/session/ChatScreen.tsx` | `useChatController` (I-15) + `ChatPage`, keyed by `matchId`. |
+| Chat wiring | `src/client/features/session/ChatScreen.tsx` | `useChatController` (I-15) + `ChatPage`, keyed by `matchId`. Routes `chat.reacted` / `chat.reaction` / errors for `chat.react` to the reactions, `chat.ended` to both. |
+| POP Reactions | `src/client/features/reactions/` | One store per match (`store.ts`, `useReactions`), outside React state so a reaction re-renders only `ReactionBar` and `ReactionOverlay`, never the message list. Draws an own reaction only on `chat.reacted`, a partner's once per `reactionId` (bounded id set per match), at most `LIMITS.reactionMaxConcurrent` at once (extra dropped, never queued). The buttons wait `reactionMinIntervalMs` and the `reactionRate` window by the local clock, and `retryAfterMs` after `rate_limited`; nothing is re-sent, stored or logged, and `chat.ended` / unmount clears every node and timer. |
 | Shell | `src/client/App.tsx` | Renders the page for the current `FlowState`; pages stay props-only. |
 
 ## States

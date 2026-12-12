@@ -1,4 +1,12 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  memo,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Bubble, Button } from "../../components";
 import { useReducedMotion } from "../../hooks/useReducedMotion";
 import { type Localized, useCopy } from "../../i18n/locale";
@@ -9,6 +17,8 @@ export interface MessageListProps {
   messages: readonly ChatMessage[];
   partnerTyping: boolean;
   onRetry: (key: string) => void;
+  /** A layer drawn over the list without taking part in its layout (the reaction overlay). */
+  overlay?: ReactNode;
 }
 
 /** Shown at the top of every conversation (the landing page links the Terms that hold the full rules). */
@@ -139,7 +149,7 @@ const MessageRow = memo(function MessageRow({
  * The conversation. Follows new messages only while the user is at the bottom; when they are
  * reading history, the position is kept and a "new messages" button appears instead.
  */
-export function MessageList({ messages, partnerTyping, onRetry }: MessageListProps) {
+export function MessageList({ messages, partnerTyping, onRetry, overlay }: MessageListProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
   const lastKey = useRef<string | undefined>(undefined);
@@ -265,6 +275,7 @@ export function MessageList({ messages, partnerTyping, onRetry }: MessageListPro
           </p>
         )}
       </section>
+      {overlay}
 
       {unread > 0 && (
         <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">

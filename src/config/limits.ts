@@ -62,6 +62,10 @@ export const LimitsSchema = z
     reactionMinIntervalMs: int(100, 10_000),
     /** Network jitter allowed on that gap; must leave a positive interval. */
     reactionIntervalToleranceMs: int(0, 10_000),
+    /** Reaction animations on screen at once (sent + received); extra ones are dropped. */
+    reactionMaxConcurrent: int(1, 10),
+    /** Length of one reaction animation: long enough to see, short enough not to pile up. */
+    reactionAnimationMs: int(600, 3_000),
   })
   .superRefine((l, ctx) => {
     const issue = (path: string, message: string) =>
@@ -250,6 +254,10 @@ export const LIMITS = defineLimits({
    * brings two reactions closer together on arrival. Clients still wait `reactionMinIntervalMs`.
    */
   reactionIntervalToleranceMs: 200,
+  /** Client only: reaction animations at once, sent and received together (plan §7). */
+  reactionMaxConcurrent: 3,
+  /** Client only: the longest reaction animation (plan §4; `pop` is a little shorter). */
+  reactionAnimationMs: 1_500,
 } as const);
 
 export type Limits = typeof LIMITS;

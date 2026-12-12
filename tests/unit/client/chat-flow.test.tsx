@@ -402,3 +402,61 @@ describe("errors and reconnecting", () => {
     expect(socket.closedByClient).toBe(1000);
   });
 });
+
+describe("POP reactions (#83)", () => {
+  it("sends a reaction for the current match and draws both sides' reactions from the socket", async () => {
+    const { user, socket } = await startChatFlow();
+    await matchInto(socket, MATCH_A);
+    await user.click(screen.getByRole("button", { name: "Goodを送る" }));
+    const react = socket.events().find((e) => e.type === "chat.react");
+    expect(react).toMatchObject({ type: "chat.react", matchId: MATCH_A, reaction: "good" });
+    if (react?.type !== "chat.react") throw new Error("no chat.react");
+    // Nothing is drawn before the server accepts it.
+    expect(document.querySelectorAll("[data-reaction]")).toHaveLength(0);
+    server(
+      socket,
+      {
+        v,
+        type: "chat.reacted",
+        matchId: MATCH_A,
+        clientReactionId: react.clientReactionId,
+        reaction: "good",
+        sentAt: Date.now(),
+      },
+      {
+        v,
+        type: "chat.reaction",
+        matchId: MATCH_A,
+        reactionId: "00000000-0000-4000-8000-000000000001",
+        reaction: "heart",
+        sentAt: Date.now(),
+      },
+    );
+    expect(
+      [...document.querySelectorAll("[data-reaction]")].map((n) => n.getAttribute("data-reaction")),
+    ).toEqual(["good", "heart"]);
+    // The conversation is untouched by reactions.
+    expect(screen.queryByText("good")).toBeNull();
+  });
+
+  it("delivers reactions that arrive during the match transition and clears them when the chat ends", async () => {
+    const { socket } = await startChatFlow();
+    server(
+      socket,
+      { v, type: "match.found", matchId: MATCH_A, partner: {} },
+      {
+        v,
+        type: "chat.reaction",
+        matchId: MATCH_A,
+        reactionId: "00000000-0000-4000-8000-000000000002",
+        reaction: "pop",
+        sentAt: Date.now(),
+      },
+    );
+    await screen.findByRole("heading", { level: 1, name: "匿名の相手" });
+    expect(document.querySelectorAll('[data-reaction="pop"]')).toHaveLength(1);
+    server(socket, { v, type: "chat.ended", matchId: MATCH_A, reason: "partner_left" });
+    await waitFor(() => expect(document.querySelectorAll("[data-reaction]")).toHaveLength(0));
+    expect(screen.queryByRole("button", { name: "Goodを送る" })).toBeNull();
+  });
+});

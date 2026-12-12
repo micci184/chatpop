@@ -1,0 +1,129 @@
+/*
+ * POP Reactions (plan §4): a lime circle with an ink outline icon rises from the lower right and fades.
+ * Only `transform` and `opacity` change. Lengths come from the store (`--reaction-ms`), the lane from
+ * `--reaction-x`. Per kind: Good bounces in, Heart pulses gently, POP pops in snappier and rises faster.
+ */
+
+@keyframes reaction-good {
+  0% {
+    opacity: 0;
+    transform: translate(var(--reaction-x), 0) scale(0.6);
+  }
+  15% {
+    opacity: 1;
+    transform: translate(var(--reaction-x), -16px) scale(1.08);
+  }
+  25% {
+    transform: translate(var(--reaction-x), -28px) scale(1);
+  }
+  65% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--reaction-x), -140px) scale(1);
+  }
+}
+
+@keyframes reaction-heart {
+  0% {
+    opacity: 0;
+    transform: translate(var(--reaction-x), 0) scale(1);
+  }
+  15% {
+    opacity: 1;
+  }
+  30% {
+    transform: translate(var(--reaction-x), -36px) scale(1.06);
+  }
+  45% {
+    transform: translate(var(--reaction-x), -56px) scale(1);
+  }
+  65% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--reaction-x), -140px) scale(1);
+  }
+}
+
+@keyframes reaction-pop {
+  0% {
+    opacity: 0;
+    transform: translate(var(--reaction-x), 0) scale(0.4);
+  }
+  12% {
+    opacity: 1;
+    transform: translate(var(--reaction-x), -16px) scale(1.15);
+  }
+  20% {
+    transform: translate(var(--reaction-x), -28px) scale(1);
+  }
+  60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--reaction-x), -170px) scale(1);
+  }
+}
+
+.reaction-float {
+  opacity: 0;
+  animation-duration: var(--reaction-ms);
+  animation-timing-function: var(--ease-standard);
+  animation-fill-mode: both;
+}
+
+.reaction-good {
+  animation-name: reaction-good;
+}
+
+.reaction-heart {
+  animation-name: reaction-heart;
+}
+
+.reaction-pop {
+  animation-name: reaction-pop;
+}
+
+/* Reduced Motion: no rising or scaling, a short fade in place. */
+@keyframes reaction-fade {
+  0% {
+    opacity: 0;
+  }
+  25%,
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.reaction-fade {
+  opacity: 0;
+  transform: translateX(var(--reaction-x));
+  animation: reaction-fade var(--reaction-ms) linear both;
+}
+
+/*
+ * The global Reduced Motion safety net (styles/index.css, layer `base`) sets every animation to 0s.
+ * An opacity-only fade is not motion, so it keeps its length here: same layer, higher specificity.
+ */
+@layer base {
+  @media (prefers-reduced-motion: reduce) {
+    .reaction-fade {
+      /* biome-ignore lint/complexity/noImportantStyles: overrides the safety net for a fade only */
+      animation-duration: var(--reaction-ms) !important;
+    }
+    .reaction-float {
+      /* Never rises under Reduced Motion, even if the class were applied. */
+      /* biome-ignore lint/complexity/noImportantStyles: see above */
+      animation-name: reaction-fade !important;
+      /* biome-ignore lint/complexity/noImportantStyles: see above */
+      animation-duration: var(--reaction-ms) !important;
+    }
+  }
+}
