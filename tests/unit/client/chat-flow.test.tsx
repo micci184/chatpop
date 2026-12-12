@@ -109,7 +109,8 @@ describe("connecting and matching", () => {
   it("moves to the chat after match.found and renders partner text as plain text", async () => {
     const { socket } = await startChatFlow();
     await matchInto(socket, MATCH_A);
-    expect(document.activeElement).toBe(heading());
+    // Focus moves to the heading after it renders; wait for it rather than asserting in the same tick.
+    await waitFor(() => expect(document.activeElement).toBe(heading()));
 
     server(socket, {
       v,
@@ -200,7 +201,7 @@ describe("ending a chat", () => {
 
     server(socket, { v, type: "chat.ended", matchId: MATCH_A, reason: "partner_left" });
     expect(heading().textContent).toBe("相手が会話を終了しました");
-    expect(document.activeElement).toBe(heading());
+    await waitFor(() => expect(document.activeElement).toBe(heading()));
     expect(screen.queryByText("old-convo-r8t")).toBeNull();
     expect(screen.queryByText("unsent-draft-m4v")).toBeNull();
 
