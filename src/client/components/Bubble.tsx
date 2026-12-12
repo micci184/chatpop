@@ -24,10 +24,9 @@ export function Bubble({ author, text, className }: BubbleProps) {
     <div className={cx("flex w-full", own ? "justify-end" : "justify-start", className)}>
       <p
         className={cx(
-          "max-w-[80%] rounded-bubble px-4 py-3 text-body whitespace-pre-wrap [overflow-wrap:anywhere]",
-          own
-            ? "rounded-br-bubble-tail bg-brand text-on-brand"
-            : "rounded-bl-bubble-tail bg-accent text-text",
+          "max-w-[78%] rounded-bubble px-5 py-3.5 text-body font-medium whitespace-pre-wrap [overflow-wrap:anywhere] [word-break:auto-phrase]",
+          // Fully rounded, no tail, as in docs/ui-reference.png; side and the hidden label tell who wrote it.
+          own ? "bg-brand text-on-brand" : "bg-accent text-text",
         )}
       >
         <span className="sr-only">{authorLabel[author]}: </span>

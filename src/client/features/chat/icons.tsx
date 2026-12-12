@@ -20,9 +20,9 @@ export function PartnerIcon({ className }: IconProps) {
 export function MoreIcon({ className }: IconProps) {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" className={className}>
-      <circle cx="12" cy="5.5" r="2" fill="currentColor" />
+      <circle cx="5.5" cy="12" r="2" fill="currentColor" />
       <circle cx="12" cy="12" r="2" fill="currentColor" />
-      <circle cx="12" cy="18.5" r="2" fill="currentColor" />
+      <circle cx="18.5" cy="12" r="2" fill="currentColor" />
     </svg>
   );
 }
@@ -32,7 +32,7 @@ export function SendIcon({ className }: IconProps) {
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" className={className}>
       <path
         fill="currentColor"
-        d="M3.4 20.4 21 12.9a1 1 0 0 0 0-1.8L3.4 3.6a.9.9 0 0 0-1.25 1.04L4 11l8 1-8 1-1.85 6.36a.9.9 0 0 0 1.25 1.04Z"
+        d="M20.4 3.1 2.9 10.4c-.8.33-.74 1.48.08 1.72l6.6 1.9 1.9 6.6c.24.82 1.39.88 1.72.08L20.9 3.6a.38.38 0 0 0-.5-.5Z"
       />
     </svg>
   );

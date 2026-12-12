@@ -1,6 +1,5 @@
 import { type KeyboardEvent, useId, useRef, useState } from "react";
 import { LIMITS } from "../../../config/limits";
-import { Button } from "../../components";
 import { cx } from "../../lib/cx";
 import { checkDraft, normalizeDraft } from "./draft";
 import { SendIcon } from "./icons";
@@ -70,7 +69,7 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
         event.preventDefault();
         submit();
       }}
-      className="flex flex-col gap-2 border-t-2 border-accent bg-surface px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+      className="flex flex-col gap-2 bg-surface px-5 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]"
     >
       {/* Always mounted, so screen readers register the live region before an error appears. */}
       <p
@@ -80,7 +79,14 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
       >
         {check.error}
       </p>
-      <div className="flex items-end gap-2">
+      {/* One pill holds the field and the send button, as in the reference. */}
+      <div
+        className={cx(
+          "flex items-end gap-1 rounded-[1.5rem] border bg-surface py-1 pr-1 pl-5 shadow-raised",
+          "transition-colors ease-standard duration-fast focus-within:border-primary focus-within:ring-1 focus-within:ring-primary",
+          check.error ? "border-danger" : "border-border",
+        )}
+      >
         <label htmlFor={id} className="sr-only">
           メッセージ
         </label>
@@ -108,22 +114,26 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
           onKeyDown={onKeyDown}
           className={cx(
             "max-h-40 min-h-(--tap-target) min-w-0 flex-1 resize-none [field-sizing:content]",
-            "rounded-control border-2 border-border bg-surface px-4 py-2 text-body text-text",
-            "placeholder:text-muted transition-colors ease-standard duration-fast",
-            "focus-visible:border-primary focus-visible:outline-offset-0 aria-invalid:border-danger",
+            "bg-transparent py-2.5 text-body text-text placeholder:text-muted",
+            // The pill's border shows focus (focus-within); no second ring inside it.
+            "focus-visible:outline-none",
           )}
         />
-        <Button
+        <button
           type="submit"
+          aria-label="送信"
           disabled={!check.sendable}
-          className="shrink-0 px-4"
+          className={cx(
+            "tap-target grid shrink-0 cursor-pointer place-items-center rounded-pill",
+            "bg-brand text-on-brand transition-colors ease-standard duration-fast hover:brightness-95",
+            "disabled:cursor-not-allowed disabled:bg-transparent disabled:text-muted disabled:hover:brightness-100",
+          )}
           // Keep focus (and the soft keyboard) in the textarea: no blur, so no extra
           // `typing: false` before `chat.send`, and no keyboard flicker on iOS.
           onPointerDown={(event) => event.preventDefault()}
         >
-          <SendIcon className="size-5" />
-          送信
-        </Button>
+          <SendIcon className="size-6" />
+        </button>
       </div>
       <p id={hintId} className="sr-only">
         {enterSends

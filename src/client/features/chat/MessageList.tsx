@@ -183,7 +183,7 @@ export function MessageList({ messages, partnerTyping, onRetry }: MessageListPro
         // this scroller. Otherwise it overflows the screen box, which the browser then scrolls to
         // reveal the caret while typing, pushing the header off screen. The focus ring is drawn
         // inside: outside it would be clipped by the screen's edges.
-        className="relative h-full overflow-y-auto overscroll-contain px-4 py-4 focus-visible:-outline-offset-3"
+        className="relative h-full overflow-y-auto overscroll-contain px-5 py-4 focus-visible:-outline-offset-3"
       >
         {messages.length === 0 && (
           <p className="py-8 text-center text-body text-muted">
@@ -201,11 +201,11 @@ export function MessageList({ messages, partnerTyping, onRetry }: MessageListPro
           ))}
         </ol>
         {partnerTyping && (
-          <p className="mt-3 inline-flex items-center gap-2 rounded-bubble rounded-bl-bubble-tail bg-accent px-4 py-2 text-body text-text">
-            <span aria-hidden="true" className="flex gap-1">
-              <span className="size-2 rounded-pill bg-primary" />
-              <span className="size-2 rounded-pill bg-primary opacity-70" />
-              <span className="size-2 rounded-pill bg-primary opacity-40" />
+          <p className="mt-3 flex items-center gap-3 text-body text-muted">
+            <span aria-hidden="true" className="flex gap-1.5 rounded-pill bg-accent px-4 py-3">
+              <span className="size-2 rounded-pill bg-muted" />
+              <span className="size-2 rounded-pill bg-muted" />
+              <span className="size-2 rounded-pill bg-muted" />
             </span>
             相手が入力中…
           </p>

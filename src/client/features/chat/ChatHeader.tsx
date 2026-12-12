@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Button, Dialog } from "../../components";
 import { cx } from "../../lib/cx";
 import { canStartSafetyAction, type SafetyActionStatus } from "../safety/status";
-import { MoreIcon, PartnerIcon } from "./icons";
+import { MoreIcon } from "./icons";
 
 export interface ChatHeaderProps {
   /** Confirmed "end chat" (sends `chat.leave`). */
@@ -91,11 +91,17 @@ export function ChatHeader({
   };
 
   return (
-    <header className="relative z-10 flex items-center gap-3 bg-surface px-4 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 shadow-soft">
-      <span className="grid size-11 shrink-0 place-items-center rounded-pill bg-accent text-primary">
-        <PartnerIcon className="size-7" />
-      </span>
-      <h1 className="min-w-0 flex-1 truncate text-lead font-bold text-text">匿名の相手</h1>
+    <header className="relative z-10 flex items-center gap-3 bg-surface px-5 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2">
+      <h1 className="sr-only">匿名の相手</h1>
+      {/* Connection state: this screen is shown only while the chat is live (it ends otherwise). */}
+      <p className="flex items-center gap-2 text-body font-bold text-text">
+        <span
+          aria-hidden="true"
+          className="size-2.5 rounded-pill bg-brand ring-2 ring-primary/15"
+        />
+        チャット中
+      </p>
+      <span className="flex-1" />
 
       <button
         ref={triggerRef}
