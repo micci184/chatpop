@@ -123,17 +123,6 @@ export function LandingPage({ onStart, verification }: LandingPageProps) {
                 お問い合わせ
               </a>
             </li>
-            <li>
-              <a
-                href={BRANDING.repositoryUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={linkClass}
-              >
-                ソースコード（GitHub）
-                <span className="sr-only">（新しいタブで開きます）</span>
-              </a>
-            </li>
           </ul>
         </nav>
       </footer>

@@ -48,7 +48,11 @@ const searchButton = () =>
   screen.getByRole("button", {
     name: new RegExp(`${ENDED_ACTIONS.searchAgain}|${ENDED_ACTIONS.joining}`),
   });
-const safetySection = () => screen.getByRole("region", { name: SAFETY_SECTION_COPY.title });
+// The section is titled by its one line: the prompt, or why neither action is possible.
+const safetySection = () =>
+  screen.getByRole("region", {
+    name: (name) => name === SAFETY_SECTION_COPY.title || name === SAFETY_SECTION_COPY.unavailable,
+  });
 
 describe("EndedPage: end reasons", () => {
   it.each(ALL_REASONS)("shows %s in plain words and focuses the heading", (reason) => {

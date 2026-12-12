@@ -120,7 +120,7 @@ describe("LandingPage", () => {
     expect(cta.disabled).toBe(true);
   });
 
-  it("links to Terms, Privacy, Contact and the OSS repository", () => {
+  it("links to Terms, Privacy and Contact, not to the repository", () => {
     render(<LandingPage onStart={() => {}} />);
     expect(screen.getByRole("link", { name: "利用規約" }).getAttribute("href")).toBe("/terms");
     expect(screen.getByRole("link", { name: "プライバシーポリシー" }).getAttribute("href")).toBe(
@@ -129,9 +129,8 @@ describe("LandingPage", () => {
     expect(screen.getByRole("link", { name: "お問い合わせ" }).getAttribute("href")).toBe(
       "/contact",
     );
-    const repo = screen.getByRole("link", { name: /ソースコード/ });
-    expect(repo.getAttribute("href")).toBe(BRANDING.repositoryUrl);
-    expect(repo.getAttribute("rel")).toBe("noopener noreferrer");
+    // The repository is for developers; the service pages do not link to it.
+    expect(screen.queryByRole("link", { name: /ソースコード|GitHub/ })).toBeNull();
   });
 
   it("can be completed with the keyboard alone", async () => {
@@ -162,8 +161,6 @@ describe("LandingPage", () => {
     expect(document.activeElement).toBe(screen.getByRole("link", { name: "プライバシーポリシー" }));
     await userEvent.tab();
     expect(document.activeElement).toBe(screen.getByRole("link", { name: "お問い合わせ" }));
-    await userEvent.tab();
-    expect(document.activeElement).toBe(screen.getByRole("link", { name: /ソースコード/ }));
   });
 });
 

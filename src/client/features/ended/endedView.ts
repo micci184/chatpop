@@ -87,7 +87,7 @@ export const ENDED_ACTIONS = {
 } as const;
 
 export const SAFETY_SECTION_COPY = {
-  title: "気になることがありましたか？",
+  title: "気になる相手でしたか？",
   body: "いまの相手を通報したり、ブロックしたりできます。",
   unavailable: "接続が切れたため、この相手の通報やブロックはできません。",
   report: "通報する",

@@ -1,8 +1,8 @@
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { documentTitle } from "../../config/branding";
 import type { ReportReason } from "../../shared/types";
-import { Button, Card } from "../components";
-import { FlagIcon, PartnerIcon } from "../features/chat/icons";
+import { Button } from "../components";
+import { PartnerIcon } from "../features/chat/icons";
 import {
   ENDED_ACTIONS,
   ENDED_COPY,
@@ -143,34 +143,32 @@ export function EndedPage({
           </p>
         </div>
 
-        <Card as="section" aria-labelledby={safetyHeadingId} className="w-full text-left">
+        {/* Quiet on purpose: shown after every chat, so it must not compete with "search again". */}
+        <section
+          aria-labelledby={safetyHeadingId}
+          className="flex w-full flex-col items-center gap-1"
+        >
           <h2
             id={safetyHeadingId}
             ref={safetyHeadingRef}
             tabIndex={-1}
-            className="text-lead font-bold text-primary"
+            className="text-body text-muted"
           >
-            {SAFETY_SECTION_COPY.title}
+            {safetyUnavailable ? SAFETY_SECTION_COPY.unavailable : SAFETY_SECTION_COPY.title}
           </h2>
-          {safetyUnavailable ? (
-            <p className="mt-2 text-body text-text">{SAFETY_SECTION_COPY.unavailable}</p>
-          ) : (
-            <>
-              <p className="mt-2 text-body text-text">{SAFETY_SECTION_COPY.body}</p>
-              <div className="mt-4 flex flex-wrap gap-3">
-                <SafetyButton
-                  status={report}
-                  label={SAFETY_SECTION_COPY.report}
-                  icon={<FlagIcon className="size-5 shrink-0 text-danger" />}
-                  onClick={() => setReportOpen(true)}
-                />
-                <SafetyButton
-                  status={block}
-                  label={SAFETY_SECTION_COPY.block}
-                  onClick={() => setBlockOpen(true)}
-                />
-              </div>
-            </>
+          {!safetyUnavailable && (
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <SafetyButton
+                status={report}
+                label={SAFETY_SECTION_COPY.report}
+                onClick={() => setReportOpen(true)}
+              />
+              <SafetyButton
+                status={block}
+                label={SAFETY_SECTION_COPY.block}
+                onClick={() => setBlockOpen(true)}
+              />
+            </div>
           )}
           {/* Always rendered so progress and results are announced when they change. */}
           <div role="status">
@@ -178,7 +176,7 @@ export function EndedPage({
             {/* After `chat.ended{blocked}` the title already says so. */}
             {reason !== "blocked" && statusLine(block, "block")}
           </div>
-        </Card>
+        </section>
       </div>
 
       <ReportDialog
@@ -205,25 +203,21 @@ export function EndedPage({
 function SafetyButton({
   status,
   label,
-  icon,
   onClick,
 }: {
   status: SafetyActionStatus;
   label: string;
-  icon?: ReactNode;
   onClick: () => void;
 }) {
   if (status === "done" || status === "unavailable") return null;
   const busy = status === "sending";
   return (
     <Button
-      variant="secondary"
-      shape="rounded"
+      variant="ghost"
       aria-disabled={busy || undefined}
-      className={cx("flex-1 whitespace-nowrap", disabledClass)}
+      className={cx("px-3 whitespace-nowrap underline underline-offset-4", disabledClass)}
       onClick={busy ? undefined : onClick}
     >
-      {icon}
       {label}
     </Button>
   );

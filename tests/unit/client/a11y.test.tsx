@@ -446,8 +446,6 @@ describe("keyboard operation", () => {
     expect(document.activeElement).toBe(screen.getByRole("link", { name: "プライバシーポリシー" }));
     await tab(user);
     expect(document.activeElement).toBe(screen.getByRole("link", { name: "お問い合わせ" }));
-    await tab(user);
-    expect(document.activeElement).toBe(screen.getByRole("link", { name: /ソースコード/ }));
   });
 
   it("legal page: logo link back home, then the other pages, then home", async () => {

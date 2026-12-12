@@ -16,7 +16,13 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 // Every variant has a 2px border so sizes match; secondary shows it in accent so the button stays
 // visible on surface cards and dialogs. Hover states change the fill, not only the shadow.
 const variantClass: Record<ButtonVariant, string> = {
-  primary: "border-transparent bg-primary text-on-primary shadow-soft hover:shadow-raised",
+  // Unavailable: a solid lavender fill instead of a see-through purple, so it reads as "not yet",
+  // not as "broken" (both `disabled` and `aria-disabled` are used in the app).
+  primary: cx(
+    "border-transparent bg-primary text-on-primary shadow-soft hover:shadow-raised",
+    "disabled:bg-accent disabled:text-primary disabled:opacity-100",
+    "aria-disabled:bg-accent aria-disabled:text-primary aria-disabled:opacity-100 aria-disabled:shadow-none",
+  ),
   secondary: "border-accent bg-surface text-primary shadow-soft hover:bg-accent",
   ghost: "border-transparent bg-transparent text-primary hover:bg-accent",
   danger: "border-transparent bg-danger text-on-primary shadow-soft hover:shadow-raised",
