@@ -224,6 +224,14 @@ describe("queue timeout", () => {
     expect((await a.next()).type).toBe("queue.waiting");
     expect(await a.next()).toEqual(LEFT_EXPIRED);
     await setQueueTimeout(stub, 60_000);
+    // A queue timeout counts as leaving the queue: the requeue cooldown applies (I-20).
+    a.send(JOIN);
+    const cooling = (await a.next()) as { code: string; retryAfterMs: number };
+    expect(cooling).toMatchObject({ type: "error", code: "rate_limited", rejected: "queue.join" });
+    expect(cooling.retryAfterMs).toBeLessThanOrEqual(LIMITS.requeueCooldownMs);
+    await runInDurableObject<MatchingCoordinator, void>(stub, (instance) => {
+      instance.rateLimits = { ...instance.rateLimits, requeueCooldownMs: 0 };
+    });
     a.send(JOIN);
     const again = (await a.next()) as { type: string; expiresAt: number };
     expect(again.type).toBe("queue.waiting");
@@ -265,13 +273,29 @@ describe("queue timeout", () => {
     expect(await scheduledAlarm(stub)).toBe(a.session.expiresAt);
   });
 
-  it("clears the alarm when no connection is left", async () => {
+  it("clears the alarm when no connection and no saved limit state is left", async () => {
     const stub = freshCoordinator();
     const a = await connect(stub);
     expect(await scheduledAlarm(stub)).toBe(a.session.expiresAt);
     await a.close();
     await settle();
+    // The session's limit state is saved for its next connection (I-20) and purged by the same alarm.
+    const purgeAt = await runInDurableObject(stub, (_instance, state) =>
+      state.storage.sql
+        .exec<{ at: number }>("SELECT MIN(purge_at) AS at FROM session_limits")
+        .one(),
+    );
+    expect(purgeAt.at).toBeLessThan(a.session.expiresAt);
+    expect(await scheduledAlarm(stub)).toBe(purgeAt.at);
+    await runInDurableObject(stub, (_instance, state) => {
+      state.storage.sql.exec("UPDATE session_limits SET purge_at = ?", Date.now() - 1);
+    });
+    await runDurableObjectAlarm(stub);
     expect(await scheduledAlarm(stub)).toBeNull();
+    const rows = await runInDurableObject(stub, (_instance, state) =>
+      state.storage.sql.exec("SELECT * FROM session_limits").toArray(),
+    );
+    expect(rows).toEqual([]);
   });
 
   it("answers a frame after the deadline as if the alarm had run: cancel → expired, then invalid_state", async () => {

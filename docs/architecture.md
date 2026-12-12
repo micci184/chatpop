@@ -57,8 +57,7 @@ imports from it, never the other way round.
 | Session: `sessionId` + expiry, HMAC-signed (ADR-007) | The browser's cookie only; no server-side record | `LIMITS.sessionTtlMs` |
 | Block records: blocker and blocked `sessionId` (table `blocks`, see "Blocks and reports") | DO SQLite (I-21) | Until the blocking session expires; deleted by the expiry alarm |
 | Explicit reports: reason, `matchId`, reporter and reported `sessionId` (table `reports`) | DO SQLite (I-21) | `LIMITS.reportTtlMs` (30 days, provisional); deleted by the expiry alarm |
-| Per-session limit state: message / typing counters, requeue cooldown (`lastQueueExitAt`) | DO, keyed by `sessionId` (in memory, persisted to DO SQLite so it survives hibernation; mechanism: I-20) | Session; deleted at `sessionExpiresAt` |
-| Per-session report limit | Counted from the session's rows in `reports` (no separate counter) | As the reports |
+| Per-session limit state: frame, message, report, error-reply, violation and connection counters, requeue cooldown (`lastQueueExitAt`) (I-20, reports: I-21) | The live connection's attachment (`limits`); DO SQLite table `session_limits`, keyed by `sessionId`, between connections | Until it limits nothing any more, never past `sessionExpiresAt` (purged by the expiry alarm) |
 | Message bodies | **Nowhere** | Relayed in memory only |
 
 ### Connection attachment
@@ -80,14 +79,21 @@ I-07 implements it with a Zod schema and an attachment format version (`Connecti
 | `partnerSessionId` | string \| null | Partner of the current match (`MATCHED`) |
 | `lastMatchId` | UUID \| null | Previous match, for block/report while `ENDED` |
 | `lastPartnerSessionId` | string \| null | Partner of `lastMatchId`, so a block or report after the partner left can still name them |
+| `limits` | object | The session's rate-limit counters and requeue cooldown (I-20): fixed-window counts, relayed-message times, `lastQueueExitAt`. Numbers only. |
 
 While `MATCHED`, the partner socket is found through the pair index (sockets with the same `matchId`), and
 `partnerSessionId` cross-checks it. When a chat ends, `matchId` / `partnerSessionId` move to `lastMatchId` /
 `lastPartnerSessionId`; both are cleared on the next `queue.join` and are gone when the connection closes.
 These are internal ids only; they are never sent to any client.
 
-Limit state is deliberately **not** in the attachment: plan §7.1 requires per-session limits, and a reload or second
-tab creates a new connection (ADR-005) that must not reset counters or the requeue cooldown.
+Limit state is per session (plan §7.1): a reload or second tab creates a new connection (ADR-005) that must not reset
+counters or the requeue cooldown. It rides in the attachment only while the connection is the session's live one, so it
+survives hibernation and is written before anything is sent (like the matching fields). A replacing connection takes it
+over directly; when a connection ends otherwise, it is saved to the `session_limits` table (`LimitStore`) and the
+session's next connection takes the row back. A row is written only while the state still limits something and is
+purged by the expiry alarm (`purge_at`, never after `sessionExpiresAt`); attempts refused by `connectRate` write
+nothing. Only counters and timestamps are stored, keyed by the random internal `sessionId` (not the cookie), which dies
+with the session.
 
 ### Matching (I-08)
 
@@ -180,8 +186,8 @@ in the two events it returns (ADR-002).
   time and sends are synchronous, so each side sees a pair's messages in the order the server accepted them.
 - **No dedupe.** A client retries only a send the server rejected (nothing was relayed) and never after a reconnect
   (the chat is over), so reusing `clientMsgId` cannot duplicate a message and the server keeps no per-message state.
-- **Rate limit.** `LIMITS.messageRate` (per `sessionId`, `rate_limited`) is out of scope for I-09 and is enforced by
-  I-20 at the marked hook in `handleEvent`, after the match check (rule 3).
+- **Rate limit.** `LIMITS.messageRate` (per session, sliding window, `rate_limited` with `clientMsgId`) is checked in
+  `handleEvent` after the match check (rule 3, I-20); only relayed messages count.
 
 ### Expiry and cleanup (I-12)
 
@@ -203,16 +209,15 @@ session expiry of the live connections or `queueExpiresAt` of the waiters in `st
   `lastPartnerSessionId` go with its record, and the socket's attachment becomes the ended marker); (2) records memory
   still holds for a socket that is not live (not `OPEN`, ended or unreadable) are swept like a lost connection, so a
   missed close event cannot leave an orphaned queue entry or half pair; (3) expired waiters get `queue.left{expired}`;
-  (4) blocks and reports past `expires_at` are deleted.
+  (4) saved limit state past `purge_at` and blocks and reports past `expires_at` are deleted.
   A late, early or repeated alarm is harmless: what is not due stays, what was handled is no longer due.
 - **Frames check too.** Every frame first ends its own connection if its session expired and expires every due waiter,
   so answers never depend on alarm timing: an expired waiter is never matched (selection also skips it) or counted
   toward `queue_full`, and a `queue.cancel` crossing the timeout gets `queue.left{expired}` then `invalid_state`.
-- **Nothing else grows.** All matching state is per connection (memory + attachment) and goes with the connection.
-  The only DO storage besides the alarm is the `blocks` / `reports` tables (I-21), both bounded, whose `expires_at`
-  deadlines are multiplexed into the same alarm (`SafetyStore.nextExpiry`) and deleted by its run (step 4,
-  `purgeExpired`). Per-session limit state (I-20) must be deleted at `sessionExpiresAt` through this same alarm, and a
-  queue expiry counts as leaving the queue for the requeue cooldown (hook in `expireQueue`).
+- **Nothing else grows.** All server state is per connection (memory + attachment) and goes with the connection,
+  except saved per-session limit state (`session_limits`, I-20) and the `blocks` / `reports` tables (I-21), all
+  bounded. Their deadlines (`purge_at`, `expires_at`) are multiplexed into the same alarm and purged by it (step 4).
+  A queue expiry counts as leaving the queue for the requeue cooldown (`apply`).
 - **Not detected:** a client that vanished without the edge ever closing its socket. Heartbeats are auto-responded, so
   such a socket stays until the edge closes it or its session expires (24 h). Heartbeat-based sweeping
   (`getWebSocketAutoResponseTimestamp`) would need periodic wake-ups and is left for later if this is seen in practice.
@@ -243,10 +248,12 @@ blocking never fails. A session needs that many matches to get there.
 
 **Report** (`chat.report`). Stored only on that explicit user action; it does not end the chat. Checks, in order:
 a second report by the same session for the same match is acked (`chat.reported`) and changes nothing; over
-`LIMITS.reportRate` (5 per hour per session, counted from the session's stored reports, so reconnecting does not reset
-it) → `rate_limited`; `LIMITS.reportMaxStored` (10,000) reports already stored → `rate_limited` with
-`LIMITS.reportStoreFullRetryAfterMs`, and one log line `{event:"report_rejected", category:"store_full"}` for the
-operator. Otherwise the row is stored and the sender gets `chat.reported`, which says nothing about any outcome.
+`LIMITS.reportRate` (5 stored reports per sliding hour per session, the `reports` log of the I-20 limit state, so
+reconnecting does not reset it) → `rate_limited`, counted as a violation like any limit hit;
+`LIMITS.reportMaxStored` (10,000) reports already stored → `rate_limited` with `LIMITS.reportStoreFullRetryAfterMs`,
+not counted as a violation (the service's condition, not the client's), and one log line
+`{event:"report_rejected", category:"store_full"}` for the operator. Every such answer goes through `reject`
+(`errorReplyRate`). Otherwise the row is stored and the sender gets `chat.reported`, which says nothing about any outcome.
 
 | `reports` column | Content |
 |---|---|
@@ -254,7 +261,7 @@ operator. Otherwise the row is stored and the sender gets `chat.reported`, which
 | `created_at` / `expires_at` | When it was filed; `created_at + LIMITS.reportTtlMs` (30 days, provisional) |
 | `reason` | The `ReportReason` enum value the user chose |
 | `match_id` | The reported match; ties together reports both sides filed about the same chat |
-| `reporter_session_id` | Internal `sessionId` of the reporting session (report-abuse review, rate limit) |
+| `reporter_session_id` | Internal `sessionId` of the reporting session (report-abuse review, one report per match) |
 | `reported_session_id` | Internal `sessionId` of the reported session (several reports against one session) |
 
 Not stored, by design: message bodies or any part of the conversation, `clientMsgId`s, free text, session tokens or

@@ -53,9 +53,9 @@ export const PONG_FRAME = `{"v":${PROTOCOL_VERSION},"type":"pong"}`;
 export const CloseCode = {
   /** Client-initiated close, or the server ending a connection without fault. */
   normal: 1000,
-  /** Unsupported protocol version or repeated malformed frames. */
+  /** Unsupported protocol version. */
   protocolError: 4000,
-  /** Abuse (e.g. sustained rate-limit violations); threshold owned by I-20. */
+  /** Repeated malformed or rejected events (`LIMITS.violationRate`, I-20). */
   policyViolation: 4008,
   /** A newer connection for the same session took over (multi-tab policy). */
   sessionReplaced: 4009,

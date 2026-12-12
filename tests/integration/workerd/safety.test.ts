@@ -5,6 +5,7 @@ import { LIMITS } from "../../../src/config/limits";
 import { buildConnectRequest } from "../../../src/server/durable-objects/connection";
 import type { MatchingCoordinator } from "../../../src/server/durable-objects/matching-coordinator";
 import type { SafetyLimits } from "../../../src/server/durable-objects/safety-store";
+import type { RateLimitConfig } from "../../../src/server/security/rate-limit";
 import { createSessionToken, type Session } from "../../../src/server/session";
 import { CloseCode, decodeServerEvent } from "../../../src/shared/protocol";
 import type { ServerEvent } from "../../../src/shared/types";
@@ -90,8 +91,13 @@ afterEach(async () => {
 });
 
 let instances = 0;
-function freshCoordinator(): Stub {
-  return env.MATCHING_COORDINATOR.getByName(`safety-test-${Date.now()}-${++instances}`);
+/** A fresh instance without the requeue cooldown (I-20), so tests can search again at once. */
+async function freshCoordinator(): Promise<Stub> {
+  const stub = env.MATCHING_COORDINATOR.getByName(`safety-test-${Date.now()}-${++instances}`);
+  await runInDurableObject<MatchingCoordinator, void>(stub, (instance) => {
+    instance.rateLimits = { ...instance.rateLimits, requeueCooldownMs: 0 };
+  });
+  return stub;
 }
 
 async function newSession(issuedAt = Date.now()): Promise<Session> {
@@ -191,6 +197,12 @@ function everythingStored(stub: Stub): Promise<string> {
   });
 }
 
+function setRateLimits(stub: Stub, limits: Partial<RateLimitConfig>): Promise<void> {
+  return runInDurableObject<MatchingCoordinator, void>(stub, (instance) => {
+    instance.rateLimits = { ...instance.rateLimits, ...limits };
+  });
+}
+
 function setLimits(stub: Stub, limits: Partial<SafetyLimits>): Promise<void> {
   return runInDurableObject<MatchingCoordinator, void>(stub, (instance) => {
     instance.safetyLimits = { ...instance.safetyLimits, ...limits };
@@ -203,7 +215,7 @@ function scheduledAlarm(stub: Stub): Promise<number | null> {
 
 describe("chat.block", () => {
   it("during a chat: stores the block, ends the chat (partner sees partner_left), then acks", async () => {
-    const stub = freshCoordinator();
+    const stub = await freshCoordinator();
     const a = await connect(stub);
     const b = await connect(stub);
     const matchId = await pair(a, b);
@@ -233,7 +245,7 @@ describe("chat.block", () => {
   });
 
   it("after the chat ended: blocks the last partner without sending the partner anything", async () => {
-    const stub = freshCoordinator();
+    const stub = await freshCoordinator();
     const a = await connect(stub);
     const b = await connect(stub);
     const matchId = await pair(a, b);
@@ -251,7 +263,7 @@ describe("chat.block", () => {
 
   for (const order of ["blocker joins first", "blocked joins first"] as const) {
     it(`never pairs the two sessions again (${order}), but both still match others`, async () => {
-      const stub = freshCoordinator();
+      const stub = await freshCoordinator();
       const a = await connect(stub);
       const b = await connect(stub);
       const matchId = await pair(a, b);
@@ -282,7 +294,7 @@ describe("chat.block", () => {
   }
 
   it("survives a new connection of the blocked session (reload / second tab)", async () => {
-    const stub = freshCoordinator();
+    const stub = await freshCoordinator();
     const a = await connect(stub);
     const b = await connect(stub);
     const matchId = await pair(a, b);
@@ -302,7 +314,7 @@ describe("chat.block", () => {
   });
 
   it("keeps at most blockMaxPerSession blocks per session, replacing the oldest", async () => {
-    const stub = freshCoordinator();
+    const stub = await freshCoordinator();
     await setLimits(stub, { blockMaxPerSession: 1 });
     const a = await connect(stub);
     const b = await connect(stub);
@@ -324,7 +336,7 @@ describe("chat.block", () => {
 
 describe("chat.report", () => {
   it("during a chat: stores exactly the documented fields, acks, and the chat goes on", async () => {
-    const stub = freshCoordinator();
+    const stub = await freshCoordinator();
     const a = await connect(stub);
     const b = await connect(stub);
     const matchId = await pair(a, b);
@@ -383,7 +395,7 @@ describe("chat.report", () => {
   });
 
   it("after the chat ended: reports the last partner; a repeat is acked but stored once", async () => {
-    const stub = freshCoordinator();
+    const stub = await freshCoordinator();
     const a = await connect(stub);
     const b = await connect(stub);
     const matchId = await pair(a, b);
@@ -398,16 +410,20 @@ describe("chat.report", () => {
   });
 
   it("is limited per session: over reportRate the report is refused with rate_limited", async () => {
-    const stub = freshCoordinator();
-    await setLimits(stub, { reportRate: { count: 1, windowMs: 60_000 } });
+    const stub = await freshCoordinator();
+    await setRateLimits(stub, { reportRate: { count: 1, windowMs: 60_000 } });
     const a = await connect(stub);
     const b = await connect(stub);
     const first = await pair(a, b);
     a.report(first);
     expect(await a.next()).toEqual(reported(first));
+    // A repeat for the same match is acked before the limit and costs nothing.
+    a.report(first, "spam");
+    expect(await a.next()).toEqual(reported(first));
     await leave(a, b, first);
 
-    // The limit is keyed by session: a new connection of a does not reset it.
+    // The limit is keyed by session (I-20 limit state): closing and reconnecting does not reset it.
+    await a.close();
     const a2 = await connect(stub, a.session);
     const c = await connect(stub);
     const second = await pair(a2, c);
@@ -430,7 +446,7 @@ describe("chat.report", () => {
 
   it("refuses reports while the store is full and logs only a category", async () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
-    const stub = freshCoordinator();
+    const stub = await freshCoordinator();
     await setLimits(stub, { reportMaxStored: 0 });
     const a = await connect(stub);
     const b = await connect(stub);
@@ -455,7 +471,7 @@ describe("chat.report", () => {
 
 describe("authorization", () => {
   it("only the current or last match can be blocked or reported (stale_match, nothing stored)", async () => {
-    const stub = freshCoordinator();
+    const stub = await freshCoordinator();
     const a = await connect(stub);
     const b = await connect(stub);
     const other = "6f1c1e4e-8f0e-4b8e-9a51-1f2d3c4b5a69";
@@ -482,8 +498,8 @@ describe("authorization", () => {
     a.block(matchId);
     expect(await a.next()).toMatchObject({ code: "stale_match", rejected: "chat.block" });
 
-    // Nothing was stored, not even the tables.
-    expect(await tables(stub)).toEqual([]);
+    // Nothing was stored, not even the block / report tables (`session_limits` is I-20's).
+    expect(await tables(stub)).toEqual(["session_limits"]);
   });
 
   it("exposes no HTTP path to reports or blocks; the DO answers only connect requests", async () => {
@@ -495,7 +511,7 @@ describe("authorization", () => {
         expect(res.status).toBe(404);
       }
     }
-    const stub = freshCoordinator();
+    const stub = await freshCoordinator();
     for (const url of ["https://coordinator.internal/reports", "https://coordinator.internal/"]) {
       const res = await stub.fetch(new Request(url));
       expect(res.status).toBe(404);
@@ -505,7 +521,7 @@ describe("authorization", () => {
 
 describe("retention", () => {
   it("deletes reports at expires_at through the single expiry alarm", async () => {
-    const stub = freshCoordinator();
+    const stub = await freshCoordinator();
     await setLimits(stub, { reportTtlMs: 300 });
     const a = await connect(stub);
     const b = await connect(stub);
@@ -523,7 +539,7 @@ describe("retention", () => {
   });
 
   it("deletes a block when the blocking session expires", async () => {
-    const stub = freshCoordinator();
+    const stub = await freshCoordinator();
     const a = await connect(stub, await expiringSession(800));
     const b = await connect(stub);
     const matchId = await pair(a, b);

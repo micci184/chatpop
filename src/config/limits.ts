@@ -16,10 +16,36 @@ export const LIMITS = {
   messageMaxLineBreaks: 20,
   /** Maximum size of one WebSocket frame in UTF-8 bytes, checked after receipt (plan §7). */
   frameMaxBytes: 8 * 1024,
-  /** `chat.send` rate limit per session (keyed by sessionId, not by connection): at most `count` messages per `windowMs` (plan §7, provisional). */
+  /** `chat.send` rate limit per session (keyed by sessionId, not by connection): at most `count` relayed messages per sliding `windowMs` (plan §7, provisional). */
   messageRate: { count: 10, windowMs: 10_000 },
-  /** Minimum delay between leaving a queue/chat and the next `queue.join` (plan §7, provisional). */
+  /**
+   * Minimum delay between leaving a queue/chat and the next `queue.join`, per session (plan §7,
+   * provisional). Leaving is any exit from `WAITING` or `MATCHED`: cancel, queue timeout, chat end
+   * (either side, any reason) or a lost connection.
+   */
   requeueCooldownMs: 3_000,
+  /**
+   * Frames per session that reach the Coordinator (everything except the auto-responded ping): at most
+   * `count` per fixed `windowMs`. Frames over it are dropped undecoded; only the first one per window
+   * is answered (`rate_limited`). Well above what the client sends (messages + typing) (provisional, I-20).
+   */
+  frameRate: { count: 40, windowMs: 10_000 },
+  /**
+   * Non-fatal `error` replies per session: at most `count` per fixed `windowMs`; further errors in the
+   * window are not sent, so rejected events cannot be used to flood replies (provisional, I-20).
+   */
+  errorReplyRate: { count: 10, windowMs: 10_000 },
+  /**
+   * Protocol violations per session (malformed or rejected events, frames over `frameRate`) tolerated
+   * per fixed `windowMs`; reaching `count` ends the connection with `policy_violation` / `4008`
+   * (provisional, I-20).
+   */
+  violationRate: { count: 30, windowMs: 60_000 },
+  /**
+   * Accepted WebSocket connections per session: at most `count` per fixed `windowMs`; more attempts get
+   * `server_busy` + `retryAfterMs` (close `4429`) (provisional, I-20).
+   */
+  connectRate: { count: 10, windowMs: 60_000 },
   /** How long a session may stay in the waiting queue before `queue.left{reason:"expired"}` (plan §7). */
   queueTimeoutMs: 5 * 60_000,
   /** Anonymous session lifetime (plan §7). */
@@ -47,8 +73,9 @@ export const LIMITS = {
   /** The client treats the connection as lost if no pong arrives within this time (provisional). */
   pongTimeoutMs: 10_000,
   /**
-   * `chat.report` limit per session (keyed by sessionId, counted from the stored reports, so it survives
-   * reconnects and new tabs): at most `count` reports per `windowMs` (provisional, I-21).
+   * `chat.report` limit per session (keyed by sessionId, in the I-20 limit state, so it survives
+   * reconnects and new tabs): at most `count` stored reports per sliding `windowMs`; a repeat for the
+   * same match is not counted (provisional, I-21).
    */
   reportRate: { count: 5, windowMs: 60 * 60_000 },
   /** How long a report is kept before the expiry alarm deletes it (provisional; reviewed by I-31 / I-33). */

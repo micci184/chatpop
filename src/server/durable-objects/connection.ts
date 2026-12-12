@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { MatchIdSchema, SessionStateSchema, TimestampSchema } from "../../shared/schemas";
+import { emptyLimitState, SessionLimitStateSchema } from "../security/rate-limit";
 import type { Session } from "../session";
 
 /**
@@ -49,13 +50,14 @@ export function parseConnectRequest(request: Request): Session | null {
 }
 
 /** Attachment format version; bump it when the shape changes so old sockets are recognised on restore. */
-export const ATTACHMENT_VERSION = 1;
+export const ATTACHMENT_VERSION = 2;
 
 /**
  * Everything the DO knows about one connection, stored with `serializeAttachment` on every change so it
  * survives hibernation (limit: 2,048 bytes). The fields are exactly those of docs/architecture.md
- * "Connection attachment": ids, state, match ids and expiries — never message text, tokens, cookies or IPs.
- * Rate-limit state is per session, not per connection, and lives outside the attachment (I-20).
+ * "Connection attachment": ids, state, match ids, expiries and the session's limit counters — never message
+ * text, tokens, cookies or IPs. Limit state is per session: it is carried here only while this is the
+ * session's live connection, and moves to DO storage between connections (`LimitStore`, I-20).
  */
 export const ConnectionAttachmentSchema = z.strictObject({
   av: z.literal(ATTACHMENT_VERSION),
@@ -74,12 +76,17 @@ export const ConnectionAttachmentSchema = z.strictObject({
   /** Previous match and partner, for block/report while `ENDED` (protocol §5). */
   lastMatchId: MatchIdSchema.nullable(),
   lastPartnerSessionId: SessionIdSchema.nullable(),
+  /** The session's rate-limit counters and requeue cooldown (I-20). */
+  limits: SessionLimitStateSchema,
 });
 
 export type ConnectionAttachment = z.infer<typeof ConnectionAttachmentSchema>;
 
-/** The attachment of a freshly accepted connection: always `IDLE` (protocol §4). */
-export function newAttachment(session: Session): ConnectionAttachment {
+/**
+ * The attachment of a freshly accepted connection: always `IDLE` (protocol §4), continuing the session's
+ * limit state.
+ */
+export function newAttachment(session: Session, limits = emptyLimitState()): ConnectionAttachment {
   return {
     av: ATTACHMENT_VERSION,
     sessionId: session.sessionId,
@@ -91,6 +98,7 @@ export function newAttachment(session: Session): ConnectionAttachment {
     partnerSessionId: null,
     lastMatchId: null,
     lastPartnerSessionId: null,
+    limits,
   };
 }
 

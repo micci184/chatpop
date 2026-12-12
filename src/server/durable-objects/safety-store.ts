@@ -1,5 +1,4 @@
 import type { ReportReason } from "../../shared/types";
-import { type ReportRate, reportRetryAfterMs } from "../security/report-limit";
 
 /**
  * Block and report records of the Coordinator DO (I-21), in its SQLite storage. This is the only data
@@ -10,7 +9,8 @@ import { type ReportRate, reportRetryAfterMs } from "../security/report-limit";
  *   use. At most `blockMaxPerSession` rows per blocker; a further block replaces the blocker's oldest.
  * - **reports**: `(id, created_at, expires_at, reason, match_id, reporter_session_id,
  *   reported_session_id)`. `id` is a fresh random UUID (the operator's handle for a report), `expires_at`
- *   is `created_at + reportTtlMs`. One report per reporter and match. At most `reportMaxStored` rows.
+ *   is `created_at + reportTtlMs`. One report per reporter and match. At most `reportMaxStored` rows. The
+ *   per-session report rate lives in the I-20 limit state (`reportRetryAfterMs`), not here.
  *
  * Never a message body, `clientMsgId`, token, cookie, Turnstile token, IP, user agent or free text: the
  * only user input stored is the `reason` enum, and the ids are the server's own internal ids. Every row
@@ -23,7 +23,6 @@ import { type ReportRate, reportRetryAfterMs } from "../security/report-limit";
  */
 
 export interface SafetyLimits {
-  readonly reportRate: ReportRate;
   readonly reportTtlMs: number;
   readonly reportMaxStored: number;
   readonly reportStoreFullRetryAfterMs: number;
@@ -37,13 +36,6 @@ export interface ReportInput {
   readonly reason: ReportReason;
   readonly now: number;
 }
-
-/** What happened to a report: stored, already stored for this match, or refused by a limit. */
-export type ReportOutcome =
-  | { readonly kind: "recorded" }
-  | { readonly kind: "duplicate" }
-  | { readonly kind: "rate_limited"; readonly retryAfterMs: number }
-  | { readonly kind: "store_full"; readonly retryAfterMs: number };
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS blocks (
@@ -133,37 +125,29 @@ export class SafetyStore {
     return new Set(rows.map((row) => row.peer));
   }
 
+  /** Whether `reporter` already filed a report for `matchId` (one per reporter and match). */
+  hasReport(reporter: string, matchId: string): boolean {
+    if (!this.hasSchema()) return false;
+    return (
+      this.sql
+        .exec(
+          "SELECT 1 FROM reports WHERE reporter_session_id = ? AND match_id = ?",
+          reporter,
+          matchId,
+        )
+        .toArray().length > 0
+    );
+  }
+
   /**
-   * File a report, in this order: a second report by the same reporter for the same match changes
-   * nothing (`duplicate`); then the reporter's rate (`rate_limited`); then the global cap (`store_full`).
+   * Store a report; `false` (nothing stored) while `reportMaxStored` reports are kept. The per-session
+   * rate (`LIMITS.reportRate`) is the caller's (I-20 limit state), and so is the duplicate check
+   * (`hasReport`): the `UNIQUE` constraint only backs it up.
    */
-  fileReport(input: ReportInput, limits: SafetyLimits): ReportOutcome {
+  fileReport(input: ReportInput, limits: SafetyLimits): boolean {
     this.ensureSchema();
-    const duplicate = this.sql
-      .exec(
-        "SELECT 1 FROM reports WHERE reporter_session_id = ? AND match_id = ?",
-        input.reporterSessionId,
-        input.matchId,
-      )
-      .toArray();
-    if (duplicate.length > 0) return { kind: "duplicate" };
-
-    const filedAt = this.sql
-      .exec<{ created_at: number }>(
-        "SELECT created_at FROM reports WHERE reporter_session_id = ? AND created_at > ?",
-        input.reporterSessionId,
-        input.now - limits.reportRate.windowMs,
-      )
-      .toArray()
-      .map((row) => row.created_at);
-    const retryAfterMs = reportRetryAfterMs(filedAt, input.now, limits.reportRate);
-    if (retryAfterMs > 0) return { kind: "rate_limited", retryAfterMs };
-
     const { n } = this.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM reports").one();
-    if (n >= limits.reportMaxStored) {
-      return { kind: "store_full", retryAfterMs: limits.reportStoreFullRetryAfterMs };
-    }
-
+    if (n >= limits.reportMaxStored) return false;
     this.sql.exec(
       `INSERT INTO reports
         (id, created_at, expires_at, reason, match_id, reporter_session_id, reported_session_id)
@@ -177,7 +161,7 @@ export class SafetyStore {
       input.reportedSessionId,
     );
     this.revision++;
-    return { kind: "recorded" };
+    return true;
   }
 
   /** Delete every block and report whose `expires_at` is at or before `now`. */

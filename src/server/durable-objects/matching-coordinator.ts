@@ -9,7 +9,7 @@ import {
   PONG_FRAME,
   PROTOCOL_VERSION,
 } from "../../shared/protocol";
-import type { ClientEvent, ServerEvent } from "../../shared/types";
+import type { ClientEvent, ProtocolErrorCode, ServerEvent } from "../../shared/types";
 import { errorCategory } from "../error-category";
 import {
   type Applied,
@@ -25,7 +25,6 @@ import {
   type MatchingState,
   newMatchId,
   nextDeadline,
-  noCooldown,
   OVERDUE_RETRY_MS,
   type PairExclusion,
   partnerOf,
@@ -37,6 +36,23 @@ import {
   type Transition,
   type TypingForwarded,
 } from "../matching";
+import { isEmergencyStopOn } from "../security/emergency-stop";
+import {
+  admitConnect,
+  admitErrorReply,
+  admitFrame,
+  DEFAULT_RATE_LIMITS,
+  emptyLimitState,
+  type RateLimitConfig,
+  recordQueueExit,
+  recordReport,
+  recordSend,
+  recordViolation,
+  reportRetryAfterMs,
+  requeueRetryAfterMs,
+  type SessionLimitState,
+  sendRetryAfterMs,
+} from "../security/rate-limit";
 import {
   type ErrorDetails,
   errorEvent,
@@ -54,13 +70,36 @@ import {
   readSocket,
   writeAttachment,
 } from "./connection";
+import { LimitStore } from "./limit-store";
 import { type SafetyLimits, SafetyStore } from "./safety-store";
 
 /**
  * Why a connection ended. Every cause is a real connection loss (ADR-004): the queue entry or chat
  * ends. Hibernation is not a cause — sockets survive it and are restored in the constructor.
  */
-export type ConnectionEndCause = "closed" | "error" | "replaced" | "expired" | "invalid";
+export type ConnectionEndCause =
+  | "closed"
+  | "error"
+  | "replaced"
+  | "expired"
+  | "invalid"
+  | "violation";
+
+/**
+ * Error codes that count as a protocol violation (`LIMITS.violationRate`): malformed or rejected events
+ * and limit hits. `queue_full` (the service is busy, not the client) and `internal_error` (a server
+ * fault) do not.
+ */
+const VIOLATIONS: ReadonlySet<ProtocolErrorCode> = new Set<ProtocolErrorCode>([
+  "invalid_frame",
+  "frame_too_large",
+  "unknown_event",
+  "invalid_event",
+  "message_invalid",
+  "invalid_state",
+  "stale_match",
+  "rate_limited",
+]);
 
 /**
  * Matching Coordinator Durable Object (SQLite-backed, plan §4 / §4.1).
@@ -109,14 +148,28 @@ export type ConnectionEndCause = "closed" | "error" | "replaced" | "expired" | "
  * due at that moment, so a late or repeated alarm is harmless. The same checks run when a frame arrives
  * (session expiry for the sender, queue expiry for everyone), so the answer to an event never depends on
  * whether the alarm has run yet: an expired waiter is never matched and its `queue.cancel` is too late.
- * Blocks and reports (I-21) are the only rows in DO storage besides the alarm (`SafetyStore`, SQLite, read and
- * written synchronously). Their `expires_at` deadlines are multiplexed into the same alarm, which deletes them.
+ * Rate limits and resource protection (I-20, `src/server/security/rate-limit.ts`) are per session and
+ * survive hibernation: the session's counters ride in its live connection's attachment (written before
+ * anything is sent, like the matching fields) and move to `LimitStore` (DO SQLite) between connections,
+ * so a reload or reconnect does not reset them. Every frame that reaches the object counts toward
+ * `frameRate` (excess dropped undecoded); `chat.send` toward `messageRate`; a stored `chat.report` toward
+ * `reportRate`; every rejected or malformed event is a violation (`violationRate`, then
+ * `policy_violation` / `4008`), and error replies are capped (`errorReplyRate`) so rejected events cannot
+ * flood replies. Leaving the queue or a chat in any way starts the requeue cooldown (`apply`,
+ * `endConnection`); connections per session are capped (`connectRate`).
  *
  * Block / report (I-21): both target the current match while `MATCHED` or the last one while `ENDED`. A block
  * is stored first and then, during a chat, ends it through `endChat` (sender `chat.ended{blocked}`, partner
  * `chat.ended{partner_left}`), then the sender gets `chat.blocked`. Matching never pairs two sessions with a block
  * between them in either direction (`joinContext`). A report is stored (or refused by its limits) without
  * changing matching state, and the sender gets `chat.reported`.
+ *
+ * Besides the alarm, the only DO storage is `session_limits` (I-20) and `blocks` / `reports` (I-21,
+ * `SafetyStore`); every row has a deadline that is multiplexed into the alarm, which deletes it.
+ *
+ * Emergency stop (protocol §9): while `EMERGENCY_STOP` is on, upgrades are refused and every open socket
+ * is ended with `service_unavailable` / `4503` the next time the object runs (construction, a frame, the
+ * alarm).
  *
  * Never store or log chat message bodies, tokens, cookies, secrets or raw IPs in this object's
  * storage, WebSocket attachments or logs.
@@ -127,9 +180,29 @@ export class MatchingCoordinator extends DurableObject<Env> {
   /**
    * Typing throttle (I-11): the last `chat.typing` forwarded per connection. Memory only, never
    * persisted: lost on hibernation (which needs an idle object, longer than the interval anyway), and
-   * dropped with the socket. Hook for I-20: fold into the per-session limit state.
+   * dropped with the socket.
    */
   private typingForwarded = new WeakMap<WebSocket, TypingForwarded>();
+  // Not folded into the per-session limit state (I-20): it is a per-match throttle that only drops
+  // excess silently, and `frameRate` already bounds how many typing frames a session can send.
+
+  /**
+   * The per-session rate limits (`LIMITS`).
+   *
+   * @internal Test seam only, like `queueTimeoutMs`: integration tests shorten it on their own instance.
+   */
+  rateLimits: RateLimitConfig = DEFAULT_RATE_LIMITS;
+
+  /**
+   * Whether the emergency stop is on; read from `EMERGENCY_STOP` at construction (a configuration change
+   * restarts the object).
+   *
+   * @internal Test seam only: integration tests turn it on for their own instance.
+   */
+  emergencyStop: boolean;
+
+  /** Limit state of sessions between connections (DO SQLite). */
+  private readonly limitStore: LimitStore;
 
   /**
    * How long a new queue entry may wait (`LIMITS.queueTimeoutMs`).
@@ -149,13 +222,12 @@ export class MatchingCoordinator extends DurableObject<Env> {
   private readonly safety: SafetyStore;
 
   /**
-   * Report and block limits (`LIMITS`).
+   * Report storage and block limits (`LIMITS`); the per-session report rate is in `rateLimits` (I-20).
    *
-   * @internal Test seam only, like `queueTimeoutMs`: integration tests shorten the report TTL or rate on
+   * @internal Test seam only, like `queueTimeoutMs`: integration tests shorten the report TTL or cap on
    * their own instance. Production code never assigns it.
    */
   safetyLimits: SafetyLimits = {
-    reportRate: LIMITS.reportRate,
     reportTtlMs: LIMITS.reportTtlMs,
     reportMaxStored: LIMITS.reportMaxStored,
     reportStoreFullRetryAfterMs: LIMITS.reportStoreFullRetryAfterMs,
@@ -167,7 +239,30 @@ export class MatchingCoordinator extends DurableObject<Env> {
     this.safety = new SafetyStore(ctx.storage.sql);
     // Answered by the runtime without waking a hibernated object (protocol §3 "Heartbeat").
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING_FRAME, PONG_FRAME));
+    this.limitStore = new LimitStore(ctx.storage.sql, () => this.rateLimits);
+    this.emergencyStop = isEmergencyStopOn(env);
     this.restoreConnections();
+    if (this.emergencyStop) this.stopAll();
+  }
+
+  /**
+   * Emergency stop: end every open connection with `service_unavailable` / `4503` (protocol §9). All are
+   * marked ended first, so no partner is told `chat.ended` and nothing can act on them any more.
+   */
+  private stopAll(): void {
+    const open = this.ctx
+      .getWebSockets()
+      .filter((ws) => ws.readyState === WebSocket.OPEN && readSocket(ws).kind !== "ended");
+    for (const ws of open) {
+      try {
+        markEnded(ws);
+      } catch {
+        // Closed below anyway; a non-OPEN socket is never restored or allowed to act.
+      }
+    }
+    for (const ws of open) sendFatalAndClose(ws, "service_unavailable");
+    this.matching = emptyMatchingState();
+    this.nextQueueExpiry = null;
   }
 
   /**
@@ -205,6 +300,10 @@ export class MatchingCoordinator extends DurableObject<Env> {
   override async fetch(request: Request): Promise<Response> {
     const session = parseConnectRequest(request);
     if (!session) return Response.json({ error: "not_found" }, { status: 404 });
+    if (this.emergencyStop) {
+      this.stopAll();
+      return rejectUpgrade("service_unavailable");
+    }
     const response = this.acceptConnection(session.sessionId, session.expiresAt);
     await this.scheduleExpiryAlarm();
     return response;
@@ -212,11 +311,30 @@ export class MatchingCoordinator extends DurableObject<Env> {
 
   /** Accept a socket for a session the Worker has verified (protocol §1 step 5, §7). */
   private acceptConnection(sessionId: string, sessionExpiresAt: number): Response {
-    if (sessionExpiresAt <= Date.now()) return rejectUpgrade("session_invalid");
+    const now = Date.now();
+    if (sessionExpiresAt <= now) return rejectUpgrade("session_invalid");
+
+    // Connections per session (`connectRate`), counted on the session's limit state: from its live
+    // connection if it has one (about to be replaced), else from storage. A rejected attempt writes
+    // nothing, so attempts over the limit cost no storage.
+    const previous = this.ctx.getWebSockets(sessionId);
+    // Any old socket still carrying a live attachment counts, even if it is already CLOSING and its
+    // close event has not run yet: otherwise its counters and cooldown would be lost (`endConnection`
+    // does not save on replacement).
+    const live = previous.flatMap((ws) => readAttachment(ws) ?? []);
+    const stored = live.length === 0 ? this.limitStore.peek(sessionId, now) : null;
+    const connect = admitConnect(
+      live[0]?.limits ?? stored ?? emptyLimitState(),
+      now,
+      this.rateLimits,
+    );
+    if (connect.retryAfterMs > 0) {
+      return rejectUpgrade("server_busy", { retryAfterMs: connect.retryAfterMs });
+    }
 
     // Capacity is enforced here, where every socket is known. Counted from tags, without reading
     // attachments. CLOSING sockets are not counted (they are on their way out), and neither are the
-    // session's own sockets: they are replaced below. Hook for I-20: finer admission control.
+    // session's own sockets: they are replaced below.
     const others = this.ctx
       .getWebSockets()
       .filter(
@@ -226,15 +344,19 @@ export class MatchingCoordinator extends DurableObject<Env> {
       return rejectUpgrade("server_busy", { retryAfterMs: LIMITS.serverBusyRetryAfterMs });
     }
 
-    // One active connection per session, newest wins (protocol §7).
-    for (const old of this.ctx.getWebSockets(sessionId)) {
+    // One active connection per session, newest wins (protocol §7). Leaving the queue or a chat this
+    // way starts the requeue cooldown like any other exit; the limit state moves to the new connection.
+    let limits = connect.state;
+    if (live.some(inQueueOrChat)) limits = recordQueueExit(limits, now);
+    for (const old of previous) {
       this.endConnection(old, "replaced");
       sendFatalAndClose(old, "session_replaced");
     }
+    if (stored !== null) this.limitStore.delete(sessionId);
 
     const [client, server] = Object.values(new WebSocketPair()) as [WebSocket, WebSocket];
     this.ctx.acceptWebSocket(server, [sessionId]);
-    writeAttachment(server, newAttachment({ sessionId, expiresAt: sessionExpiresAt }));
+    writeAttachment(server, newAttachment({ sessionId, expiresAt: sessionExpiresAt }, limits));
     this.matching = addConnection(this.matching, server, sessionId);
     this.send(server, { v: PROTOCOL_VERSION, type: "session.ready", sessionExpiresAt });
     return new Response(null, { status: 101, webSocket: client });
@@ -252,6 +374,8 @@ export class MatchingCoordinator extends DurableObject<Env> {
    */
   override async alarm(): Promise<void> {
     const now = Date.now();
+    if (this.emergencyStop) this.stopAll();
+    this.limitStore.purge(now);
     for (const ws of this.ctx.getWebSockets()) {
       const attachment = this.liveAttachment(ws);
       if (attachment && attachment.sessionExpiresAt <= now) this.expire(ws);
@@ -279,8 +403,12 @@ export class MatchingCoordinator extends DurableObject<Env> {
       const attachment = this.liveAttachment(ws);
       if (attachment) sessionExpiries.push(attachment.sessionExpiresAt);
     }
-    const stored = this.safety.nextExpiry();
-    if (stored !== null) sessionExpiries.push(stored);
+    // Stored limit state is purged through the same alarm (`purge_at`, never past the session's expiry),
+    // and so are blocks and reports (`expires_at`, I-21).
+    const purgeAt = this.limitStore.earliestPurgeAt();
+    if (purgeAt !== null) sessionExpiries.push(purgeAt);
+    const safetyExpiry = this.safety.nextExpiry();
+    if (safetyExpiry !== null) sessionExpiries.push(safetyExpiry);
     let next = nextDeadline(sessionExpiries, this.matching);
     if (afterRunAt !== undefined && next !== null && next <= afterRunAt) {
       console.error(
@@ -303,6 +431,11 @@ export class MatchingCoordinator extends DurableObject<Env> {
   override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     const before = this.matching;
     const stored = this.safety.revision;
+    if (this.emergencyStop) {
+      this.stopAll();
+      await this.scheduleExpiryAlarm();
+      return;
+    }
     try {
       this.receive(ws, message);
     } catch (err) {
@@ -350,7 +483,15 @@ export class MatchingCoordinator extends DurableObject<Env> {
     // has run yet: they are never matched, never counted toward `queue_full`, and a `queue.cancel`
     // crossing the timeout is answered `invalid_state` after `queue.left{expired}`.
     this.expireQueue(now);
-    // Hook for I-20: per-session message / frame limits and the malformed-frame threshold (4008).
+
+    // Frame budget (`frameRate`), before any decoding: a frame over it is dropped unread and counts as a
+    // violation; only the first one per window is answered, so a flood gets one reply.
+    const frame = this.updateLimits(ws, (limits) => admitFrame(limits, now, this.rateLimits));
+    if (frame === null) return;
+    if (frame.retryAfterMs > 0) {
+      this.reject(ws, "rate_limited", { retryAfterMs: frame.retryAfterMs }, now, frame.firstOver);
+      return;
+    }
 
     // Size (on the raw frame, before JSON.parse), JSON, version and schema checks: shared codec.
     const decoded = decodeClientEvent(message);
@@ -360,12 +501,12 @@ export class MatchingCoordinator extends DurableObject<Env> {
         this.endConnection(ws, "invalid");
         sendFatalAndClose(ws, code);
       } else {
-        this.send(ws, errorEvent(code, details));
+        this.reject(ws, code, details, now);
       }
       return;
     }
     try {
-      this.handleEvent(ws, attachment, decoded.event);
+      this.handleEvent(ws, attachment, decoded.event, now);
     } catch (err) {
       // Never log the event: it may carry message text. Echo `rejected` / `clientMsgId` so the client
       // can settle the event (a `chat.send` would otherwise stay "sending").
@@ -380,15 +521,74 @@ export class MatchingCoordinator extends DurableObject<Env> {
   }
 
   /**
+   * Answer a rejected or malformed event (non-fatal `error`), with the session's limits applied: a
+   * violation code counts toward `violationRate` — reaching it ends the connection with
+   * `policy_violation` / `4008` instead of answering — and the reply itself is subject to
+   * `errorReplyRate` (dropped beyond it). `reply: false` counts without answering; `violation: false`
+   * answers a limit that is not the client's fault (the report store is full) without counting it.
+   */
+  private reject(
+    ws: WebSocket,
+    code: ProtocolErrorCode,
+    details: ErrorDetails,
+    now: number,
+    reply = true,
+    violation = VIOLATIONS.has(code),
+  ): void {
+    const result = this.updateLimits(ws, (limits) => {
+      const counted = violation
+        ? recordViolation(limits, now, this.rateLimits)
+        : { state: limits, exceeded: false };
+      if (counted.exceeded || !reply) return { ...counted, send: false };
+      return { ...admitErrorReply(counted.state, now, this.rateLimits), exceeded: false };
+    });
+    if (result === null) return;
+    if (result.exceeded) {
+      this.endConnection(ws, "violation");
+      sendFatalAndClose(ws, "policy_violation");
+    } else if (result.send) {
+      this.send(ws, errorEvent(code, details));
+    }
+  }
+
+  /**
+   * Apply `step` to `ws`'s limit state and write it back to the attachment before anything else happens
+   * (like `apply`, so a hibernation right after restores exactly what was counted). Returns the step's
+   * result, or `null` if the socket is not a live connection or its attachment cannot be written — the
+   * connection is then ended (`4500`), as `apply` does for a broken attachment.
+   */
+  private updateLimits<T extends { state: SessionLimitState }>(
+    ws: WebSocket,
+    step: (limits: SessionLimitState) => T,
+  ): T | null {
+    const attachment = this.liveAttachment(ws);
+    if (attachment === null) return null;
+    const result = step(attachment.limits);
+    try {
+      writeAttachment(ws, { ...attachment, limits: result.state });
+    } catch {
+      console.error(
+        JSON.stringify({
+          event: "matching_invariant_violated",
+          category: "attachment_write_failed",
+        }),
+      );
+      this.dropConnection(ws);
+      safeClose(ws, CloseCode.internalError, "internal_error");
+      return null;
+    }
+    return result;
+  }
+
+  /**
    * Return every waiter past `queueExpiresAt` to `IDLE` with `queue.left{expired}` (protocol §5). Skips
    * the scan while no waiter is due (`nextQueueExpiry`).
    */
   private expireQueue(now: number): void {
     if (this.nextQueueExpiry === null || this.nextQueueExpiry > now) return;
-    // Hook for I-20: a queue expiry also leaves the queue — record the requeue cooldown start
-    // (`lastQueueExitAt`) for each expired session, as `dropConnection` does.
+    // A queue expiry leaves the queue: `apply` starts each expired session's requeue cooldown.
     const result = expireWaiters(this.matching, now);
-    if (result) this.apply(result);
+    if (result) this.apply(result, now);
   }
 
   /**
@@ -416,19 +616,25 @@ export class MatchingCoordinator extends DurableObject<Env> {
   /**
    * Dispatch a decoded event (protocol §5), authorizing in the protocol's fixed order: match-scoped
    * events against the target match (`stale_match`), then queue events against the state
-   * (`invalid_state`), then limits (`rate_limited`, `queue_full`).
+   * (`invalid_state`), then limits (`rate_limited`, `queue_full`). Every error answer goes through
+   * `reject` (violations, reply cap).
    */
-  private handleEvent(ws: WebSocket, attachment: ConnectionAttachment, event: ClientEvent): void {
+  private handleEvent(
+    ws: WebSocket,
+    attachment: ConnectionAttachment,
+    event: ClientEvent,
+    now: number,
+  ): void {
     switch (event.type) {
       case "ping":
         // A ping that is not byte-identical to PING_FRAME reaches the object; answer it ourselves.
         safeSend(ws, PONG_FRAME);
         return;
       case "queue.join":
-        this.transition(ws, event.type, join(this.matching, ws, this.joinContext(attachment)));
+        this.transition(ws, event.type, join(this.matching, ws, this.joinContext(ws, now)), now);
         return;
       case "queue.cancel":
-        this.transition(ws, event.type, cancel(this.matching, ws));
+        this.transition(ws, event.type, cancel(this.matching, ws), now);
         return;
       case "chat.send":
       case "chat.typing":
@@ -446,33 +652,41 @@ export class MatchingCoordinator extends DurableObject<Env> {
               ? record.lastMatchId
               : null;
         if (target === null || event.matchId !== target) {
-          this.send(ws, errorEvent("stale_match", details));
+          this.reject(ws, "stale_match", details, now);
           return;
         }
         if (event.type === "chat.send") {
-          // Hook for I-20: `LIMITS.messageRate` per sessionId → `rate_limited` + `retryAfterMs`
-          // (rule 3, after the match check). I-09 relays without a message rate limit.
+          // Rule 3, after the match check: `messageRate` per session. Only relayed messages count.
+          const limits = this.liveAttachment(ws)?.limits ?? emptyLimitState();
+          const retryAfterMs = sendRetryAfterMs(limits, now, this.rateLimits);
+          if (retryAfterMs > 0) {
+            this.reject(ws, "rate_limited", { ...details, retryAfterMs }, now);
+            return;
+          }
           // A partner whose connection broke ends the chat first (sender: `chat.ended`), so the send
           // below is answered like any `chat.send` crossing `chat.ended`: `stale_match`.
           this.endBrokenPartner(ws);
           const result = relay(this.matching, ws, event, {
-            now: Date.now(),
+            now,
             isAvailable: (key) => this.liveAttachment(key) !== null,
           });
-          if (result.ok) {
+          if (!result.ok) {
+            this.reject(ws, result.code, details, now);
+            return;
+          }
+          // Counted (and written) before the message goes out.
+          if (this.updateLimits(ws, (l) => ({ state: recordSend(l, now, this.rateLimits) }))) {
             for (const { to, event: out } of result.send) this.send(to, out);
-          } else {
-            this.send(ws, errorEvent(result.code, details));
           }
           return;
         }
         if (event.type === "chat.leave") {
-          // Hook for I-20: record the requeue cooldown start (`lastQueueExitAt`) for both sessions.
+          // Both sides leave the chat: `apply` starts both sessions' requeue cooldown.
           const result = leave(this.matching, ws, event.matchId);
           if (result.ok) {
-            this.apply(result);
+            this.apply(result, now);
           } else {
-            this.send(ws, errorEvent(result.code, details));
+            this.reject(ws, result.code, details, now);
           }
           return;
         }
@@ -480,7 +694,7 @@ export class MatchingCoordinator extends DurableObject<Env> {
           // As for `chat.send`: a broken partner ends the chat first, so the event becomes stale.
           this.endBrokenPartner(ws);
           const result = relayTyping(this.matching, ws, event, {
-            now: Date.now(),
+            now,
             isAvailable: (key) => this.liveAttachment(key) !== null,
             minIntervalMs: LIMITS.typingMinIntervalMs - LIMITS.typingIntervalToleranceMs,
             last: this.typingForwarded.get(ws),
@@ -489,7 +703,7 @@ export class MatchingCoordinator extends DurableObject<Env> {
             this.typingForwarded.set(ws, result.forwarded);
             this.send(result.to, result.event);
           } else if (result.kind === "stale_match") {
-            this.send(ws, errorEvent("stale_match", details));
+            this.reject(ws, "stale_match", details, now);
           }
           // Dropped (throttled, or the partner is going away): silently, per protocol §5.
           return;
@@ -498,10 +712,9 @@ export class MatchingCoordinator extends DurableObject<Env> {
         const partnerSessionId =
           record?.state === "MATCHED" ? record.partnerSessionId : record?.lastPartnerSessionId;
         if (!partnerSessionId) throw new Error("target match without partner");
-        const now = Date.now();
         if (event.type === "chat.block") {
           // Stored before anything changes: if the write fails, the event is answered `internal_error`
-          // and the chat goes on untouched.
+          // and the chat goes on untouched. Ending the chat starts both sides' requeue cooldown (`apply`).
           this.safety.addBlock(
             attachment.sessionId,
             partnerSessionId,
@@ -510,11 +723,28 @@ export class MatchingCoordinator extends DurableObject<Env> {
             this.safetyLimits.blockMaxPerSession,
           );
           const ended = endChat(this.matching, ws, { self: "blocked", partner: "partner_left" });
-          if (ended) this.apply(ended);
+          if (ended) this.apply(ended, now);
           this.send(ws, { v: PROTOCOL_VERSION, type: "chat.blocked", matchId: event.matchId });
           return;
         }
-        const outcome = this.safety.fileReport(
+        // Report, in order: a repeat for the same match is acked and changes nothing; then the session's
+        // `reportRate` (rule 3); then the global store cap.
+        const reported = {
+          v: PROTOCOL_VERSION,
+          type: "chat.reported",
+          matchId: event.matchId,
+        } as const;
+        if (this.safety.hasReport(attachment.sessionId, event.matchId)) {
+          this.send(ws, reported);
+          return;
+        }
+        const limits = this.liveAttachment(ws)?.limits ?? emptyLimitState();
+        const retryAfterMs = reportRetryAfterMs(limits, now, this.rateLimits);
+        if (retryAfterMs > 0) {
+          this.reject(ws, "rate_limited", { ...details, retryAfterMs }, now);
+          return;
+        }
+        const stored = this.safety.fileReport(
           {
             reporterSessionId: attachment.sessionId,
             reportedSessionId: partnerSessionId,
@@ -524,26 +754,28 @@ export class MatchingCoordinator extends DurableObject<Env> {
           },
           this.safetyLimits,
         );
-        if (outcome.kind === "recorded" || outcome.kind === "duplicate") {
-          this.send(ws, { v: PROTOCOL_VERSION, type: "chat.reported", matchId: event.matchId });
+        if (!stored) {
+          // The store is full: the service's condition, not the client's, so not a violation. The
+          // operator must notice; category only, no ids.
+          console.error(JSON.stringify({ event: "report_rejected", category: "store_full" }));
+          const full = { ...details, retryAfterMs: this.safetyLimits.reportStoreFullRetryAfterMs };
+          this.reject(ws, "rate_limited", full, now, true, false);
           return;
         }
-        if (outcome.kind === "store_full") {
-          // The operator must notice a full store; category only, no ids.
-          console.error(JSON.stringify({ event: "report_rejected", category: "store_full" }));
+        // Counted (and written) before the ack goes out, like `chat.send`.
+        if (this.updateLimits(ws, (l) => ({ state: recordReport(l, now, this.rateLimits) }))) {
+          this.send(ws, reported);
         }
-        this.send(
-          ws,
-          errorEvent("rate_limited", { ...details, retryAfterMs: outcome.retryAfterMs }),
-        );
         return;
       }
     }
   }
 
   /** Inputs of `queue.join`. Everything a transition calls must be synchronous (class invariant). */
-  private joinContext(joiner: ConnectionAttachment): JoinContext<WebSocket> {
-    const now = Date.now();
+  private joinContext(ws: WebSocket, now: number): JoinContext<WebSocket> {
+    const live = this.liveAttachment(ws);
+    const limits = live?.limits ?? emptyLimitState();
+    const joiner = live?.sessionId ?? null;
     return {
       now,
       queueTimeoutMs: this.queueTimeoutMs,
@@ -552,12 +784,12 @@ export class MatchingCoordinator extends DurableObject<Env> {
       randomIndex: secureRandomIndex,
       newMatchId,
       // Blocks (I-21) keep both sides apart, whoever blocked whom.
-      isExcluded: blockExclusion(
-        joiner.sessionId,
-        this.safety.excludedPeers(joiner.sessionId, now),
-      ),
-      // Hook for I-20: requeue cooldown per sessionId (`lastQueueExitAt`, protocol §8).
-      requeueCooldownMs: noCooldown,
+      isExcluded:
+        joiner === null
+          ? () => false
+          : blockExclusion(joiner, this.safety.excludedPeers(joiner, now)),
+      // Requeue cooldown (protocol §8): from the session's limit state, which survives reconnects.
+      requeueCooldownMs: (_sessionId, at) => requeueRetryAfterMs(limits, at, this.rateLimits),
       // A waiter whose socket is closing (its webSocketClose has not run yet) must not be matched.
       isAvailable: (ws) => this.liveAttachment(ws) !== null,
     };
@@ -568,13 +800,14 @@ export class MatchingCoordinator extends DurableObject<Env> {
     ws: WebSocket,
     rejected: "queue.join" | "queue.cancel",
     result: Transition<WebSocket>,
+    now: number,
   ): void {
     if (result.ok) {
-      this.apply(result);
+      this.apply(result, now);
     } else if (result.code === "invalid_state") {
-      this.send(ws, errorEvent(result.code, { rejected }));
+      this.reject(ws, result.code, { rejected }, now);
     } else {
-      this.send(ws, errorEvent(result.code, { rejected, retryAfterMs: result.retryAfterMs }));
+      this.reject(ws, result.code, { rejected, retryAfterMs: result.retryAfterMs }, now);
     }
   }
 
@@ -588,8 +821,11 @@ export class MatchingCoordinator extends DurableObject<Env> {
    * the commit (close `4500`, partner `chat.ended{partner_disconnected}` if it is still in a chat). No
    * failure can therefore leave a live socket half-committed: every OPEN socket's attachment matches
    * memory, and an ended one is no longer OPEN, so a restore never rebuilds what memory already ended.
+   *
+   * A connection that leaves `WAITING` or `MATCHED` for `IDLE` / `ENDED` here (cancel, queue timeout,
+   * chat end on either side) starts its session's requeue cooldown at `now`, in the same write.
    */
-  private apply(result: Applied<WebSocket>): void {
+  private apply(result: Applied<WebSocket>, now: number = Date.now()): void {
     const broken = new Map<WebSocket, "attachment_unreadable" | "attachment_write_failed">();
     for (const ws of result.changed) {
       const record = result.state.records.get(ws);
@@ -599,8 +835,11 @@ export class MatchingCoordinator extends DurableObject<Env> {
         broken.set(ws, "attachment_unreadable");
         continue;
       }
+      // The state before this transition is the attachment's (memory is empty during a restore).
+      const left = inQueueOrChat(attachment) && !inQueueOrChat(record);
+      const limits = left ? recordQueueExit(attachment.limits, now) : attachment.limits;
       try {
-        writeAttachment(ws, { ...attachment, ...record });
+        writeAttachment(ws, { ...attachment, ...record, limits });
       } catch {
         broken.set(ws, "attachment_write_failed");
       }
@@ -623,15 +862,33 @@ export class MatchingCoordinator extends DurableObject<Env> {
    * mark its socket ended so nothing acts on it again. Cleanup acts per socket, never by `sessionId`:
    * a newer connection of the same session may already be live. A no-op for sockets already ended (a
    * replaced or expired socket reports `webSocketClose` later). Must never log identifiers or content.
+   *
+   * The session's limit state is saved for its next connection (`LimitStore`), with the requeue cooldown
+   * started if it was waiting or chatting — except on replacement (`acceptConnection` hands the state to
+   * the new connection directly) and on session expiry (the session cannot connect again).
    */
-  private endConnection(ws: WebSocket, _cause: ConnectionEndCause): void {
-    if (readSocket(ws).kind === "ended") return;
+  private endConnection(ws: WebSocket, cause: ConnectionEndCause): void {
+    const record = readSocket(ws);
+    if (record.kind === "ended") return;
+    if (record.kind === "live" && cause !== "replaced" && cause !== "expired") {
+      const { attachment } = record;
+      const now = Date.now();
+      const limits = inQueueOrChat(attachment)
+        ? recordQueueExit(attachment.limits, now)
+        : attachment.limits;
+      try {
+        this.limitStore.save(attachment.sessionId, limits, attachment.sessionExpiresAt, now);
+      } catch (err) {
+        // Losing the saved counters must not keep the connection from ending.
+        console.error(JSON.stringify({ event: "limit_save_failed", category: errorCategory(err) }));
+      }
+    }
     this.dropConnection(ws);
   }
 
   /** Remove `ws` from the matching state (ending its chat) and mark its socket ended. */
   private dropConnection(ws: WebSocket): void {
-    // Hook for I-20: record the requeue cooldown start (`lastQueueExitAt`) for this session.
+    // The partner of a chat ended here leaves `MATCHED`: `apply` starts its requeue cooldown.
     this.apply(removeConnection(this.matching, ws));
     try {
       markEnded(ws);
@@ -678,6 +935,11 @@ export class MatchingCoordinator extends DurableObject<Env> {
  */
 function blockExclusion(joiner: string, peers: ReadonlySet<string>): PairExclusion {
   return (a, b) => (a === joiner && peers.has(b)) || (b === joiner && peers.has(a));
+}
+
+/** Whether a connection in this state is in the queue or a chat (leaving it starts the cooldown). */
+function inQueueOrChat(record: { readonly state: string } | undefined): boolean {
+  return record?.state === "WAITING" || record?.state === "MATCHED";
 }
 
 /** `rejected` (and `clientMsgId` for `chat.send`) for an `error` answering `event`. */

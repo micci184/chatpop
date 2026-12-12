@@ -300,18 +300,24 @@ describe("typing relay over real sockets", () => {
     const a = await connect(stub);
     const b = await connect(stub);
     const matchId = await pair(a, b);
+    // Only the frame counters (I-20 `limits`) may change; nothing about typing is kept.
+    const withoutLimits = (ws: WebSocket) => {
+      const { limits: _limits, ...rest } = readAttachment(ws) ?? { limits: null };
+      return rest;
+    };
     const before = await runInDurableObject(stub, (_instance, state) =>
-      JSON.stringify(state.getWebSockets().map((ws) => readAttachment(ws))),
+      JSON.stringify(state.getWebSockets().map(withoutLimits)),
     );
     a.send(typingFrame(matchId, true));
     expect((await b.next()).type).toBe("chat.typing");
 
     const after = await runInDurableObject(stub, async (_instance, state) => ({
-      attachments: JSON.stringify(state.getWebSockets().map((ws) => readAttachment(ws))),
+      attachments: JSON.stringify(state.getWebSockets().map(withoutLimits)),
+      raw: JSON.stringify(state.getWebSockets().map((ws) => ws.deserializeAttachment())),
       stored: [...(await state.storage.list()).keys()],
     }));
     expect(after.attachments).toBe(before);
-    expect(after.attachments).not.toContain("typing");
+    expect(after.raw).not.toContain("typing");
     expect(after.stored).toEqual([]);
     expect(JSON.stringify(logged)).not.toContain("typing");
   });
