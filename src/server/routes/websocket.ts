@@ -33,7 +33,7 @@ function offersSubprotocol(request: Request): boolean {
 }
 
 /**
- * `GET /api/ws?v=1` — the WebSocket upgrade (docs/protocol.md §2).
+ * `GET /api/ws?v=2` — the WebSocket upgrade (docs/protocol.md §2).
  *
  * Checked in order: Origin (403, nothing accepted), Upgrade header (426), no subprotocol offered (400),
  * emergency stop (`service_unavailable`, 4503, protocol §9), version, session. Every rejection after the

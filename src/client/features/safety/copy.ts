@@ -1,6 +1,7 @@
 import { LIMITS } from "../../../config/limits";
 import { ReportReasonSchema } from "../../../shared/schemas";
 import type { ReportReason } from "../../../shared/types";
+import type { Localized } from "../../i18n/locale";
 
 /**
  * User-facing text for the block and report flows. What a report stores and for how long is fixed by
@@ -22,6 +23,19 @@ export const REPORT_REASON_LABELS: Record<ReportReason, string> = {
   child_safety: "子どもの安全にかかわる内容",
   dangerous_or_illegal: "危険な行為・違法な内容",
   other: "その他",
+};
+
+export const REPORT_REASON_LABELS_I18N: Localized<Record<ReportReason, string>> = {
+  ja: REPORT_REASON_LABELS,
+  en: {
+    spam: "Spam or advertising",
+    harassment: "Harassment or abusive language",
+    sexual_content: "Sexual content",
+    hate_speech: "Hate speech",
+    child_safety: "Child safety concern",
+    dangerous_or_illegal: "Dangerous or illegal content",
+    other: "Other",
+  },
 };
 
 export const REPORT_COPY = {
@@ -68,3 +82,73 @@ export const SAFETY_STATUS_COPY = {
   blockDone: "この相手をブロックしました。",
   blockFailed: "ブロックできませんでした。もう一度お試しください。",
 } as const;
+
+export interface ReportCopy {
+  readonly title: string;
+  readonly description: string;
+  readonly legend: string;
+  readonly required: string;
+  readonly disclosureTitle: string;
+  readonly disclosure: readonly string[];
+  readonly cancel: string;
+  readonly submit: string;
+}
+
+export const REPORT_COPY_I18N: Localized<ReportCopy> = {
+  ja: REPORT_COPY,
+  en: {
+    title: "Report this person?",
+    description: "Choose the one reason that fits best.",
+    legend: "Reason for the report",
+    required: "Please choose a reason for the report.",
+    disclosureTitle: "About reports",
+    disclosure: [
+      "We record the reason you chose, which conversation the report is about, and the internal IDs of your and the other person's anonymous sessions. The conversation text is not recorded.",
+      `The record is deleted automatically after ${REPORT_RETENTION_DAYS} days. The privacy policy explains how it is handled.`,
+      "Reports help us understand what is happening; they do not establish whether something is true. We do not share the outcome of individual reports.",
+      "The other person is never told that you reported them.",
+    ],
+    cancel: "Cancel",
+    submit: "Report",
+  },
+};
+
+export interface BlockCopy {
+  readonly title: string;
+  readonly points: readonly string[];
+  readonly endsChat: string;
+  readonly notRevealedActive: string;
+  readonly notRevealedEnded: string;
+  readonly cancel: string;
+  readonly confirm: string;
+}
+
+export const BLOCK_COPY_I18N: Localized<BlockCopy> = {
+  ja: BLOCK_COPY,
+  en: {
+    title: "Block this person?",
+    points: [
+      "For the rest of your current anonymous session, you are less likely to be matched with this person.",
+      "A block only lasts for your current anonymous session. It is lifted if your session expires or you clear your browser data.",
+      "The other person can get around the block by starting a new session or clearing their browser data. It cannot be fully prevented.",
+    ],
+    endsChat: "This conversation will end.",
+    notRevealedActive:
+      "The other person is not told that you blocked them. They only see “The other person ended the chat.”",
+    notRevealedEnded: "The other person is not told that you blocked them.",
+    cancel: "Cancel",
+    confirm: "Block",
+  },
+};
+
+export const SAFETY_STATUS_COPY_I18N: Localized<Record<keyof typeof SAFETY_STATUS_COPY, string>> = {
+  ja: SAFETY_STATUS_COPY,
+  en: {
+    reportSending: "Sending your report…",
+    reportDone: "Report received. Thank you for your help.",
+    reportFailed: "Your report couldn't be sent. Please try again later.",
+    blockSending: "Blocking…",
+    blockDone: "You blocked this person.",
+    blockFailed: "Couldn't block. Please try again.",
+  },
+};

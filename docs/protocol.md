@@ -30,7 +30,7 @@ sequenceDiagram
     W-->>C: 201 {v, sessionExpiresAt} + Set-Cookie (HttpOnly)
     C->>W: GET /api/session  (preflight)
     W-->>C: 200 {v, sessionExpiresAt}
-    C->>W: GET /api/ws?v=1  Upgrade: websocket  (Origin + cookie)
+    C->>W: GET /api/ws?v=2  Upgrade: websocket  (Origin + cookie)
     W->>W: validate Origin, version, session, capacity, stop switch
     W->>D: forward upgrade with the internal sessionId
     D-->>C: 101, then session.ready (state IDLE)
@@ -62,7 +62,7 @@ Every `/api` response carries `Cache-Control: no-store` and the security headers
 |---|---|
 | Request headers | `Content-Type: application/json`; `Origin` must equal the app's own origin (see Rules) |
 | Request body | `CreateSessionRequestSchema`: `{"turnstileToken": string(1..2048)}`, no other fields |
-| Success | `201` `SessionInfoResponseSchema`: `{"v": 1, "sessionExpiresAt": <epoch ms>}` and `Set-Cookie` |
+| Success | `201` `SessionInfoResponseSchema`: `{"v": 2, "sessionExpiresAt": <epoch ms>}` and `Set-Cookie` |
 | Cookie | `__Host-chatpop_session`. Opaque, unguessable (256-bit CSPRNG id, HMAC-signed; architecture.md ADR-007), `Path=/; Secure; HttpOnly; SameSite=Strict`, `Max-Age` = `LIMITS.sessionTtlMs / 1000` (seconds). `Path=/` is required by the `__Host-` prefix, which stops other subdomains from planting the cookie. Chromium and Firefox accept `Secure` / `__Host-` cookies on `http://localhost`, so local dev keeps them; Safari may not (see ADR-007). |
 
 Rules:
@@ -102,15 +102,15 @@ Rules:
 
 ### `GET /api/session` — check the current session
 
-`200` `{"v": 1, "sessionExpiresAt": …}` if the cookie holds a valid session, otherwise `401 session_invalid`;
+`200` `{"v": 2, "sessionExpiresAt": …}` if the cookie holds a valid session, otherwise `401 session_invalid`;
 `503 service_unavailable` during an emergency stop (checked first). This is the connection preflight (§1): it lets
 the client skip Turnstile while the session is still valid (plan §6: re-search needs a verified session; an expired
 one must re-verify) and learn about an emergency stop with a readable status.
 
-### `GET /api/ws?v=1` — WebSocket upgrade
+### `GET /api/ws?v=2` — WebSocket upgrade
 
 Clients build the URL with `websocketUrl(location)` (`src/shared/protocol`, `WEBSOCKET_QUERY`): exactly
-`wss://<host>/api/ws?v=1`, never with extra query parameters, which are rejected (`unsupported_version`, below).
+`wss://<host>/api/ws?v=2`, never with extra query parameters, which are rejected (`unsupported_version`, below).
 
 Plain HTTP errors are used only where no legitimate browser client needs to react:
 
@@ -149,7 +149,7 @@ connection, if any, untouched. No limit is keyed by IP address. A server fault d
 
 - Text frames only, each one JSON object. Binary frames are rejected (`invalid_frame`).
 - Maximum frame size: `LIMITS.frameMaxBytes` (8 KiB) of UTF-8, checked by the application after receipt.
-- Every frame has `v` (protocol version, currently `1`) and `type`. All objects are **strict**: unknown fields
+- Every frame has `v` (protocol version, currently `2`) and `type`. All objects are **strict**: unknown fields
   are rejected. Field order is irrelevant except for the heartbeat frames.
 - Times are integer milliseconds since the Unix epoch (server clock). Durations are integer milliseconds.
 
@@ -193,9 +193,9 @@ Violations produce `error{code:"message_invalid", rejected:"chat.send", clientMs
 
 ### Heartbeat
 
-The client sends `PING_FRAME` (exactly `{"v":1,"type":"ping"}`) every `LIMITS.pingIntervalMs`.
+The client sends `PING_FRAME` (exactly `{"v":2,"type":"ping"}`) every `LIMITS.pingIntervalMs`.
 The DO registers `ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING_FRAME, PONG_FRAME))`,
-so the runtime answers `{"v":1,"type":"pong"}` **without waking a hibernated object** and without counting
+so the runtime answers `{"v":2,"type":"pong"}` **without waking a hibernated object** and without counting
 toward event limits. Auto-response matches byte-for-byte; a differently formatted `ping` still validates and wakes
 the DO, which answers `PONG_FRAME` itself. If no pong arrives within `LIMITS.pongTimeoutMs` the client treats the
 connection as lost. The server does not sweep sockets by heartbeat in the MVP (it would need periodic wake-ups);
@@ -244,7 +244,7 @@ a frame over it is dropped without being decoded.
 | `type` | Payload (besides `v`, `type`) | Allowed in | Effect / answer |
 |---|---|---|---|
 | `ping` | — | any | `pong` (auto-response) |
-| `queue.join` | — | `IDLE` or `ENDED`, once `LIMITS.requeueCooldownMs` has passed since the session last left the queue or a chat (§8) | → `WAITING`, `queue.waiting`; if a partner is waiting, both then get `match.found` at once. Within the cooldown (after `queue.left` as well as `chat.ended`) → `rate_limited`. `LIMITS.queueMaxLength` already waiting and no partner available → `queue_full`. |
+| `queue.join` | `profile?` (see Profile below) | `IDLE` or `ENDED`, once `LIMITS.requeueCooldownMs` has passed since the session last left the queue or a chat (§8) | → `WAITING`, `queue.waiting`; if a partner is waiting, both then get `match.found` at once. Within the cooldown (after `queue.left` as well as `chat.ended`) → `rate_limited`. `LIMITS.queueMaxLength` already waiting and no partner available → `queue_full`. |
 | `queue.cancel` | — | `WAITING` | → `IDLE`, `queue.left{cancelled}` |
 | `chat.send` | `matchId`, `clientMsgId`, `text` | `MATCHED`, current match | Partner gets `chat.message`; sender gets `chat.ack`. Over `LIMITS.messageRate` → `rate_limited` (with `clientMsgId`); only relayed messages count. |
 | `chat.typing` | `matchId`, `typing: boolean` | `MATCHED`, current match | Partner gets `chat.typing`. Clients send at most one per `LIMITS.typingMinIntervalMs`; the server forwards at most one per connection and match per `typingMinIntervalMs − typingIntervalToleranceMs` and drops the excess silently (no answer). Also dropped silently if the partner's connection is already closing. Never stored or logged. |
@@ -256,6 +256,22 @@ a frame over it is dropped without being decoded.
 A report stores only the reason, the `matchId`, the two internal `sessionId`s and its times, never any part of the
 conversation, and is deleted after `LIMITS.reportTtlMs` (architecture.md "Blocks and reports").
 
+### Profile (optional)
+
+`queue.join` may carry `profile`, the optional top-screen form (`ProfileSchema` in `src/shared/schemas/profile.ts`);
+every field is optional and a join without it is valid:
+
+| Field | Values | Use |
+|---|---|---|
+| `nickname` | 1–16 code points, single line, no surrounding spaces, the chat-text character rules | shown to the partner as plain text |
+| `ageGroup` | `20s`, `30s`, `40s`, `50plus` (no group under 20) | shown to the partner |
+| `region` | ISO 3166-1 alpha-2 from a fixed list, or `other` | shown to the partner |
+| `language` | `ja`, `en`, `ko`, `zh`, `es` | matching: two set languages pair only if equal; unset pairs with anyone. Also shown |
+
+The server keeps the profile only while the connection is `WAITING` (in memory and the connection attachment), hands it
+to the partner in `match.found{partner}` and drops it on matching, cancel or expiry. It is never logged or stored. An
+invalid profile makes the whole `queue.join` invalid (`invalid_event`).
+
 ### Server → client
 
 | `type` | Payload | Sent when | Client state after |
@@ -264,7 +280,7 @@ conversation, and is deleted after `LIMITS.reportTtlMs` (architecture.md "Blocks
 | `session.ready` | `sessionExpiresAt` | right after accept | `IDLE` |
 | `queue.waiting` | `expiresAt` | answer to `queue.join` | `WAITING` |
 | `queue.left` | `reason: cancelled \| expired` | answer to `queue.cancel`, or wait reached `LIMITS.queueTimeoutMs` | `IDLE` |
-| `match.found` | `matchId` | pairing done (both sides) | `MATCHED` |
+| `match.found` | `matchId`, `partner` (the partner's `profile`, `{}` if none) | pairing done (both sides) | `MATCHED` |
 | `chat.message` | `matchId`, `text`, `sentAt` | partner's message | unchanged |
 | `chat.ack` | `matchId`, `clientMsgId`, `sentAt` | own message accepted and relayed (**not** a delivery or read receipt) | unchanged |
 | `chat.typing` | `matchId`, `typing` | partner's typing state; `true` expires after `LIMITS.typingTtlMs` on the receiver; cleared on `chat.ended` | unchanged |
@@ -425,3 +441,8 @@ Coordinator: its open sockets are dropped by that restart (clients see a non-4xx
 change — a new event, field, enum value or changed meaning — bumps the version. The server speaks exactly one version;
 SPA and Worker are deployed together, so a stale tab gets a fatal `unsupported_version` error (close `4000`) on reconnect
 or on its next frame and must reload.
+
+| Version | Change |
+|---|---|
+| `1` | Initial protocol. |
+| `2` | The optional top-screen profile: `queue.join{profile?}`, `match.found{partner}` (§5 "Profile"). |

@@ -14,7 +14,7 @@ import type { ServerEvent } from "../../../src/shared/types";
 // routing and throttle are unit-tested in tests/unit/typing.test.ts; here we check them on the wire.
 
 const TEST_SECRET = "integration-test-session-secret-0123456789";
-const JOIN = '{"v":1,"type":"queue.join"}';
+const JOIN = '{"v":2,"type":"queue.join"}';
 
 type Stub = DurableObjectStub<MatchingCoordinator>;
 
@@ -63,7 +63,7 @@ class TestClient {
   }
 
   chat(matchId: string, clientMsgId: string, text: string): void {
-    this.send(JSON.stringify({ v: 1, type: "chat.send", matchId, clientMsgId, text }));
+    this.send(JSON.stringify({ v: 2, type: "chat.send", matchId, clientMsgId, text }));
   }
 
   async close(): Promise<void> {
@@ -109,7 +109,7 @@ async function pair(a: TestClient, b: TestClient): Promise<string> {
   const found = await b.next();
   expect(found.type).toBe("match.found");
   const { matchId } = found as { matchId: string };
-  expect(await a.next()).toEqual({ v: 1, type: "match.found", matchId });
+  expect(await a.next()).toEqual({ v: 2, type: "match.found", matchId, partner: {} });
   return matchId;
 }
 
@@ -117,11 +117,11 @@ async function pair(a: TestClient, b: TestClient): Promise<string> {
 const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
 
 function typingFrame(matchId: string, typing = true): string {
-  return JSON.stringify({ v: 1, type: "chat.typing", matchId, typing });
+  return JSON.stringify({ v: 2, type: "chat.typing", matchId, typing });
 }
 
 const STALE_TYPING = {
-  v: 1,
+  v: 2,
   type: "error",
   code: "stale_match",
   fatal: false,
@@ -142,11 +142,11 @@ describe("typing relay over real sockets", () => {
     const cd = await pair(c, d);
 
     a.send(typingFrame(ab, true));
-    expect(await b.next()).toEqual({ v: 1, type: "chat.typing", matchId: ab, typing: true });
+    expect(await b.next()).toEqual({ v: 2, type: "chat.typing", matchId: ab, typing: true });
     b.send(typingFrame(ab, false));
-    expect(await a.next()).toEqual({ v: 1, type: "chat.typing", matchId: ab, typing: false });
+    expect(await a.next()).toEqual({ v: 2, type: "chat.typing", matchId: ab, typing: false });
     c.send(typingFrame(cd, true));
-    expect(await d.next()).toEqual({ v: 1, type: "chat.typing", matchId: cd, typing: true });
+    expect(await d.next()).toEqual({ v: 2, type: "chat.typing", matchId: cd, typing: true });
 
     // Naming another pair's match routes nothing there.
     a.send(typingFrame(cd, true));
@@ -181,9 +181,9 @@ describe("typing relay over real sockets", () => {
     const a = await connect(stub);
     const b = await connect(stub);
     const matchId = await pair(a, b);
-    a.send(JSON.stringify({ v: 1, type: "chat.typing", matchId, typing: true, to: "x" }));
+    a.send(JSON.stringify({ v: 2, type: "chat.typing", matchId, typing: true, to: "x" }));
     expect(await a.next()).toMatchObject({ code: "invalid_event", rejected: "chat.typing" });
-    a.send(JSON.stringify({ v: 1, type: "chat.typing", matchId, typing: "yes" }));
+    a.send(JSON.stringify({ v: 2, type: "chat.typing", matchId, typing: "yes" }));
     expect(await a.next()).toMatchObject({ code: "invalid_event", rejected: "chat.typing" });
     await settle();
     expect(b.frames).toEqual([]);
@@ -194,7 +194,7 @@ describe("typing relay over real sockets", () => {
     const a = await connect(stub);
     const b = await connect(stub);
     const matchId = await pair(a, b);
-    a.send(JSON.stringify({ v: 1, type: "chat.leave", matchId }));
+    a.send(JSON.stringify({ v: 2, type: "chat.leave", matchId }));
     expect(await a.next()).toMatchObject({ type: "chat.ended", reason: "left" });
     expect(await b.next()).toMatchObject({ type: "chat.ended", reason: "partner_left" });
 
@@ -273,14 +273,14 @@ describe("typing relay over real sockets", () => {
     for (let i = 0; i < 30; i++) a.send(typingFrame(matchId, i % 2 === 0));
     // A message right after the flood is still relayed and arrives after the single typing event.
     a.chat(matchId, "after-flood", "hi");
-    expect(await b.next()).toEqual({ v: 1, type: "chat.typing", matchId, typing: true });
+    expect(await b.next()).toEqual({ v: 2, type: "chat.typing", matchId, typing: true });
     expect(await b.next()).toMatchObject({ type: "chat.message", text: "hi" });
     // The sender gets no error for dropped typing, only the ack.
     expect(await a.next()).toMatchObject({ type: "chat.ack", clientMsgId: "after-flood" });
 
     // The throttle is per connection: the partner's own typing is not affected.
     b.send(typingFrame(matchId, true));
-    expect(await a.next()).toEqual({ v: 1, type: "chat.typing", matchId, typing: true });
+    expect(await a.next()).toEqual({ v: 2, type: "chat.typing", matchId, typing: true });
 
     await settle();
     expect([a.frames, b.frames]).toEqual([[], []]);
@@ -288,7 +288,7 @@ describe("typing relay over real sockets", () => {
     // Once the interval has passed, the next typing goes through again.
     await new Promise((resolve) => setTimeout(resolve, SERVER_MIN_INTERVAL_MS + 100));
     a.send(typingFrame(matchId, false));
-    expect(await b.next()).toEqual({ v: 1, type: "chat.typing", matchId, typing: false });
+    expect(await b.next()).toEqual({ v: 2, type: "chat.typing", matchId, typing: false });
   });
 
   it("never stores or logs typing state", async () => {

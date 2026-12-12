@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Bubble, Button } from "../../components";
 import { useReducedMotion } from "../../hooks/useReducedMotion";
+import { type Localized, useCopy } from "../../i18n/locale";
 import type { ChatMessage, OwnChatMessage, SendFailure } from "./chatState";
 import { AlertIcon, ArrowDownIcon } from "./icons";
 
@@ -10,15 +11,63 @@ export interface MessageListProps {
   onRetry: (key: string) => void;
 }
 
+/** Shown at the top of every conversation (the landing page links the Terms that hold the full rules). */
+export const CHAT_SAFETY_NOTE =
+  "名前や連絡先は送らないでね。出会い目的・嫌がらせ・勧誘は禁止です。";
+
+export const CHAT_SAFETY_NOTE_I18N: Localized<string> = {
+  ja: CHAT_SAFETY_NOTE,
+  en: "Don't share your name or contact details. Dating, harassment and solicitation are not allowed.",
+};
+
 /** Within this distance of the bottom the list counts as "at the bottom" and follows new messages. */
 export const NEAR_BOTTOM_PX = 48;
 
-const failureText: Record<SendFailure, string> = {
-  rate_limited: "送信が続いたため送れませんでした。少し待つと再送信できます。",
-  ended: "会話が終了したため送信できませんでした。",
-  invalid: "送信できない内容のため送信できませんでした。",
-  error: "送信できませんでした。",
-  disconnected: "接続が切れたため送信できませんでした。",
+interface MessageListCopy {
+  failure: Record<SendFailure, string>;
+  sending: string;
+  sent: string;
+  retry: string;
+  region: string;
+  empty: string;
+  typing: string;
+  newMessages: (count: number) => string;
+}
+
+const MESSAGE_LIST_COPY: Localized<MessageListCopy> = {
+  ja: {
+    failure: {
+      rate_limited: "送信が続いたため送れませんでした。少し待つと再送信できます。",
+      ended: "会話が終了したため送信できませんでした。",
+      invalid: "送信できない内容のため送信できませんでした。",
+      error: "送信できませんでした。",
+      disconnected: "接続が切れたため送信できませんでした。",
+    },
+    sending: "送信中…",
+    sent: "送信済み",
+    retry: "再送信",
+    region: "会話",
+    empty: "マッチしました。気軽にあいさつしてみよう。",
+    typing: "相手が入力中…",
+    newMessages: (count) => `新しいメッセージ ${count}件`,
+  },
+  en: {
+    failure: {
+      rate_limited: "Not sent: you sent too many in a row. You can resend in a moment.",
+      ended: "Not sent: the chat has ended.",
+      invalid: "Not sent: this message can't be sent.",
+      error: "Couldn't send.",
+      disconnected: "Not sent: the connection dropped.",
+    },
+    sending: "Sending…",
+    // `chat.ack` = the server accepted it. Never worded as delivered or read.
+    sent: "Sent",
+    retry: "Resend",
+    region: "Conversation",
+    empty: "You're matched. Go ahead and say hi.",
+    typing: "They're typing…",
+    newMessages: (count) => (count === 1 ? "1 new message" : `${count} new messages`),
+  },
 };
 
 /** Fallback end of a programmatic smooth scroll where `scrollend` is not supported. */
@@ -33,12 +82,13 @@ function OwnStatus({
   showSent: boolean;
   onRetry: (key: string) => void;
 }) {
+  const copy = useCopy(MESSAGE_LIST_COPY);
   if (message.status === "sending") {
-    return <p className="px-2 text-body text-muted">送信中…</p>;
+    return <p className="px-2 text-body text-muted">{copy.sending}</p>;
   }
   if (message.status === "sent") {
     // `chat.ack` = the server accepted it. Never worded as delivered or read.
-    return showSent ? <p className="px-2 text-body text-muted">送信済み</p> : null;
+    return showSent ? <p className="px-2 text-body text-muted">{copy.sent}</p> : null;
   }
   const failure = message.failure ?? "error";
   const retryable = failure === "error" || failure === "rate_limited";
@@ -46,7 +96,7 @@ function OwnStatus({
     <div className="flex max-w-[80%] flex-col items-end gap-1 px-2 text-right">
       <p className="text-body font-bold text-danger">
         <AlertIcon className="mr-1 inline size-4 align-[-0.125em]" />
-        {failureText[failure]}
+        {copy.failure[failure]}
       </p>
       {retryable && (
         <Button
@@ -55,7 +105,7 @@ function OwnStatus({
           disabled={!message.canRetry}
           onClick={() => onRetry(message.key)}
         >
-          再送信
+          {copy.retry}
         </Button>
       )}
     </div>
@@ -98,6 +148,8 @@ export function MessageList({ messages, partnerTyping, onRetry }: MessageListPro
   const smoothScroll = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [unread, setUnread] = useState(0);
   const reducedMotion = useReducedMotion();
+  const copy = useCopy(MESSAGE_LIST_COPY);
+  const safetyNote = useCopy(CHAT_SAFETY_NOTE_I18N);
 
   const endSmoothScroll = useCallback(() => {
     if (smoothScroll.current !== null) clearTimeout(smoothScroll.current);
@@ -162,7 +214,7 @@ export function MessageList({ messages, partnerTyping, onRetry }: MessageListPro
     <div className="relative min-h-0 flex-1">
       <section
         ref={scrollRef}
-        aria-label="会話"
+        aria-label={copy.region}
         // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must be keyboard reachable
         tabIndex={0}
         onScroll={(event) => {
@@ -185,10 +237,12 @@ export function MessageList({ messages, partnerTyping, onRetry }: MessageListPro
         // inside: outside it would be clipped by the screen's edges.
         className="relative h-full overflow-y-auto overscroll-contain px-5 py-4 focus-visible:-outline-offset-3"
       >
+        {/* The usage rules, where they matter: at the top of every conversation, scrolling with it. */}
+        <p className="mx-auto mb-4 w-fit max-w-full rounded-control bg-accent px-4 py-2 text-center text-body text-balance text-text [word-break:auto-phrase]">
+          {safetyNote}
+        </p>
         {messages.length === 0 && (
-          <p className="py-8 text-center text-body text-muted">
-            マッチしました。気軽にあいさつしてみよう。
-          </p>
+          <p className="py-4 text-center text-body text-muted">{copy.empty}</p>
         )}
         <ol className="flex flex-col gap-3">
           {messages.map((m) => (
@@ -207,7 +261,7 @@ export function MessageList({ messages, partnerTyping, onRetry }: MessageListPro
               <span className="size-2 rounded-pill bg-muted" />
               <span className="size-2 rounded-pill bg-muted" />
             </span>
-            相手が入力中…
+            {copy.typing}
           </p>
         )}
       </section>
@@ -222,7 +276,7 @@ export function MessageList({ messages, partnerTyping, onRetry }: MessageListPro
             }}
           >
             <ArrowDownIcon className="size-5" />
-            新しいメッセージ {unread}件
+            {copy.newMessages(unread)}
           </Button>
         </div>
       )}

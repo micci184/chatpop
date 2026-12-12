@@ -126,7 +126,7 @@ function expectConsistent(state: MatchingState<Key>): void {
 }
 
 describe("connections", () => {
-  it("start IDLE with only a session id and no attributes", () => {
+  it("start IDLE with only a session id, no profile and no other attributes", () => {
     const state = withConnections("a");
     expect(record(state, "a")).toEqual(idleRecord(sid("a")));
     expect(Object.keys(record(state, "a")).sort()).toEqual([
@@ -134,6 +134,7 @@ describe("connections", () => {
       "lastPartnerSessionId",
       "matchId",
       "partnerSessionId",
+      "profile",
       "queueExpiresAt",
       "sessionId",
       "state",
@@ -151,13 +152,14 @@ describe("queue.join", () => {
     const result = ok(join(withConnections("a"), "a", context()));
     expect(result.changed).toEqual(["a"]);
     expect(result.send).toEqual([
-      { to: "a", event: { v: 1, type: "queue.waiting", expiresAt: NOW + TIMEOUT } },
+      { to: "a", event: { v: 2, type: "queue.waiting", expiresAt: NOW + TIMEOUT } },
     ]);
     expect(record(result.state, "a")).toEqual({
       ...idleRecord(sid("a")),
       state: "WAITING",
       waitingSince: NOW,
       queueExpiresAt: NOW + TIMEOUT,
+      profile: {},
     });
     expect(result.state.queue).toEqual(["a"]);
     expectConsistent(result.state);
@@ -169,9 +171,9 @@ describe("queue.join", () => {
 
     expect(result.changed).toEqual(["b", "a"]);
     expect(result.send).toEqual([
-      { to: "b", event: { v: 1, type: "queue.waiting", expiresAt: NOW + TIMEOUT } },
-      { to: "b", event: { v: 1, type: "match.found", matchId: "match-1" } },
-      { to: "a", event: { v: 1, type: "match.found", matchId: "match-1" } },
+      { to: "b", event: { v: 2, type: "queue.waiting", expiresAt: NOW + TIMEOUT } },
+      { to: "b", event: { v: 2, type: "match.found", matchId: "match-1", partner: {} } },
+      { to: "a", event: { v: 2, type: "match.found", matchId: "match-1", partner: {} } },
     ]);
     expect(result.state.queue).toEqual([]);
     expect(result.state.pairs.get("match-1")).toEqual(["a", "b"]);
@@ -464,7 +466,7 @@ describe("queue.cancel", () => {
     const state = ok(join(withConnections("a", "b"), "a", context())).state;
     const result = ok(cancel(state, "a"));
     expect(result.send).toEqual([
-      { to: "a", event: { v: 1, type: "queue.left", reason: "cancelled" } },
+      { to: "a", event: { v: 2, type: "queue.left", reason: "cancelled" } },
     ]);
     expect(record(result.state, "a")).toEqual(idleRecord(sid("a")));
     expect(result.state.queue).toEqual([]);
@@ -511,7 +513,7 @@ describe("removeConnection", () => {
     expect(result.send).toEqual([
       {
         to: "a",
-        event: { v: 1, type: "chat.ended", matchId: "match-1", reason: "partner_disconnected" },
+        event: { v: 2, type: "chat.ended", matchId: "match-1", reason: "partner_disconnected" },
       },
     ]);
     expect(record(result.state, "a")).toEqual({
@@ -539,6 +541,39 @@ describe("removeConnection", () => {
     expect(record(result.state, "new")).toEqual(idleRecord(sid("old")));
     expect(record(result.state, "b").state).toBe("ENDED");
     expect(result.send.map(({ to }) => to)).toEqual(["b"]);
+  });
+});
+
+describe("profile (top-screen form)", () => {
+  it("hands each side the other's profile in match.found and keeps none after matching", () => {
+    const pa = { nickname: "そら", ageGroup: "20s", region: "JP", language: "ja" } as const;
+    const pb = { region: "US" } as const;
+    const waiting = ok(join(withConnections("a", "b"), "a", context(), pa)).state;
+    expect(record(waiting, "a").profile).toEqual(pa);
+    const result = ok(join(waiting, "b", context({ newMatchId: () => "m" }), pb));
+    expect(result.send).toContainEqual({
+      to: "b",
+      event: { v: 2, type: "match.found", matchId: "m", partner: pa },
+    });
+    expect(result.send).toContainEqual({
+      to: "a",
+      event: { v: 2, type: "match.found", matchId: "m", partner: pb },
+    });
+    expect(record(result.state, "a").profile).toBeNull();
+    expect(record(result.state, "b").profile).toBeNull();
+  });
+
+  it("matches two set conversation languages only when equal; an unset one matches anyone", () => {
+    const ja = ok(join(withConnections("a", "b", "c"), "a", context(), { language: "ja" })).state;
+    const en = ok(join(ja, "b", context(), { language: "en" })).state;
+    expect(en.queue).toEqual(["a", "b"]);
+    const any = ok(join(en, "c", context({ randomIndex: () => 0 }))).state;
+    expect(any.queue).toHaveLength(1);
+  });
+
+  it("drops the profile when the wait is cancelled", () => {
+    const waiting = ok(join(withConnections("a"), "a", context(), { nickname: "x" })).state;
+    expect(record(ok(cancel(waiting, "a")).state, "a").profile).toBeNull();
   });
 });
 
@@ -614,7 +649,7 @@ describe("restore", () => {
     expect(restored.send).toEqual(
       entries.map(([key]) => ({
         to: key,
-        event: { v: 1, type: "chat.ended", matchId: "m1", reason: "partner_disconnected" },
+        event: { v: 2, type: "chat.ended", matchId: "m1", reason: "partner_disconnected" },
       })),
     );
     expectConsistent(restored.state);

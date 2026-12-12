@@ -1,5 +1,6 @@
 import { LIMITS } from "../../../config/limits";
 import { codePointLength, findTextProblem, type TextProblem } from "../../../shared/schemas/common";
+import type { Locale, Localized } from "../../i18n/locale";
 
 /**
  * Turn the composer's raw value into the text that is sent: CRLF / CR become LF (protocol §3) and
@@ -20,22 +21,34 @@ export interface DraftCheck {
   error: string | null;
 }
 
-const problemMessage: Record<Exclude<TextProblem, "empty">, string> = {
-  too_long: `${LIMITS.messageMaxCodePoints}文字以内で入力してください。`,
-  too_many_lines: `改行は${LIMITS.messageMaxLineBreaks}回までです。`,
-  forbidden_char: "送信できない文字（制御文字や文字の向きを変える記号など）が含まれています。",
+type DraftProblem = Exclude<TextProblem, "empty"> | "invisible";
+
+const problemMessage: Localized<Record<DraftProblem, string>> = {
+  ja: {
+    too_long: `${LIMITS.messageMaxCodePoints}文字以内で入力してください。`,
+    too_many_lines: `改行は${LIMITS.messageMaxLineBreaks}回までです。`,
+    forbidden_char: "送信できない文字（制御文字や文字の向きを変える記号など）が含まれています。",
+    invisible: "表示される文字を入力してください。",
+  },
+  en: {
+    too_long: `Please keep it to ${LIMITS.messageMaxCodePoints} characters or fewer.`,
+    too_many_lines: `You can use up to ${LIMITS.messageMaxLineBreaks} line breaks.`,
+    forbidden_char:
+      "It contains characters that can't be sent (such as control characters or text-direction marks).",
+    invisible: "Please enter some visible characters.",
+  },
 };
 
 /** Check a draft with the same rules the server applies (`findTextProblem`, docs/protocol.md §3). */
-export function checkDraft(raw: string): DraftCheck {
+export function checkDraft(raw: string, locale: Locale = "ja"): DraftCheck {
   const text = normalizeDraft(raw);
   const length = codePointLength(text);
   const problem = findTextProblem(text);
   if (problem === null) return { text, length, sendable: true, error: null };
   if (problem === "empty") {
     // Whitespace only: nothing to say yet. Only invisible characters: say so.
-    const error = /^\s*$/u.test(text) ? null : "表示される文字を入力してください。";
+    const error = /^\s*$/u.test(text) ? null : problemMessage[locale].invisible;
     return { text, length, sendable: false, error };
   }
-  return { text, length, sendable: false, error: problemMessage[problem] };
+  return { text, length, sendable: false, error: problemMessage[locale][problem] };
 }

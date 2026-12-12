@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { MatchIdSchema, SessionStateSchema, TimestampSchema } from "../../shared/schemas";
+import {
+  MatchIdSchema,
+  ProfileSchema,
+  SessionStateSchema,
+  TimestampSchema,
+} from "../../shared/schemas";
 import { emptyLimitState, SessionLimitStateSchema } from "../security/rate-limit";
 import type { Session } from "../session";
 
@@ -50,13 +55,13 @@ export function parseConnectRequest(request: Request): Session | null {
 }
 
 /** Attachment format version; bump it when the shape changes so old sockets are recognised on restore. */
-export const ATTACHMENT_VERSION = 2;
+export const ATTACHMENT_VERSION = 3;
 
 /**
  * Everything the DO knows about one connection, stored with `serializeAttachment` on every change so it
  * survives hibernation (limit: 2,048 bytes). The fields are exactly those of docs/architecture.md
- * "Connection attachment": ids, state, match ids, expiries and the session's limit counters — never message
- * text, tokens, cookies or IPs. Limit state is per session: it is carried here only while this is the
+ * "Connection attachment": ids, state, match ids, expiries, the waiting profile and the session's limit counters —
+ * never message text, tokens, cookies or IPs. Limit state is per session: it is carried here only while this is the
  * session's live connection, and moves to DO storage between connections (`LimitStore`, I-20).
  */
 export const ConnectionAttachmentSchema = z.strictObject({
@@ -76,11 +81,33 @@ export const ConnectionAttachmentSchema = z.strictObject({
   /** Previous match and partner, for block/report while `ENDED` (protocol §5). */
   lastMatchId: MatchIdSchema.nullable(),
   lastPartnerSessionId: SessionIdSchema.nullable(),
+  /** The optional profile given with `queue.join`, while `WAITING` only (never logged). */
+  profile: ProfileSchema.nullable(),
   /** The session's rate-limit counters and requeue cooldown (I-20). */
   limits: SessionLimitStateSchema,
 });
 
 export type ConnectionAttachment = z.infer<typeof ConnectionAttachmentSchema>;
+
+/**
+ * The previous format (v2): the same fields without `profile`. Sockets that hibernated under the
+ * previous Worker still carry it after a deploy; they are read as v3 with no profile instead of being
+ * closed with `4500`, so they end the normal way (their v1 client gets `unsupported_version` and reloads).
+ */
+const AttachmentV2Schema = ConnectionAttachmentSchema.omit({ av: true, profile: true }).extend({
+  av: z.literal(2),
+});
+
+function isEndedV2(raw: unknown): boolean {
+  return z.strictObject({ av: z.literal(2), ended: z.literal(true) }).safeParse(raw).success;
+}
+
+function upgradeAttachment(raw: unknown): ConnectionAttachment | null {
+  const current = ConnectionAttachmentSchema.safeParse(raw);
+  if (current.success) return current.data;
+  const v2 = AttachmentV2Schema.safeParse(raw);
+  return v2.success ? { ...v2.data, av: ATTACHMENT_VERSION, profile: null } : null;
+}
 
 /**
  * The attachment of a freshly accepted connection: always `IDLE` (protocol §4), continuing the session's
@@ -98,6 +125,7 @@ export function newAttachment(session: Session, limits = emptyLimitState()): Con
     partnerSessionId: null,
     lastMatchId: null,
     lastPartnerSessionId: null,
+    profile: null,
     limits,
   };
 }
@@ -133,8 +161,9 @@ export function readSocket(ws: WebSocket): SocketRecord {
     return { kind: "invalid" };
   }
   if (EndedAttachmentSchema.safeParse(raw).success) return { kind: "ended" };
-  const parsed = ConnectionAttachmentSchema.safeParse(raw);
-  return parsed.success ? { kind: "live", attachment: parsed.data } : { kind: "invalid" };
+  if (isEndedV2(raw)) return { kind: "ended" };
+  const attachment = upgradeAttachment(raw);
+  return attachment ? { kind: "live", attachment } : { kind: "invalid" };
 }
 
 /** The validated attachment of a live connection, or `null` if it ended or is unreadable. */

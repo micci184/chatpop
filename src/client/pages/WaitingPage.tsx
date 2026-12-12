@@ -2,19 +2,20 @@ import { useEffect, useId, useRef, useState } from "react";
 import { documentTitle } from "../../config/branding";
 import { Button } from "../components";
 import {
-  CANCELLED_COPY,
-  ERROR_COPY,
-  EXPIRED_COPY,
-  HOME_LABEL,
-  MATCHED_COPY,
-  RETRY_LABEL,
+  CANCELLED_COPY_I18N,
+  ERROR_COPY_I18N,
+  EXPIRED_COPY_I18N,
+  HOME_LABEL_I18N,
+  MATCHED_COPY_I18N,
+  RETRY_LABEL_I18N,
   statusAnnouncement,
-  WAITING_COPY,
+  WAITING_COPY_I18N,
 } from "../features/matching/copy";
 import { MatchingVisual, type MatchingVisualVariant } from "../features/matching/MatchingVisual";
 import type { MatchingViewState, RetryIntent } from "../features/matching/matchingState";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { useReducedMotion } from "../hooks/useReducedMotion";
+import { type Locale, useLocale } from "../i18n/locale";
 
 /** Fallback for the match-found transition when `--motion-match` cannot be read (e.g. in tests). */
 export const MATCH_TRANSITION_FALLBACK_MS = 320;
@@ -63,15 +64,17 @@ interface Content {
 function contentFor(
   state: MatchingViewState,
   { onCancel, onRetry }: Pick<WaitingPageProps, "onCancel" | "onRetry">,
+  locale: Locale,
 ): Content {
+  const waiting = WAITING_COPY_I18N[locale];
   switch (state.status) {
     case "waiting":
       return {
         visual: "searching",
-        title: WAITING_COPY.title,
-        body: WAITING_COPY.body,
+        title: waiting.title,
+        body: waiting.body,
         primary: {
-          label: state.cancelling ? WAITING_COPY.cancelling : WAITING_COPY.cancel,
+          label: state.cancelling ? waiting.cancelling : waiting.cancel,
           onClick: onCancel,
           variant: "secondary",
         },
@@ -79,20 +82,25 @@ function contentFor(
       };
     case "cancelled":
     case "expired": {
-      const copy = state.status === "cancelled" ? CANCELLED_COPY : EXPIRED_COPY;
+      const copy =
+        state.status === "cancelled" ? CANCELLED_COPY_I18N[locale] : EXPIRED_COPY_I18N[locale];
       return {
         visual: "idle",
         ...copy,
-        primary: { label: RETRY_LABEL, onClick: () => onRetry("search"), variant: "primary" },
+        primary: {
+          label: RETRY_LABEL_I18N[locale],
+          onClick: () => onRetry("search"),
+          variant: "primary",
+        },
         home: true,
         // After the user's own cancel, a repeated Enter/Space must not start a new search at once.
         focusHeading: state.status === "cancelled",
       };
     }
     case "matched":
-      return { visual: "matched", ...MATCHED_COPY, primary: null, home: false };
+      return { visual: "matched", ...MATCHED_COPY_I18N[locale], primary: null, home: false };
     case "error": {
-      const copy = ERROR_COPY[state.kind];
+      const copy = ERROR_COPY_I18N[locale][state.kind];
       const retry = copy.retry;
       return {
         visual: "error",
@@ -124,13 +132,14 @@ export function WaitingPage({
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const actionsRef = useRef<HTMLDivElement>(null);
-  const content = contentFor(state, { onCancel, onRetry });
+  const { locale } = useLocale();
+  const content = contentFor(state, { onCancel, onRetry }, locale);
   const cancelling = state.status === "waiting" && state.cancelling;
   useDocumentTitle(documentTitle(content.title));
 
   // The live region starts empty: on arrival the shell focuses the heading, which already reads
   // the state, so a filled region would be read a second time. Only later changes are announced.
-  const currentAnnouncement = statusAnnouncement(state);
+  const currentAnnouncement = statusAnnouncement(state, locale);
   const mountAnnouncement = useRef<string | null>(currentAnnouncement);
   const [announcement, setAnnouncement] = useState("");
   useEffect(() => {
@@ -203,7 +212,7 @@ export function WaitingPage({
           )}
           {content.home && (
             <Button variant="ghost" block onClick={onHome}>
-              {HOME_LABEL}
+              {HOME_LABEL_I18N[locale]}
             </Button>
           )}
         </div>

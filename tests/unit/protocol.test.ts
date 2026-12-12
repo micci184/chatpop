@@ -52,7 +52,7 @@ const validServerEvents: ServerEvent[] = [
   { v, type: "queue.waiting", expiresAt: 1_800_000_000_000 },
   { v, type: "queue.left", reason: "expired" },
   { v, type: "queue.left", reason: "cancelled" },
-  { v, type: "match.found", matchId: MATCH_ID },
+  { v, type: "match.found", matchId: MATCH_ID, partner: {} },
   { v, type: "chat.message", matchId: MATCH_ID, text: "hi", sentAt: 1 },
   { v, type: "chat.ack", matchId: MATCH_ID, clientMsgId: "m-1", sentAt: 1 },
   { v, type: "chat.typing", matchId: MATCH_ID, typing: false },
@@ -105,8 +105,8 @@ describe("client events: valid", () => {
   });
 
   it("accepts the heartbeat frame byte-for-byte", () => {
-    expect(PING_FRAME).toBe('{"v":1,"type":"ping"}');
-    expect(PONG_FRAME).toBe('{"v":1,"type":"pong"}');
+    expect(PING_FRAME).toBe('{"v":2,"type":"ping"}');
+    expect(PONG_FRAME).toBe('{"v":2,"type":"pong"}');
     expect(decodeClientEvent(PING_FRAME)).toEqual({ ok: true, event: { v, type: "ping" } });
     expect(decodeServerEvent(PONG_FRAME)).toEqual({ ok: true, event: { v, type: "pong" } });
   });
@@ -136,7 +136,7 @@ describe("client events: invalid", () => {
     });
   });
 
-  it.each([0, 2, 1.5, -1])(
+  it.each([0, 1, 3, 1.5, -1])(
     "rejects other numeric protocol version %j as unsupported",
     (version) => {
       expect(decodeClientEvent(frame({ v: version, type: "queue.join" }))).toEqual({
@@ -356,7 +356,12 @@ describe("server events", () => {
       ok: false,
       code: "unknown_event",
     });
-    expect(decodeServerEvent(frame({ v: 2, type: "pong" }))).toEqual({
+    expect(decodeServerEvent(frame({ v: 3, type: "pong" }))).toEqual({
+      ok: false,
+      code: "unsupported_version",
+    });
+    // A frame of the previous version (before the profile fields) is refused, not half-understood.
+    expect(decodeServerEvent(frame({ v: 1, type: "match.found", matchId: MATCH_ID }))).toEqual({
       ok: false,
       code: "unsupported_version",
     });
@@ -465,7 +470,7 @@ describe("websocketUrl", () => {
   });
 
   it("never carries the page's path, query or fragment", () => {
-    const page = new URL("https://chatpop.example/chat?gallery&v=2#x");
+    const page = new URL("https://chatpop.example/chat?gallery&v=3#x");
     const url = new URL(websocketUrl(page));
     expect(url.pathname).toBe("/api/ws");
     expect(url.search).toBe(WEBSOCKET_QUERY);
