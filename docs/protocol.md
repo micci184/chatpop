@@ -248,7 +248,7 @@ a frame over it is dropped without being decoded.
 | `chat.typing` | `matchId`, `typing: boolean` | `MATCHED`, current match | Partner gets `chat.typing`. Clients send at most one per `LIMITS.typingMinIntervalMs`; the server forwards at most one per connection and match per `typingMinIntervalMs − typingIntervalToleranceMs` and drops the excess silently (no answer). Also dropped silently if the partner's connection is already closing. Never stored or logged. |
 | `chat.leave` | `matchId` | `MATCHED`, current match | Both → `ENDED`: sender `chat.ended{left}`, partner `chat.ended{partner_left}` |
 | `chat.block` | `matchId` | `MATCHED` current match, or `ENDED` with `matchId` = last match | Records the block (I-21). If the chat is active: sender `chat.ended{blocked}`, partner `chat.ended{partner_left}`. Then sender `chat.blocked`. Repeating it is acked again. The two sessions are never paired again while the blocking session lives. |
-| `chat.report` | `matchId`, `reason` | same as `chat.block` | Records the report (I-21). Sender `chat.reported`. Does not end the chat. A repeat for the same match is acked without storing anything. Over `LIMITS.reportRate` per session, or while `LIMITS.reportMaxStored` reports are stored → `rate_limited`. |
+| `chat.report` | `matchId`, `reason` | same as `chat.block` | Records the report (I-21). Sender `chat.reported`. Does not end the chat. A repeat for the same match is acked without storing anything. Over `LIMITS.reportRate` per session → `rate_limited`. Storage is bounded server-side by replacing older reports; it never refuses a report. |
 
 `reason` ∈ `spam | harassment | sexual_content | hate_speech | child_safety | dangerous_or_illegal | other`.
 A report stores only the reason, the `matchId`, the two internal `sessionId`s and its times, never any part of the
@@ -386,9 +386,8 @@ second tab or reconnect continues with the same counts; they also survive hibern
 | Frames reaching the server (all but the byte-identical `ping`) | `frameRate` (40 per 10 s, fixed window) | Frame dropped undecoded; the first one per window is answered `rate_limited` + `retryAfterMs` (no `rejected`), the rest silently. Each counts as a violation. |
 | Relayed messages | `messageRate` (10 per 10 s, sliding window) | `chat.send` → `rate_limited` + `retryAfterMs` + `clientMsgId`; not relayed |
 | Stored reports (I-21) | `reportRate` (5 per hour, sliding window); a repeat for the same match is acked and not counted | `chat.report` → `rate_limited` + `retryAfterMs`; not stored |
-| Reports kept at once (all sessions, I-21) | `reportMaxStored` (10,000) | `chat.report` → `rate_limited` + `reportStoreFullRetryAfterMs`; not stored. Not counted as a violation. |
 | Non-fatal `error` replies | `errorReplyRate` (10 per 10 s) | Further errors in the window are not sent (the event is still rejected) |
-| Violations: malformed or rejected events (`invalid_frame`, `frame_too_large`, `unknown_event`, `invalid_event`, `message_invalid`, `invalid_state`, `stale_match`, `rate_limited`) and dropped frames | `violationRate` (30 per 60 s) | `error{policy_violation, fatal}` + close `4008`. `queue_full`, `internal_error` and a `rate_limited` for a full report store do not count. |
+| Violations: malformed or rejected events (`invalid_frame`, `frame_too_large`, `unknown_event`, `invalid_event`, `message_invalid`, `invalid_state`, `stale_match`, `rate_limited`) and dropped frames | `violationRate` (30 per 60 s) | `error{policy_violation, fatal}` + close `4008`. `queue_full` and `internal_error` do not count. |
 | Accepted connections | `connectRate` (10 per 60 s) | Upgrade refused: `server_busy` + `retryAfterMs`, close `4429` |
 | Open connections (all sessions) | `maxConnections` (100) | Upgrade refused: `server_busy`, close `4429` |
 | Waiting sessions | `queueMaxLength` (100) | `queue.join` → `queue_full` |

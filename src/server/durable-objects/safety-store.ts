@@ -9,7 +9,9 @@ import type { ReportReason } from "../../shared/types";
  *   use. At most `blockMaxPerSession` rows per blocker; a further block replaces the blocker's oldest.
  * - **reports**: `(id, created_at, expires_at, reason, match_id, reporter_session_id,
  *   reported_session_id)`. `id` is a fresh random UUID (the operator's handle for a report), `expires_at`
- *   is `created_at + reportTtlMs`. One report per reporter and match. At most `reportMaxStored` rows. The
+ *   is `created_at + reportTtlMs`. One report per reporter and match. Bounded per reporter
+ *   (`reportMaxPerSession`) and in total (`reportMaxStored`): a new report replaces the reporter's own
+ *   oldest first, then the oldest overall, so a report is never refused for lack of space. The
  *   per-session report rate lives in the I-20 limit state (`reportRetryAfterMs`), not here.
  *
  * Never a message body, `clientMsgId`, token, cookie, Turnstile token, IP, user agent or free text: the
@@ -24,8 +26,8 @@ import type { ReportReason } from "../../shared/types";
 
 export interface SafetyLimits {
   readonly reportTtlMs: number;
+  readonly reportMaxPerSession: number;
   readonly reportMaxStored: number;
-  readonly reportStoreFullRetryAfterMs: number;
   readonly blockMaxPerSession: number;
 }
 
@@ -140,14 +142,37 @@ export class SafetyStore {
   }
 
   /**
-   * Store a report; `false` (nothing stored) while `reportMaxStored` reports are kept. The per-session
-   * rate (`LIMITS.reportRate`) is the caller's (I-20 limit state), and so is the duplicate check
-   * (`hasReport`): the `UNIQUE` constraint only backs it up.
+   * Store a report. If the reporter already keeps `reportMaxPerSession` reports, its own oldest make
+   * room; if the store then still holds `reportMaxStored`, the oldest overall do. Returns how many older
+   * reports were replaced to stay within the total (the operator should notice that; per-reporter
+   * replacement is routine). The per-session rate (`LIMITS.reportRate`) is the caller's (I-20 limit
+   * state), and so is the duplicate check (`hasReport`): the `UNIQUE` constraint only backs it up.
    */
-  fileReport(input: ReportInput, limits: SafetyLimits): boolean {
+  fileReport(input: ReportInput, limits: SafetyLimits): { readonly evictedGlobally: number } {
     this.ensureSchema();
-    const { n } = this.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM reports").one();
-    if (n >= limits.reportMaxStored) return false;
+    const own = this.sql
+      .exec<{ n: number }>(
+        "SELECT COUNT(*) AS n FROM reports WHERE reporter_session_id = ?",
+        input.reporterSessionId,
+      )
+      .one().n;
+    if (own >= limits.reportMaxPerSession) {
+      this.sql.exec(
+        `DELETE FROM reports WHERE rowid IN (
+          SELECT rowid FROM reports WHERE reporter_session_id = ? ORDER BY created_at, rowid LIMIT ?
+        )`,
+        input.reporterSessionId,
+        own - limits.reportMaxPerSession + 1,
+      );
+    }
+    const total = this.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM reports").one().n;
+    const evictedGlobally = Math.max(0, total - limits.reportMaxStored + 1);
+    if (evictedGlobally > 0) {
+      this.sql.exec(
+        "DELETE FROM reports WHERE rowid IN (SELECT rowid FROM reports ORDER BY created_at, rowid LIMIT ?)",
+        evictedGlobally,
+      );
+    }
     this.sql.exec(
       `INSERT INTO reports
         (id, created_at, expires_at, reason, match_id, reporter_session_id, reported_session_id)
@@ -161,7 +186,7 @@ export class SafetyStore {
       input.reportedSessionId,
     );
     this.revision++;
-    return true;
+    return { evictedGlobally };
   }
 
   /** Delete every block and report whose `expires_at` is at or before `now`. */

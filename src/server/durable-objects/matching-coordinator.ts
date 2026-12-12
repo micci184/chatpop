@@ -229,8 +229,8 @@ export class MatchingCoordinator extends DurableObject<Env> {
    */
   safetyLimits: SafetyLimits = {
     reportTtlMs: LIMITS.reportTtlMs,
+    reportMaxPerSession: LIMITS.reportMaxPerSession,
     reportMaxStored: LIMITS.reportMaxStored,
-    reportStoreFullRetryAfterMs: LIMITS.reportStoreFullRetryAfterMs,
     blockMaxPerSession: LIMITS.blockMaxPerSession,
   };
 
@@ -524,8 +524,7 @@ export class MatchingCoordinator extends DurableObject<Env> {
    * Answer a rejected or malformed event (non-fatal `error`), with the session's limits applied: a
    * violation code counts toward `violationRate` — reaching it ends the connection with
    * `policy_violation` / `4008` instead of answering — and the reply itself is subject to
-   * `errorReplyRate` (dropped beyond it). `reply: false` counts without answering; `violation: false`
-   * answers a limit that is not the client's fault (the report store is full) without counting it.
+   * `errorReplyRate` (dropped beyond it). `reply: false` counts without answering.
    */
   private reject(
     ws: WebSocket,
@@ -533,8 +532,8 @@ export class MatchingCoordinator extends DurableObject<Env> {
     details: ErrorDetails,
     now: number,
     reply = true,
-    violation = VIOLATIONS.has(code),
   ): void {
+    const violation = VIOLATIONS.has(code);
     const result = this.updateLimits(ws, (limits) => {
       const counted = violation
         ? recordViolation(limits, now, this.rateLimits)
@@ -728,7 +727,7 @@ export class MatchingCoordinator extends DurableObject<Env> {
           return;
         }
         // Report, in order: a repeat for the same match is acked and changes nothing; then the session's
-        // `reportRate` (rule 3); then the global store cap.
+        // `reportRate` (rule 3). Storage is bounded by replacing older reports, never by refusing.
         const reported = {
           v: PROTOCOL_VERSION,
           type: "chat.reported",
@@ -754,13 +753,10 @@ export class MatchingCoordinator extends DurableObject<Env> {
           },
           this.safetyLimits,
         );
-        if (!stored) {
-          // The store is full: the service's condition, not the client's, so not a violation. The
-          // operator must notice; category only, no ids.
-          console.error(JSON.stringify({ event: "report_rejected", category: "store_full" }));
-          const full = { ...details, retryAfterMs: this.safetyLimits.reportStoreFullRetryAfterMs };
-          this.reject(ws, "rate_limited", full, now, true, false);
-          return;
+        if (stored.evictedGlobally > 0) {
+          // The store is at its total bound and older reports were replaced: the operator must notice.
+          // Category only, no ids.
+          console.error(JSON.stringify({ event: "report_evicted", category: "store_full" }));
         }
         // Counted (and written) before the ack goes out, like `chat.send`.
         if (this.updateLimits(ws, (l) => ({ state: recordReport(l, now, this.rateLimits) }))) {

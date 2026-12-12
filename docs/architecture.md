@@ -249,11 +249,13 @@ blocking never fails. A session needs that many matches to get there.
 **Report** (`chat.report`). Stored only on that explicit user action; it does not end the chat. Checks, in order:
 a second report by the same session for the same match is acked (`chat.reported`) and changes nothing; over
 `LIMITS.reportRate` (5 stored reports per sliding hour per session, the `reports` log of the I-20 limit state, so
-reconnecting does not reset it) → `rate_limited`, counted as a violation like any limit hit;
-`LIMITS.reportMaxStored` (10,000) reports already stored → `rate_limited` with `LIMITS.reportStoreFullRetryAfterMs`,
-not counted as a violation (the service's condition, not the client's), and one log line
-`{event:"report_rejected", category:"store_full"}` for the operator. Every such answer goes through `reject`
-(`errorReplyRate`). Otherwise the row is stored and the sender gets `chat.reported`, which says nothing about any outcome.
+reconnecting does not reset it) → `rate_limited` through `reject`, counted as a violation like any limit hit.
+Otherwise the row is stored and the sender gets `chat.reported`, which says nothing about any outcome.
+
+Report storage is bounded per reporting session (`LIMITS.reportMaxPerSession`) and in total
+(`LIMITS.reportMaxStored`). A report is never refused for lack of space: a new report replaces the reporter's own
+oldest report first and, at the total bound, the oldest stored report. Reaching the total bound logs one line
+`{event:"report_evicted", category:"store_full"}` so the operator notices.
 
 | `reports` column | Content |
 |---|---|
