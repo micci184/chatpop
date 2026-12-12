@@ -68,6 +68,13 @@ describe("SPA and API on one origin", () => {
     await expectSpaShell("/some/deep/client-route");
   });
 
+  it.each(["/terms", "/privacy", "/contact"])(
+    "serves the SPA shell for the policy page %s",
+    async (path) => {
+      await expectSpaShell(path);
+    },
+  );
+
   it("serves the API from the Worker on the same origin", async () => {
     await expectJson("/api/health", 200, { status: "ok" });
   });

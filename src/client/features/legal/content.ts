@@ -1,7 +1,8 @@
 import { BRANDING } from "../../../config/branding";
 import { LIMITS } from "../../../config/limits";
-import { REPORT_REASON_LABELS, REPORT_REASONS, REPORT_RETENTION_DAYS } from "../safety/copy";
+import { REPORT_REASON_LABELS, REPORT_REASONS } from "../safety/copy";
 import { type LegalDocument, operatorTodo, p, ul } from "./document";
+import { formatDuration } from "./duration";
 
 /*
  * DRAFTS of the service policies for the operator's legal review (I-31). Every factual statement follows
@@ -11,13 +12,11 @@ import { type LegalDocument, operatorTodo, p, ul } from "./document";
  * Do not add statements that the service complies with a law: that is the operator's conclusion to make.
  */
 
-const HOUR = 60 * 60_000;
-
-/** Session lifetime in whole hours (`LIMITS.sessionTtlMs`). */
-export const SESSION_TTL_HOURS = Math.round(LIMITS.sessionTtlMs / HOUR);
-/** Report retention in whole days (`LIMITS.reportTtlMs`), the same value the report dialog states. */
-export const REPORT_TTL_DAYS = REPORT_RETENTION_DAYS;
-/** The only cookie the service sets (src/server/session/cookie.ts; checked by tests/unit/legal.test.ts). */
+/** Session lifetime (`LIMITS.sessionTtlMs`), written exactly, e.g. "24時間". */
+export const SESSION_TTL_TEXT = formatDuration(LIMITS.sessionTtlMs);
+/** Report retention (`LIMITS.reportTtlMs`), written exactly, e.g. "30日". */
+export const REPORT_TTL_TEXT = formatDuration(LIMITS.reportTtlMs);
+/** The only cookie the service sets (src/server/session/cookie.ts; checked by tests/unit/client/legal.test.tsx). */
 export const SESSION_COOKIE = "__Host-chatpop_session";
 
 const name = BRANDING.name;
@@ -111,7 +110,7 @@ export const TERMS: LegalDocument = {
         p(
           "利用者は、会話中または会話の終了直後に、相手をブロックまたは通報できます。",
           "ブロックした相手とは、ブロックした側の匿名セッションが続くあいだ（最長",
-          `${SESSION_TTL_HOURS}時間）マッチしません。ブロックは匿名セッション単位のため、完全に防げるものではありません。`,
+          `${SESSION_TTL_TEXT}）マッチしません。ブロックは匿名セッション単位のため、完全に防げるものではありません。`,
         ),
         p(
           "通報は運営者が状況を把握するための参考にするもので、内容が事実かどうかを確かめるものではありません。",
@@ -223,26 +222,31 @@ export const PRIVACY: LegalDocument = {
         ul(
           [
             `匿名セッション: 「はじめる」を押して確認を通ると、ランダムな内部ID・有効期限・改ざん防止の署名だけを含むCookie（${SESSION_COOKIE}）をブラウザに保存します。`,
-            `目的は、接続しているのが同じ利用者かどうかを区別し、制限を適用することです。サーバー側には記録せず、${SESSION_TTL_HOURS}時間で無効になります。`,
+            `目的は、接続しているのが同じ利用者かどうかを区別し、制限を適用することです。Cookieは${SESSION_TTL_TEXT}で無効になります。`,
+            "サーバーはCookieそのものや、発行したセッションの一覧を保存しません。ただし、Cookieに含まれる内部IDは、下記の利用回数の制限・ブロック・通報の記録に、それぞれの保存期間のあいだ含まれます。",
           ],
           [
-            "接続中の状態: 待機中・会話中などの状態、相手の内部ID、会話の内部ID、利用回数の制限のためのカウンタを、接続しているあいだだけサーバーに保持し、接続が終わると消去します。",
+            "接続中の状態: 待機中・会話中などの状態、相手の内部ID、会話の内部IDを、接続しているあいだだけサーバーに保持し、接続が終わると消去します。",
           ],
           [
-            "利用回数の制限の状態: 短時間の連続送信などを防ぐため、回数と時刻だけを内部IDに結びつけて一時的に保存し、制限が不要になった時点（遅くともセッションの有効期限）で自動削除します。",
+            "利用回数の制限の状態: 短時間の連続送信や連続した再接続などを防ぐため、回数と時刻（再び待機できるまでの待ち時間を含む）だけを内部IDに結びつけて扱います。",
+            "接続中は接続の状態と一緒に保持し、接続が終わったときにまだ制限が続いている場合はサーバーに保存して、同じセッションの次の接続に引き継ぎます。",
+            "保存した状態は、制限が不要になった時点（遅くともセッションの有効期限）で自動削除します。",
           ],
           [
-            `ブロックの記録: ブロックした側とされた側の内部IDと日時を、ブロックした側のセッションの有効期限まで保存し、自動削除します（1つのセッションにつき最大${LIMITS.blockMaxPerSession}件）。`,
+            `ブロックの記録: ブロックした側とされた側の内部IDと日時を、ブロックした側のセッションの有効期限まで保存し、自動削除します。`,
+            `1つのセッションにつき最大${LIMITS.blockMaxPerSession}件で、それを超えると、そのセッションのいちばん古いブロックと置き換えます。`,
           ],
           [
             `通報の記録: 通報が送信されたときだけ、通報の理由（${REPORT_REASONS.map((reason) => REPORT_REASON_LABELS[reason]).join("、")}のいずれか）、`,
-            `どの会話についての通報か（会話の内部ID）、通報した側とされた側の内部ID、日時を保存し、${REPORT_TTL_DAYS}日後に自動削除します。`,
+            `どの会話についての通報か（会話の内部ID）、通報した側とされた側の内部ID、通報の日時と削除予定の日時、通報ごとにランダムに作る管理用のIDを保存し、${REPORT_TTL_TEXT}後に自動削除します。`,
             "会話の本文、自由記述、IPアドレスは含みません。保存件数には上限があり、上限に達すると古いものから置き換えます。",
           ],
         ),
         p(
           "内部IDはランダムに作られた値で、本サービスの外の情報とは結びつきません。",
-          "ただし、セッションが続くあいだは同じ利用者の記録どうしを結びつけることができます。",
+          "ただし、同じ内部IDを含む記録どうしは、その記録が保存されているあいだ（通報の記録では最長",
+          `${REPORT_TTL_TEXT}）、同じ利用者のものとして結びつけることができます。`,
         ),
       ],
     },
@@ -316,14 +320,14 @@ export const PRIVACY: LegalDocument = {
       blocks: [
         ul(
           [
-            `匿名セッションのCookie: ${SESSION_TTL_HOURS}時間で無効になります。ブラウザのCookieを消すと、すぐに無効にできます。`,
+            `匿名セッションのCookie: ${SESSION_TTL_TEXT}で無効になります。ブラウザのCookieを消すと、すぐに無効にできます。`,
           ],
           ["接続中の状態: 接続の終了時に消去します。"],
           [
-            "利用回数の制限の状態: 制限が不要になった時点、遅くともセッションの有効期限に自動削除します。",
+            "利用回数の制限の状態: 接続の終了時にまだ制限が続いている場合だけ保存し、制限が不要になった時点、遅くともセッションの有効期限に自動削除します。",
           ],
           ["ブロックの記録: ブロックした側のセッションの有効期限に自動削除します。"],
-          [`通報の記録: ${REPORT_TTL_DAYS}日後に自動削除します。`],
+          [`通報の記録: ${REPORT_TTL_TEXT}後に自動削除します。`],
         ),
         p(
           "内部IDはどの利用者のものかを運営者が知る手段がないため、利用者からの申し出によって特定の記録を探して開示・削除することは、通常はできません。",

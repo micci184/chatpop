@@ -7,9 +7,9 @@ import {
   CONTACT_PAGE,
   LEGAL_DOCUMENTS,
   PRIVACY,
-  REPORT_TTL_DAYS,
+  REPORT_TTL_TEXT,
   SESSION_COOKIE,
-  SESSION_TTL_HOURS,
+  SESSION_TTL_TEXT,
   TERMS,
 } from "../../../src/client/features/legal/content";
 import {
@@ -19,12 +19,23 @@ import {
   p,
   plainText,
 } from "../../../src/client/features/legal/document";
+import { formatDuration } from "../../../src/client/features/legal/duration";
 import { REPORT_REASON_LABELS } from "../../../src/client/features/safety/copy";
 import { DRAFT_NOTICE, LegalPage } from "../../../src/client/pages/LegalPage";
 import { LIMITS } from "../../../src/config/limits";
 import { SESSION_COOKIE_NAME } from "../../../src/server/session/cookie";
 
 afterEach(cleanup);
+
+/** Phrases that would state a legal conclusion; only the operator may write those (docs/legal-review.md). */
+const LEGAL_CLAIM =
+  /適法|合法|遵守|準拠し|問題(は)?ありません|法的に問題|届出(済|をして)|適用されません/;
+/** E-mail addresses (ASCII or full-width @) and Japanese phone numbers, with or without separators. */
+const CONTACT_DETAILS =
+  /[@＠][\w-]+\.[a-z]{2,}|(?<!\d)0\d{9,10}(?!\d)|(?<!\d)0\d{1,4}[-‐－\s]\d{1,4}[-‐－\s]\d{3,4}(?!\d)/;
+
+const statementsOf = (doc: LegalDocument) =>
+  plainText(doc).replace(/【運営者が決定: [^】]*】/g, "");
 
 const allKeys = () =>
   new Set(LEGAL_DOCUMENTS.flatMap((doc) => operatorTodos(doc).map((todo) => todo.key)));
@@ -130,15 +141,20 @@ describe("facts match the code", () => {
 
   it("names the real session cookie and lifetime", () => {
     expect(SESSION_COOKIE).toBe(SESSION_COOKIE_NAME);
-    expect(SESSION_TTL_HOURS * 60 * 60_000).toBe(LIMITS.sessionTtlMs);
+    expect(SESSION_TTL_TEXT).toBe(formatDuration(LIMITS.sessionTtlMs));
+    expect(SESSION_TTL_TEXT).toBe("24時間");
     expect(privacy).toContain(SESSION_COOKIE);
-    expect(privacy).toContain(`${SESSION_TTL_HOURS}時間で無効`);
+    expect(privacy).toContain(`Cookieは${SESSION_TTL_TEXT}で無効`);
   });
 
   it("states the report retention, block cap and every report reason", () => {
-    expect(REPORT_TTL_DAYS * 24 * 60 * 60_000).toBe(LIMITS.reportTtlMs);
-    expect(privacy).toContain(`${REPORT_TTL_DAYS}日後に自動削除`);
-    expect(privacy).toContain(`最大${LIMITS.blockMaxPerSession}件`);
+    expect(REPORT_TTL_TEXT).toBe(formatDuration(LIMITS.reportTtlMs));
+    expect(REPORT_TTL_TEXT).toBe("30日");
+    expect(privacy).toContain(`${REPORT_TTL_TEXT}後に自動削除`);
+    expect(privacy).toContain(
+      `最大${LIMITS.blockMaxPerSession}件で、それを超えると、そのセッションのいちばん古いブロックと置き換えます`,
+    );
+    expect(privacy).toContain("削除予定の日時、通報ごとにランダムに作る管理用のID");
     for (const label of Object.values(REPORT_REASON_LABELS)) expect(privacy).toContain(label);
   });
 
@@ -149,23 +165,89 @@ describe("facts match the code", () => {
     expect(privacy).toContain("Cloudflare Turnstile");
     expect(privacy).toContain("利用者のIPアドレスは送りません");
     expect(privacy).toContain("エンドツーエンド暗号化ではありません");
-    expect(terms).toContain(`最長${SESSION_TTL_HOURS}時間`);
+    expect(terms).toContain(`最長${SESSION_TTL_TEXT}）`);
+  });
+
+  it("keeps limit state apart from connection state, as the server does (session_limits)", () => {
+    const connection = privacy
+      .split("\n")
+      .find((line) => line.startsWith("・接続中の状態: 待機中"));
+    expect(connection).toBeDefined();
+    expect(connection).not.toMatch(/カウンタ|回数/);
+    expect(privacy).toContain("接続が終わったときにまだ制限が続いている場合はサーバーに保存して");
+    // The internal id is in the stored records, so the policy must not say nothing is kept server-side.
+    expect(privacy).not.toContain("サーバー側には記録せず");
+    expect(privacy).toContain(
+      "Cookieに含まれる内部IDは、下記の利用回数の制限・ブロック・通報の記録に",
+    );
+    expect(privacy).toContain(
+      `その記録が保存されているあいだ（通報の記録では最長${REPORT_TTL_TEXT}）`,
+    );
   });
 
   it.each(LEGAL_DOCUMENTS.map((doc) => [doc.path, doc] as const))(
     "%s makes no claim of legal compliance",
     (_path, doc) => {
       // Placeholders may name laws; only the operator's final text may draw conclusions about them.
-      const statements = plainText({ ...doc }).replace(/【運営者が決定: [^】]*】/g, "");
-      expect(statements).not.toMatch(
-        /適法|合法|法令を遵守|に準拠して(い|お)|法的に問題|届出(済|をして)|適用されません/,
-      );
+      expect(statementsOf(doc)).not.toMatch(LEGAL_CLAIM);
     },
   );
 
-  it("keeps the contact page free of personal contact details until the operator adds them", () => {
-    const contact = plainText(CONTACT_PAGE);
-    expect(contact).not.toMatch(/@[\w-]+\.[a-z]{2,}|\b0\d{1,4}-\d{1,4}-\d{3,4}\b/);
+  it.each(LEGAL_DOCUMENTS.map((doc) => [doc.path, doc] as const))(
+    "%s carries no contact details until the operator adds them",
+    (_path, doc) => {
+      expect(plainText(doc)).not.toMatch(CONTACT_DETAILS);
+    },
+  );
+
+  it("leaves the contact channel to the operator", () => {
     expect(operatorTodos(CONTACT_PAGE).map((todo) => todo.key)).toContain("contact-channel");
+  });
+
+  // The two absence checks above are only as good as their patterns: show they catch what they target.
+  it.each([
+    "本サービスは関係法令に適法に運営しています。",
+    "運営者は法令を遵守します。",
+    "個人情報保護法に準拠しています。",
+    "電気通信事業法に準拠した運営です。",
+    "法的な問題はありません。",
+    "法的に問題ありません。",
+    "届出済みです。",
+    "出会い系サイト規制法は適用されません。",
+  ])("the claim pattern catches %s", (claim) => {
+    expect(claim).toMatch(LEGAL_CLAIM);
+  });
+
+  it.each([
+    "contact-probe@example.org",
+    "contact-probe＠example.org",
+    "03-1234-5678",
+    "0312345678",
+    "09012345678",
+    "090 1234 5678",
+  ])("the contact pattern catches %s", (detail) => {
+    expect(`窓口: ${detail}`).toMatch(CONTACT_DETAILS);
+  });
+
+  it("the contact pattern leaves the emergency number alone", () => {
+    expect("警察（110番）").not.toMatch(CONTACT_DETAILS);
+  });
+});
+
+describe("formatDuration", () => {
+  it.each([
+    [24 * 60 * 60_000, "24時間"],
+    [90 * 60_000, "1時間30分"],
+    [36 * 60 * 60_000, "36時間"],
+    [30 * 24 * 60 * 60_000, "30日"],
+    [(30 * 24 + 12) * 60 * 60_000, "732時間"],
+    [60_000, "1分"],
+    [61_500, "1分2秒"],
+  ])("writes %i ms exactly as %s", (ms, text) => {
+    expect(formatDuration(ms)).toBe(text);
+  });
+
+  it.each([-1, Number.NaN, Number.POSITIVE_INFINITY])("refuses %s", (ms) => {
+    expect(() => formatDuration(ms)).toThrow(RangeError);
   });
 });

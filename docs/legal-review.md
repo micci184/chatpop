@@ -6,7 +6,8 @@ for the operator's legal review. They are in Japanese, the service language, and
 
 - **Facts:** every factual statement describes what the code does, and is listed with its source below. Numbers
   (session lifetime, report retention, block cap, report reasons) are read from `LIMITS` and the protocol enums, so
-  they cannot drift from the server.
+  they cannot drift from the server. Durations are written exactly (`formatDuration`: `24時間`, `1時間30分`, `30日`),
+  never rounded.
 - **Decisions:** nothing in the drafts is a legal judgment. Legal judgments and operator-specific items are
   placeholders (`operatorTodo(key, …)`). They render visibly as "【運営者が決定: …】", and any page that still has
   one shows a draft notice at the top. The drafts do not state that the service complies with any law. That
@@ -74,11 +75,12 @@ any required procedure. Claude Code does not and cannot conclude this. Record on
 | Typing state is relayed, never stored | protocol.md §5 (`chat.typing`) |
 | No name, e-mail, phone, age or gender is collected; age is not used for matching | UI (no such inputs), plan §7.2 / issue scope |
 | The application stores or logs no IP address or user agent | operations.md §4 (lifecycle audit with IP / UA markers), ADR-008 (`remoteip` not sent) |
-| One cookie, `__Host-chatpop_session`: random id, expiry, HMAC tag, HttpOnly; no server-side record; valid `LIMITS.sessionTtlMs` | ADR-007, `src/server/session/cookie.ts` |
-| Per-connection state (state, partner and match ids, counters) is held during the connection only | architecture.md "Connection attachment" |
-| Rate-limit state: counters and times keyed by the internal id, purged when no longer needed, at the latest at session expiry | architecture.md "Server-side state" (`session_limits`) |
-| Blocks: both internal ids and time, kept until the blocker's session expires, at most `LIMITS.blockMaxPerSession` per session | architecture.md "Blocks and reports" |
-| Reports: reason, match id, both internal ids, time; no text or IP; deleted after `LIMITS.reportTtlMs`; bounded, oldest replaced | architecture.md "Blocks and reports" |
+| One cookie, `__Host-chatpop_session`: random id, expiry, HMAC tag, HttpOnly; valid `LIMITS.sessionTtlMs`. The server stores neither the cookie nor a list of sessions, but the internal id is the key of the limit, block and report records | ADR-007, `src/server/session/cookie.ts`, architecture.md "Server-side state" |
+| Per-connection state (state, partner and match ids) is held during the connection only | architecture.md "Connection attachment" |
+| Rate-limit state (counters, times, requeue cooldown): in the connection's attachment while connected; saved to `session_limits` when a connection ends while it still limits something, for the session's next connection; purged at `purge_at`, at the latest at session expiry | architecture.md "Server-side state" and "Connection attachment" (`session_limits`) |
+| Blocks: both internal ids and time, kept until the blocker's session expires, at most `LIMITS.blockMaxPerSession` per session, the oldest replaced beyond that | architecture.md "Blocks and reports" |
+| Reports: random report id, reason, match id, both internal ids, creation and deletion time; no text or IP; deleted after `LIMITS.reportTtlMs`; bounded, oldest replaced | architecture.md "Blocks and reports" |
+| Records sharing an internal id can be linked for as long as they are kept (reports: up to `LIMITS.reportTtlMs`) | follows from the tables above |
 | Reports and blocks have no UI or API; only Cloudflare account members with access can read them | architecture.md "Operator access" |
 | Infrastructure is Cloudflare (Workers, Durable Objects); platform logs are enabled and may contain request metadata such as IPs | `wrangler.jsonc` (`observability`), operations.md §4, threat-model.md residual risks |
 | Turnstile runs Cloudflare's challenge in the browser; the server sends no client IP to Siteverify | ADR-008 |
