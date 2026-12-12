@@ -427,11 +427,18 @@ describe("message relay over real sockets", () => {
 
     await runInDurableObject<MatchingCoordinator, unknown>(stub, async (instance, state) => {
       const [wsA] = state.getWebSockets(a.session.sessionId) as [WebSocket];
+      // The frame's own limit bookkeeping (I-20) reads the attachment first; fail from the next read on,
+      // inside the chat.send handling.
+      const real = (instance as unknown as { liveAttachment: (ws: WebSocket) => unknown })
+        .liveAttachment;
+      let reads = 0;
       vi.spyOn(
-        instance as unknown as { liveAttachment: () => never },
+        instance as unknown as { liveAttachment: (ws: WebSocket) => unknown },
         "liveAttachment",
-      ).mockImplementation(() => {
-        throw new Error("boom");
+      ).mockImplementation(function (this: unknown, ws: WebSocket) {
+        reads += 1;
+        if (reads > 1) throw new Error("boom");
+        return real.call(this, ws);
       });
       await instance.webSocketMessage(
         wsA,
@@ -512,7 +519,12 @@ describe("no message bodies at rest or in logs (relay)", () => {
         .toArray()
         .map((row) => row.name)
         .filter((name) => !name.startsWith("_cf_") && !name.startsWith("sqlite_"));
-      expect(tables).toEqual([]);
+      // The only table is the per-session limit state (I-20): counters and timestamps only.
+      expect(tables).toEqual(["session_limits"]);
+      const limitRows = JSON.stringify(
+        state.storage.sql.exec("SELECT * FROM session_limits").toArray(),
+      );
+      expect(limitRows).not.toContain(marker);
     });
 
     const logged = JSON.stringify(spies.flatMap((spy) => spy.mock.calls));

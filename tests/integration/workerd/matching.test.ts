@@ -89,6 +89,13 @@ function freshCoordinator(): Stub {
   return env.MATCHING_COORDINATOR.getByName(`matching-test-${Date.now()}-${++instances}`);
 }
 
+/** Turn off the requeue cooldown (I-20) on this instance, for tests about something else. */
+function disableCooldown(stub: Stub): Promise<void> {
+  return runInDurableObject<MatchingCoordinator, void>(stub, (instance) => {
+    instance.rateLimits = { ...instance.rateLimits, requeueCooldownMs: 0 };
+  });
+}
+
 async function newSession(): Promise<Session> {
   return (await createSessionToken(TEST_SECRET, Date.now(), LIMITS.sessionTtlMs)).session;
 }
@@ -254,6 +261,7 @@ describe("matchmaking over real sockets", () => {
 
   it("ends the chat when a matched client closes: the partner gets partner_disconnected", async () => {
     const stub = freshCoordinator();
+    await disableCooldown(stub);
     const a = await connect(stub);
     const b = await connect(stub);
     const matchId = await pair(a, b);
@@ -341,6 +349,7 @@ describe("matchmaking over real sockets", () => {
   // deferred to a later issue (I-21 or I-16). Change this test when that lands.
   it("re-matches the same two sessions at once if both search again (previous-partner avoidance deferred)", async () => {
     const stub = freshCoordinator();
+    await disableCooldown(stub);
     const a = await connect(stub);
     const b = await connect(stub);
     const matchId = await pair(a, b);

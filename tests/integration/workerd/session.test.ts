@@ -338,3 +338,29 @@ describe("GET /api/session", () => {
     await expectError(res, 401, "session_invalid");
   });
 });
+
+describe("emergency stop (I-20)", () => {
+  const stopped = (value: string): AppBindings =>
+    ({ ...testEnv(), EMERGENCY_STOP: value }) as unknown as AppBindings;
+
+  it.each(["on", "yes"])(
+    "answers POST and GET with 503 service_unavailable before anything else (EMERGENCY_STOP=%s)",
+    async (value) => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      // Even a request that would fail every other check is answered 503, without calling Siteverify.
+      const post = await call(postSession(LOCAL, { origin: null, body: "{" }), stopped(value));
+      await expectError(post, 503, "service_unavailable");
+      expect(post.headers.get("Cache-Control")).toBe("no-store");
+      const created = await call(postSession(LOCAL), testEnv());
+      const get = await call(getSession(LOCAL, cookiePair(created)), stopped(value));
+      await expectError(get, 503, "service_unavailable");
+      expect(get.headers.get("Cache-Control")).toBe("no-store");
+      expect(siteverify).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("runs normally when EMERGENCY_STOP is off", async () => {
+    const res = await call(postSession(LOCAL), stopped("off"));
+    expect(res.status).toBe(201);
+  });
+});

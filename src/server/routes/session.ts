@@ -4,6 +4,7 @@ import { PROTOCOL_VERSION } from "../../shared/protocol";
 import { CreateSessionRequestSchema } from "../../shared/schemas";
 import type { HttpErrorBody, SessionInfoResponse } from "../../shared/types";
 import type { AppBindings } from "../env";
+import { isEmergencyStopOn } from "../security/emergency-stop";
 import { resolveVerifyHuman } from "../security/human-verification";
 import { isAllowedOrigin } from "../security/origin";
 import {
@@ -62,11 +63,17 @@ async function readBoundedText(request: Request, maxBytes: number): Promise<stri
 
 /**
  * `POST /api/session` and `GET /api/session` (docs/protocol.md §2). Responses are never cached.
- * Emergency stop (503) and session-creation rate limits (429) are added by I-20.
+ * During an emergency stop both answer `503 service_unavailable` before anything else (protocol §9).
+ * Session creation has no rate limit of its own yet (`429` is reserved): every session needs a fresh,
+ * single-use Turnstile token, and a per-client limit would need a client key such as the IP (I-24).
  */
 export const sessionRoutes = new Hono<{ Bindings: AppBindings }>();
 
 sessionRoutes.use(async (c, next) => {
+  if (isEmergencyStopOn(c.env)) {
+    c.header("Cache-Control", "no-store");
+    return c.json(errorBody("service_unavailable"), 503);
+  }
   await next();
   c.header("Cache-Control", "no-store");
 });

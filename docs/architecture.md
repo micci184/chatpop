@@ -57,7 +57,7 @@ imports from it, never the other way round.
 | Session: `sessionId` + expiry, HMAC-signed (ADR-007) | The browser's cookie only; no server-side record | `LIMITS.sessionTtlMs` |
 | Block records: pair of `sessionId`s | DO SQLite (I-21) | Lifetime of the blocking session |
 | Explicit reports | Defined by I-21 (content, TTL, access) | I-21 |
-| Per-session limit state: message / typing / report counters, requeue cooldown (`lastQueueExitAt`) | DO, keyed by `sessionId` (in memory, persisted to DO SQLite so it survives hibernation; mechanism: I-20) | Session; deleted at `sessionExpiresAt` |
+| Per-session limit state: frame, message, error-reply, violation and connection counters, requeue cooldown (`lastQueueExitAt`) (I-20) | The live connection's attachment (`limits`); DO SQLite table `session_limits`, keyed by `sessionId`, between connections | Until it limits nothing any more, never past `sessionExpiresAt` (purged by the expiry alarm) |
 | Message bodies | **Nowhere** | Relayed in memory only |
 
 ### Connection attachment
@@ -79,14 +79,21 @@ I-07 implements it with a Zod schema and an attachment format version (`Connecti
 | `partnerSessionId` | string \| null | Partner of the current match (`MATCHED`) |
 | `lastMatchId` | UUID \| null | Previous match, for block/report while `ENDED` |
 | `lastPartnerSessionId` | string \| null | Partner of `lastMatchId`, so a block or report after the partner left can still name them |
+| `limits` | object | The session's rate-limit counters and requeue cooldown (I-20): fixed-window counts, relayed-message times, `lastQueueExitAt`. Numbers only. |
 
 While `MATCHED`, the partner socket is found through the pair index (sockets with the same `matchId`), and
 `partnerSessionId` cross-checks it. When a chat ends, `matchId` / `partnerSessionId` move to `lastMatchId` /
 `lastPartnerSessionId`; both are cleared on the next `queue.join` and are gone when the connection closes.
 These are internal ids only; they are never sent to any client.
 
-Limit state is deliberately **not** in the attachment: plan §7.1 requires per-session limits, and a reload or second
-tab creates a new connection (ADR-005) that must not reset counters or the requeue cooldown.
+Limit state is per session (plan §7.1): a reload or second tab creates a new connection (ADR-005) that must not reset
+counters or the requeue cooldown. It rides in the attachment only while the connection is the session's live one, so it
+survives hibernation and is written before anything is sent (like the matching fields). A replacing connection takes it
+over directly; when a connection ends otherwise, it is saved to the `session_limits` table (`LimitStore`) and the
+session's next connection takes the row back. A row is written only while the state still limits something and is
+purged by the expiry alarm (`purge_at`, never after `sessionExpiresAt`); attempts refused by `connectRate` write
+nothing. Only counters and timestamps are stored, keyed by the random internal `sessionId` (not the cookie), which dies
+with the session.
 
 ### Matching (I-08)
 
@@ -175,8 +182,8 @@ in the two events it returns (ADR-002).
   time and sends are synchronous, so each side sees a pair's messages in the order the server accepted them.
 - **No dedupe.** A client retries only a send the server rejected (nothing was relayed) and never after a reconnect
   (the chat is over), so reusing `clientMsgId` cannot duplicate a message and the server keeps no per-message state.
-- **Rate limit.** `LIMITS.messageRate` (per `sessionId`, `rate_limited`) is out of scope for I-09 and is enforced by
-  I-20 at the marked hook in `handleEvent`, after the match check (rule 3).
+- **Rate limit.** `LIMITS.messageRate` (per session, sliding window, `rate_limited` with `clientMsgId`) is checked in
+  `handleEvent` after the match check (rule 3, I-20); only relayed messages count.
 
 ### Expiry and cleanup (I-12)
 
@@ -202,9 +209,9 @@ session expiry of the live connections or `queueExpiresAt` of the waiters in `st
 - **Frames check too.** Every frame first ends its own connection if its session expired and expires every due waiter,
   so answers never depend on alarm timing: an expired waiter is never matched (selection also skips it) or counted
   toward `queue_full`, and a `queue.cancel` crossing the timeout gets `queue.left{expired}` then `invalid_state`.
-- **Nothing else grows.** All server state is per connection (memory + attachment) and goes with the connection; the
-  only DO storage in use is the alarm. Per-session limit state (I-20) must be deleted at `sessionExpiresAt` through this
-  same alarm, and a queue expiry counts as leaving the queue for the requeue cooldown (hook in `expireQueue`).
+- **Nothing else grows.** All server state is per connection (memory + attachment) and goes with the connection,
+  except saved per-session limit state (`session_limits`, I-20), whose `purge_at` deadline is multiplexed into the same
+  alarm and purged by it. A queue expiry counts as leaving the queue for the requeue cooldown (`apply`).
 - **Not detected:** a client that vanished without the edge ever closing its socket. Heartbeats are auto-responded, so
   such a socket stays until the edge closes it or its session expires (24 h). Heartbeat-based sweeping
   (`getWebSocketAutoResponseTimestamp`) would need periodic wake-ups and is left for later if this is seen in practice.

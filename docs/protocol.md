@@ -83,7 +83,9 @@ Rules:
   - Tokens are never logged or persisted. Only their SHA-256 digests are kept, in Worker memory, for 300 s
     (the replay guard).
 - Creating a session replaces any previous session cookie of the browser.
-- Checks run in this order: emergency stop (I-20), Origin, content type, body, rate limit (I-20), Turnstile.
+- Checks run in this order: emergency stop (§9), Origin, content type, body, Turnstile. There is no separate
+  session-creation rate limit yet: every session needs a fresh single-use Turnstile token, and a per-client limit
+  would need a client key such as the IP, which chatpop does not read (decision deferred to I-24).
   Session responses carry `Cache-Control: no-store`.
 
 | Status | `error` | When |
@@ -92,7 +94,7 @@ Rules:
 | 403 | `forbidden_origin` | `Origin` missing, `null` or not exactly the app's own origin |
 | 403 | `turnstile_failed` | Siteverify rejected the token (or it was reused) |
 | 415 | `unsupported_media_type` | Not `application/json` |
-| 429 | `rate_limited` | Session-creation limit hit (I-20) |
+| 429 | `rate_limited` | Reserved for a session-creation limit (not sent yet, see Rules) |
 | 503 | `service_unavailable` | Emergency stop is on, or Siteverify is unavailable (I-19) |
 | 500 | `internal_error` | Server misconfiguration (e.g. no usable `SESSION_SECRET`); no cookie |
 
@@ -126,16 +128,18 @@ Origin, sends one fatal `error` frame and closes with the matching code. Nothing
 |---|---|---|---|
 | Query is not exactly `?v=<PROTOCOL_VERSION>` (`v` missing, repeated or different, other parameters, other encodings) | `unsupported_version` | `4000` | Reload the app |
 | No cookie, unknown, tampered or expired session | `session_invalid` | `4401` | Re-verify (Turnstile), then reconnect |
-| `LIMITS.maxConnections` reached, or connection attempts too frequent (I-20) | `server_busy` + `retryAfterMs` | `4429` | Wait `retryAfterMs`, then let the user retry |
+| `LIMITS.maxConnections` reached, or more than `LIMITS.connectRate` connections of this session (§8) | `server_busy` + `retryAfterMs` | `4429` | Wait `retryAfterMs`, then let the user retry |
 | Emergency stop is on | `service_unavailable` | `4503` | Show maintenance; no automatic reconnect |
 
 The rejecting Worker uses a `WebSocketPair` and never contacts the DO, so rejected attempts cost no DO time.
 Accepted upgrades are forwarded with only an internal, non-secret `sessionId` (never the cookie value).
 
 Checks run in this order (`src/server/routes/websocket.ts`): Origin (`403`), `Upgrade: websocket` (`426`),
-no subprotocol (`400`), emergency stop (I-20), `v`, session, connection-attempt limits (I-20). `LIMITS.maxConnections` is checked by the DO,
-which knows every socket, and is answered the same way (`server_busy`, close `4429`); the session's own older socket
-does not count, because the new one replaces it (§7). A server fault during the upgrade — no usable
+no subprotocol (`400`), emergency stop (§9), `v`, session. The DO, which knows every socket and holds the per-session
+limit state, then checks the emergency stop again, the session's connection rate (`LIMITS.connectRate`) and
+`LIMITS.maxConnections`, both answered the same way (`server_busy`, close `4429`); the session's own older socket does
+not count toward `maxConnections`, because the new one replaces it (§7). A refused attempt leaves the session's live
+connection, if any, untouched. No limit is keyed by IP address. A server fault during the upgrade — no usable
 `SESSION_SECRET`, or the DO unreachable — is a bare close `4500`. The endpoint is exactly `/api/ws`; it lives under
 `/api` so the Static Assets router always runs the Worker for it (`assets.run_worker_first`).
 
@@ -232,12 +236,15 @@ Rejected events never change state. After decoding (§6), the server authorizes 
 2. **Queue events** (`queue.join`, `queue.cancel`): wrong state → `invalid_state`.
 3. **Limits**: cooldown / rate limits → `rate_limited`; queue cap → `queue_full`. Both carry `retryAfterMs`.
 
+Before any of this, every frame that reaches the server counts toward the session's frame budget (§8 "Rate limits");
+a frame over it is dropped without being decoded.
+
 | `type` | Payload (besides `v`, `type`) | Allowed in | Effect / answer |
 |---|---|---|---|
 | `ping` | — | any | `pong` (auto-response) |
 | `queue.join` | — | `IDLE`; `ENDED` after `LIMITS.requeueCooldownMs` | → `WAITING`, `queue.waiting`; if a partner is waiting, both then get `match.found` at once. Cooldown → `rate_limited`. `LIMITS.queueMaxLength` already waiting and no partner available → `queue_full`. |
 | `queue.cancel` | — | `WAITING` | → `IDLE`, `queue.left{cancelled}` |
-| `chat.send` | `matchId`, `clientMsgId`, `text` | `MATCHED`, current match | Partner gets `chat.message`; sender gets `chat.ack`. Over `LIMITS.messageRate` → `rate_limited`. |
+| `chat.send` | `matchId`, `clientMsgId`, `text` | `MATCHED`, current match | Partner gets `chat.message`; sender gets `chat.ack`. Over `LIMITS.messageRate` → `rate_limited` (with `clientMsgId`); only relayed messages count. |
 | `chat.typing` | `matchId`, `typing: boolean` | `MATCHED`, current match | Partner gets `chat.typing`. Clients send at most one per `LIMITS.typingMinIntervalMs`; the server forwards at most one per connection and match per `typingMinIntervalMs − typingIntervalToleranceMs` and drops the excess silently (no answer). Also dropped silently if the partner's connection is already closing. Never stored or logged. |
 | `chat.leave` | `matchId` | `MATCHED`, current match | Both → `ENDED`: sender `chat.ended{left}`, partner `chat.ended{partner_left}` |
 | `chat.block` | `matchId` | `MATCHED` current match, or `ENDED` with `matchId` = last match | Records the block (I-21). If the chat is active: sender `chat.ended{blocked}`, partner `chat.ended{partner_left}`. Then sender `chat.blocked`. |
@@ -307,16 +314,19 @@ The DO processes frames one at a time per object, so each event sees a consisten
 | `message_invalid` | no | `text` breaks the text rules; carries `clientMsgId` |
 | `invalid_state` | no | Queue event not allowed in the current state (§5 rule 2) |
 | `stale_match` | no | `matchId` is not the target match (§5 rule 1) |
-| `rate_limited` | no | Limit hit; retry after `retryAfterMs` (required) |
+| `rate_limited` | no | Limit hit; retry after `retryAfterMs` (required). Without `rejected` when the frame was dropped undecoded (frame budget, §8). |
 | `queue_full` | no | Too many sessions waiting; retry after `retryAfterMs` (required) |
 | `internal_error` | no | Unexpected failure while handling one event |
 | `unsupported_version` | **yes** → `4000` | Version mismatch (frame or upgrade URL). Reload the app. |
-| `policy_violation` | **yes** → `4008` | Repeated malformed frames or sustained limit violations (threshold: I-20). Show a notice; reconnect only on user action. |
+| `policy_violation` | **yes** → `4008` | Repeated malformed or rejected events (`LIMITS.violationRate`, §8). Show a notice; reconnect only on user action. |
 | `session_replaced` | **yes** → `4009` | Another connection of the same session took over (§7). Do not reconnect automatically. |
 | `session_invalid` | **yes** → `4401` | No valid session at upgrade time. Re-verify (Turnstile), then reconnect. |
 | `session_expired` | **yes** → `4401` | Session TTL passed while connected. Re-verify, then reconnect. |
-| `server_busy` | **yes** → `4429` | Capacity reached or connection attempts too frequent at upgrade time; `retryAfterMs` (required). |
+| `server_busy` | **yes** → `4429` | Capacity reached or too many connections of this session (`LIMITS.connectRate`) at upgrade time; `retryAfterMs` (required). |
 | `service_unavailable` | **yes** → `4503` | Emergency stop. Show a maintenance message; do not reconnect automatically. |
+
+Non-fatal error replies are capped per session (`LIMITS.errorReplyRate`, §8): beyond the cap the offending event is
+still rejected, but no `error` frame is sent. A well-behaved client never gets near it.
 
 `fatal` is fixed per code (`FATAL_ERROR_CLOSE_CODES`) and `retryAfterMs` is present exactly for `rate_limited`,
 `queue_full` and `server_busy`; the schema rejects other combinations. `rejected` names the client event type when it
@@ -359,8 +369,28 @@ tabs); they show "chatpop is open in another tab".
 | Waiting in queue | `queueTimeoutMs` (5 min) | `queue.left{expired}` → `IDLE` (driven by the DO alarm, I-12). A `queue.cancel` crossing the timeout gets `queue.left{expired}`, then `error{invalid_state}`. |
 | Session | `sessionTtlMs` (24 h) | `error{session_expired, fatal}` + close `4401`; partner gets `partner_disconnected`. HTTP calls return `401 session_invalid`. |
 | Typing indicator | `typingTtlMs` | Receiver clears it locally (also on a partner message, `typing:false` and `chat.ended`); the server keeps no typing state to expire |
-| Requeue cooldown | `requeueCooldownMs` (3 s) | `queue.join` before it → `rate_limited` + `retryAfterMs`. Counted per session, so it survives a new tab or reconnect. |
+| Requeue cooldown | `requeueCooldownMs` (3 s) | Starts whenever the session leaves `WAITING` or `MATCHED`: `queue.cancel`, queue timeout, any end of a chat (both sides, every reason), a closed or replaced connection. `queue.join` before it → `rate_limited` + `retryAfterMs`. Counted per session, so it survives a new tab or reconnect. |
 | Heartbeat | `pingIntervalMs` / `pongTimeoutMs` | Client treats the connection as lost |
+
+### Rate limits and resource caps (I-20)
+
+Enforced by the Coordinator per session (keyed by the internal `sessionId`, never by connection or IP), so a reload,
+second tab or reconnect continues with the same counts; they also survive hibernation. All values are provisional
+(`src/config/limits.ts`, verified in I-24).
+
+| Limit | Value (`LIMITS`) | Over it |
+|---|---|---|
+| Frames reaching the server (all but the byte-identical `ping`) | `frameRate` (40 per 10 s, fixed window) | Frame dropped undecoded; the first one per window is answered `rate_limited` + `retryAfterMs` (no `rejected`), the rest silently. Each counts as a violation. |
+| Relayed messages | `messageRate` (10 per 10 s, sliding window) | `chat.send` → `rate_limited` + `retryAfterMs` + `clientMsgId`; not relayed |
+| Non-fatal `error` replies | `errorReplyRate` (10 per 10 s) | Further errors in the window are not sent (the event is still rejected) |
+| Violations: malformed or rejected events (`invalid_frame`, `frame_too_large`, `unknown_event`, `invalid_event`, `message_invalid`, `invalid_state`, `stale_match`, `rate_limited`) and dropped frames | `violationRate` (30 per 60 s) | `error{policy_violation, fatal}` + close `4008`. `queue_full` and `internal_error` do not count. |
+| Accepted connections | `connectRate` (10 per 60 s) | Upgrade refused: `server_busy` + `retryAfterMs`, close `4429` |
+| Open connections (all sessions) | `maxConnections` (100) | Upgrade refused: `server_busy`, close `4429` |
+| Waiting sessions | `queueMaxLength` (100) | `queue.join` → `queue_full` |
+| Frame size / message length | `frameMaxBytes` / `messageMaxCodePoints`, `messageMaxLineBreaks` | `frame_too_large` / `message_invalid` (§3) |
+
+These limits protect the service; they are **not** a hard cap on the operator's Cloudflare bill (plan §7.1). They do
+not replace Cloudflare's own per-location protections either: chatpop relies on neither alone.
 
 A `matchId` dies when its chat ends. It is still accepted for `chat.block` / `chat.report` while the session is
 `ENDED` with that `lastMatchId`, and never after the next `queue.join` or a reconnect (a known limitation: blocking
@@ -368,12 +398,19 @@ or reporting is impossible after a reload, see threat-model.md).
 
 ## 9. Emergency stop
 
-When the operator turns the emergency stop on (mechanism: I-20):
+When the operator turns the emergency stop on:
 
 - `POST /api/session` and `GET /api/session` return `503 service_unavailable`.
 - Upgrades are accepted only to send `error{code:"service_unavailable", fatal:true}` and close with `4503` (§2).
 - Every open socket gets `error{code:"service_unavailable", fatal:true}` and is closed with `4503`.
   Clients do not reconnect automatically.
+
+Mechanism: the Worker variable `EMERGENCY_STOP` (`wrangler.jsonc` `vars`, default `"off"`; unset or `"off"` runs the
+service, any other value stops it, fail closed). Only someone with deploy rights on the Cloudflare account can change it: set it to
+`"on"` for the deployed Worker (dashboard variables, or `wrangler deploy --var EMERGENCY_STOP:on`) and back to `"off"`
+to resume. No HTTP endpoint reads or changes it. A configuration change deploys a new version, which restarts the
+Coordinator: its open sockets are dropped by that restart (clients see a non-4xxx close and, on their preflight, the
+`503`), and any socket still open is ended with `service_unavailable` / `4503` the next time the Coordinator runs.
 
 ## 10. Versioning
 

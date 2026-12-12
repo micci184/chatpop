@@ -64,6 +64,15 @@ async function newSession(now = Date.now()): Promise<{ cookie: string; session: 
   return { cookie: `${SESSION_COOKIE_NAME}=${token}`, session };
 }
 
+/** The attachment of a fresh connection whose session has `connects` accepted connections (I-20). */
+function connected(session: Session, connects: number): ConnectionAttachment {
+  const fresh = newAttachment(session);
+  return {
+    ...fresh,
+    limits: { ...fresh.limits, connects: { start: expect.any(Number), count: connects } },
+  };
+}
+
 function upgradeRequest(
   init: {
     path?: string;
@@ -241,6 +250,20 @@ describe("GET /api/ws — rejections inside the socket (no DO contact)", () => {
     const res = await call(upgradeRequest({ path, cookie }), envWithoutCoordinator());
     await expectRejected(res, "unsupported_version", CloseCode.protocolError);
   });
+
+  it.each(["on", "1"])(
+    "rejects every upgrade with service_unavailable and close 4503 during an emergency stop (%s)",
+    async (value) => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const { cookie } = await newSession();
+      const stopped = {
+        ...envWithoutCoordinator(),
+        EMERGENCY_STOP: value,
+      } as unknown as AppBindings;
+      const res = await call(upgradeRequest({ cookie }), stopped);
+      await expectRejected(res, "service_unavailable", CloseCode.serviceUnavailable);
+    },
+  );
 
   it("rejects a missing session with session_invalid and close 4401", async () => {
     const res = await call(upgradeRequest(), envWithoutCoordinator());
@@ -540,7 +563,8 @@ describe("ended connections", () => {
       const restored = new MatchingCoordinator(state, env)
         .restoreConnections()
         .filter((attachment) => attachment.sessionId === session.sessionId);
-      expect(restored).toEqual([newAttachment(session)]);
+      // The session's limit state moved over: two connections counted (I-20).
+      expect(restored).toEqual([connected(session, 2)]);
 
       // A late frame or close of the old socket does not touch the new connection.
       await instance.webSocketMessage(old, '{"v":1,"type":"queue.join"}');
@@ -549,7 +573,7 @@ describe("ended connections", () => {
         .getWebSockets(session.sessionId)
         .filter((ws) => ws.readyState === WebSocket.OPEN);
       expect(live).toHaveLength(1);
-      expect(readAttachment(live[0] as WebSocket)).toEqual(newAttachment(session));
+      expect(readAttachment(live[0] as WebSocket)).toEqual(connected(session, 2));
       expect(first.frames).toEqual([]);
 
       second.send(PING_FRAME);
@@ -574,6 +598,14 @@ describe("hibernation restore", () => {
       partnerSessionId: id,
       lastMatchId: "7f1c1e4e-8f0e-4b8e-9a51-1f2d3c4b5a69",
       lastPartnerSessionId: id,
+      limits: {
+        frames: { start: Number.MAX_SAFE_INTEGER, count: Number.MAX_SAFE_INTEGER },
+        sends: Array.from({ length: LIMITS.messageRate.count }, () => Number.MAX_SAFE_INTEGER),
+        errors: { start: Number.MAX_SAFE_INTEGER, count: Number.MAX_SAFE_INTEGER },
+        violations: { start: Number.MAX_SAFE_INTEGER, count: Number.MAX_SAFE_INTEGER },
+        connects: { start: Number.MAX_SAFE_INTEGER, count: Number.MAX_SAFE_INTEGER },
+        lastQueueExitAt: Number.MAX_SAFE_INTEGER,
+      },
     });
     expect(new TextEncoder().encode(JSON.stringify(full)).byteLength).toBeLessThan(2_048);
 
@@ -595,12 +627,12 @@ describe("hibernation restore", () => {
     await runInDurableObject(coordinator(), (_instance, state) => {
       const [ws] = state.getWebSockets(session.sessionId);
       const raw = (ws as WebSocket).deserializeAttachment();
-      expect(raw).toEqual(newAttachment(session));
+      expect(raw).toEqual(connected(session, 1));
       expect(JSON.stringify(raw).length).toBeLessThan(2_048);
 
       // A wake-up after hibernation constructs a new instance over the same sockets.
       const woken = new MatchingCoordinator(state, env);
-      expect(woken.restoreConnections()).toContainEqual(newAttachment(session));
+      expect(woken.restoreConnections()).toContainEqual(connected(session, 1));
       expect((ws as WebSocket).readyState).toBe(WebSocket.OPEN);
     });
 
@@ -660,7 +692,13 @@ describe("no message bodies at rest or in logs", () => {
         .toArray()
         .map((row) => row.name)
         .filter((name) => !name.startsWith("_cf_") && !name.startsWith("sqlite_"));
-      expect(tables).toEqual([]);
+      // The only table is the per-session limit state (I-20): counters and timestamps only.
+      expect(tables).toEqual(["session_limits"]);
+      const limitRows = JSON.stringify(
+        state.storage.sql.exec("SELECT * FROM session_limits").toArray(),
+      );
+      expect(limitRows).not.toContain(marker);
+      expect(limitRows).not.toContain(cookie);
       expect(state.getWebSockets(session.sessionId)).toHaveLength(1);
     });
 
