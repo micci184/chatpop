@@ -12,7 +12,8 @@ import type { ChatEndedReason, ServerEvent, SessionState } from "../../shared/ty
  * - **Selection is uniformly random** among the eligible waiting connections (`randomIndex`), not
  *   FIFO: the order or time of joining does not decide who meets whom, so two colluding clients cannot
  *   target each other (or a victim) by timing their joins. The queue is still kept oldest first, which
- *   keeps `restore` and tests deterministic; the queue timeout (I-12) bounds how long anyone waits.
+ *   keeps `restore` and tests deterministic; the queue timeout (`expireWaiters`, I-12) bounds how long
+ *   anyone waits.
  * - **Self and double matches are impossible**: only `WAITING` connections are candidates, never the
  *   joining connection or another connection of the same session, and a pair removes both sides from
  *   the queue in the same transition.
@@ -435,8 +436,8 @@ function isEligible<K>(
   return (
     candidate !== undefined &&
     candidate.state === "WAITING" &&
-    // A queue entry past its expiry is never picked. Removing it with `queue.left{expired}` is I-12's
-    // alarm; until then it only lingers in the queue (and counts toward the cap).
+    // A queue entry past its expiry is never picked, even if `expireWaiters` (I-12) has not removed it
+    // with `queue.left{expired}` yet. The DO runs that before every event, so it never lingers here.
     candidate.queueExpiresAt !== null &&
     candidate.queueExpiresAt > ctx.now &&
     candidate.sessionId !== record.sessionId &&
