@@ -55,6 +55,11 @@ describe("limits", () => {
       "reactionRate.count",
     ],
     ["a reaction interval of 0", { reactionMinIntervalMs: 0 }, "reactionMinIntervalMs"],
+    [
+      "a negative reaction tolerance",
+      { reactionIntervalToleranceMs: -1 },
+      "reactionIntervalToleranceMs",
+    ],
   ])("rejects %s", (_name, change, path) => {
     const result = LimitsSchema.safeParse(withChange(change));
     expect(result.success).toBe(false);
@@ -89,6 +94,11 @@ describe("limits", () => {
       "a frame rate below the message rate a client may use",
       { messageRate: { count: 100, windowMs: 10_000 }, frameRate: { count: 40, windowMs: 10_000 } },
       "frameRate",
+    ],
+    [
+      "a reaction tolerance ≥ the interval",
+      { reactionIntervalToleranceMs: 700 },
+      "reactionIntervalToleranceMs",
     ],
     [
       "a reaction interval that makes the count unreachable",

@@ -97,6 +97,15 @@ const validServerEvents: ServerEvent[] = [
     rejected: "chat.send",
     clientMsgId: "m-2",
   },
+  {
+    v,
+    type: "error",
+    code: "rate_limited",
+    fatal: false,
+    rejected: "chat.react",
+    clientReactionId: "r-1",
+    retryAfterMs: 500,
+  },
 ];
 
 describe("client events: valid", () => {
@@ -253,6 +262,29 @@ describe("client events: invalid", () => {
       expect(result).not.toHaveProperty("clientMsgId");
     },
   );
+});
+
+describe("reaction rejections", () => {
+  it("echoes a well-formed clientReactionId of an invalid chat.react, and only that", () => {
+    expect(
+      decodeClientEvent(
+        frame({ v, type: "chat.react", matchId: MATCH_ID, clientReactionId: "r-7", reaction: "x" }),
+      ),
+    ).toEqual({
+      ok: false,
+      code: "invalid_event",
+      rejected: "chat.react",
+      clientReactionId: "r-7",
+    });
+    const bad = decodeClientEvent(
+      frame({ v, type: "chat.react", matchId: MATCH_ID, clientReactionId: "a b", reaction: "x" }),
+    );
+    expect(bad).not.toHaveProperty("clientReactionId");
+    const other = decodeClientEvent(
+      frame({ v, type: "chat.typing", matchId: MATCH_ID, clientReactionId: "r-7" }),
+    );
+    expect(other).not.toHaveProperty("clientReactionId");
+  });
 });
 
 describe("message text", () => {
@@ -439,6 +471,14 @@ describe("server events", () => {
     ["non-fatal code marked fatal", { code: "invalid_state", fatal: true }],
     ["rate_limited without retryAfterMs", { code: "rate_limited", fatal: false }],
     ["server_busy without retryAfterMs", { code: "server_busy", fatal: true }],
+    [
+      "clientReactionId for another event",
+      { code: "stale_match", fatal: false, rejected: "chat.send", clientReactionId: "r-1" },
+    ],
+    [
+      "clientReactionId without rejected",
+      { code: "stale_match", fatal: false, clientReactionId: "r" },
+    ],
     [
       "retryAfterMs on a code that does not retry",
       { code: "invalid_event", fatal: false, retryAfterMs: 1 },

@@ -135,6 +135,8 @@ export const ErrorEventSchema = z
     rejected: ClientEventTypeSchema.optional(),
     /** Echoed for a rejected `chat.send`, so the client can mark that message as failed. */
     clientMsgId: ClientMessageIdSchema.optional(),
+    /** Echoed for a rejected `chat.react`, so the client knows which reaction was refused. */
+    clientReactionId: ClientMessageIdSchema.optional(),
     /** Required for `rate_limited` / `queue_full` / `server_busy`, absent otherwise. */
     retryAfterMs: DurationMsSchema.optional(),
   })
@@ -144,6 +146,13 @@ export const ErrorEventSchema = z
         code: "custom",
         path: ["fatal"],
         message: "fatal does not match the error code",
+      });
+    }
+    if (event.clientReactionId !== undefined && event.rejected !== "chat.react") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["clientReactionId"],
+        message: "clientReactionId is only echoed for a rejected chat.react",
       });
     }
     if ((event.retryAfterMs !== undefined) !== requiresRetryAfter(event.code)) {

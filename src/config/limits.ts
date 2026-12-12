@@ -60,6 +60,8 @@ export const LimitsSchema = z
     reactionRate: z.strictObject({ count: int(1, 30), windowMs: int(1_000, MINUTE) }),
     /** Minimum gap between two accepted reactions of a session: at least 100 ms, at most 10 s. */
     reactionMinIntervalMs: int(100, 10_000),
+    /** Network jitter allowed on that gap; must leave a positive interval. */
+    reactionIntervalToleranceMs: int(0, 10_000),
   })
   .superRefine((l, ctx) => {
     const issue = (path: string, message: string) =>
@@ -89,6 +91,9 @@ export const LimitsSchema = z
     }
     if (l.reportMaxPerSession > l.reportMaxStored) {
       issue("reportMaxPerSession", "cannot exceed reportMaxStored");
+    }
+    if (l.reactionIntervalToleranceMs >= l.reactionMinIntervalMs) {
+      issue("reactionIntervalToleranceMs", "must be smaller than reactionMinIntervalMs");
     }
     if (l.reactionMinIntervalMs * l.reactionRate.count > l.reactionRate.windowMs) {
       issue(
@@ -239,6 +244,12 @@ export const LIMITS = defineLimits({
   reactionRate: { count: 5, windowMs: 10_000 },
   /** Minimum gap between two accepted reactions of a session (provisional, as above). */
   reactionMinIntervalMs: 700,
+  /**
+   * The server accepts reactions `reactionMinIntervalMs - reactionIntervalToleranceMs` apart, so a client
+   * that waits the full interval is not refused (a refusal counts as a violation) when network jitter
+   * brings two reactions closer together on arrival. Clients still wait `reactionMinIntervalMs`.
+   */
+  reactionIntervalToleranceMs: 200,
 } as const);
 
 export type Limits = typeof LIMITS;

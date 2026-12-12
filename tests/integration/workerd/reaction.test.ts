@@ -175,8 +175,12 @@ describe("POP reactions", () => {
       await connect(stub),
     ];
     const someMatch = "0b6f1a7e-2c3d-4e5f-8a9b-0c1d2e3f4a5b";
-    react(a, someMatch);
-    expect(await a.next()).toMatchObject({ code: "stale_match", rejected: "chat.react" });
+    const early = react(a, someMatch);
+    expect(await a.next()).toMatchObject({
+      code: "stale_match",
+      rejected: "chat.react",
+      clientReactionId: early,
+    });
 
     const matchAB = await pair(a, b);
     const matchCD = await pair(c, d);
@@ -213,8 +217,12 @@ describe("POP reactions", () => {
     const [a, b] = [await connect(stub), await connect(stub)];
     const matchId = await pair(a, b);
     for (const reaction of ["like", "<svg onload=alert(1)>", "https://example.com/x.png", "👍"]) {
-      react(a, matchId, reaction);
-      expect(await a.next()).toMatchObject({ code: "invalid_event", rejected: "chat.react" });
+      const clientReactionId = react(a, matchId, reaction);
+      expect(await a.next()).toMatchObject({
+        code: "invalid_event",
+        rejected: "chat.react",
+        clientReactionId,
+      });
     }
     await settle();
     expect(b.frames).toEqual([]);
@@ -224,16 +232,23 @@ describe("POP reactions", () => {
     const stub = freshCoordinator();
     const [a, b] = [await connect(stub), await connect(stub)];
     const matchId = await pair(a, b);
+    // A long interval, so the test does not depend on how fast the two frames arrive.
+    const interval = 60_000;
+    await setLimits(stub, { reactionMinIntervalMs: interval, reactionIntervalToleranceMs: 0 });
     react(a, matchId, "good");
     expect((await b.next()).type).toBe("chat.reaction");
     expect((await a.next()).type).toBe("chat.reacted");
-    // Another kind right away: the same limit applies.
-    react(a, matchId, "heart");
+    // Another kind right away: the same limit applies, and the refusal names the refused reaction.
+    const clientReactionId = react(a, matchId, "heart");
     const refused = await a.next();
-    expect(refused).toMatchObject({ code: "rate_limited", rejected: "chat.react" });
+    expect(refused).toMatchObject({
+      code: "rate_limited",
+      rejected: "chat.react",
+      clientReactionId,
+    });
     const { retryAfterMs } = refused as { retryAfterMs: number };
-    expect(retryAfterMs).toBeGreaterThan(0);
-    expect(retryAfterMs).toBeLessThanOrEqual(LIMITS.reactionMinIntervalMs);
+    expect(retryAfterMs).toBeGreaterThan(interval - 10_000);
+    expect(retryAfterMs).toBeLessThanOrEqual(interval);
     await settle();
     expect(b.frames).toEqual([]);
   });

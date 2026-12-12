@@ -64,6 +64,7 @@ export interface RateLimitConfig {
   readonly reportRate: Rate;
   readonly reactionRate: Rate;
   readonly reactionMinIntervalMs: number;
+  readonly reactionIntervalToleranceMs: number;
   readonly requeueCooldownMs: number;
 }
 
@@ -76,6 +77,7 @@ export const DEFAULT_RATE_LIMITS: RateLimitConfig = {
   reportRate: LIMITS.reportRate,
   reactionRate: LIMITS.reactionRate,
   reactionMinIntervalMs: LIMITS.reactionMinIntervalMs,
+  reactionIntervalToleranceMs: LIMITS.reactionIntervalToleranceMs,
   requeueCooldownMs: LIMITS.requeueCooldownMs,
 };
 
@@ -208,7 +210,8 @@ export function recordReport(
 /**
  * How long until one more `chat.react` is allowed; `0` if now. Two rules, shared by every reaction kind
  * (so alternating kinds gains nothing): at most `reactionRate.count` per sliding `reactionRate.windowMs`,
- * and at least `reactionMinIntervalMs` after the previous accepted reaction. Checking changes nothing: only
+ * and at least `reactionMinIntervalMs - reactionIntervalToleranceMs` after the previous accepted reaction
+ * (the tolerance absorbs network jitter for a client that waits the full interval). Checking changes nothing: only
  * relayed reactions are recorded (`recordReaction`). A previous reaction in the future (clock went
  * backwards) keeps the interval closed until then (fail closed).
  */
@@ -218,11 +221,12 @@ export function reactionRetryAfterMs(
   config: RateLimitConfig = DEFAULT_RATE_LIMITS,
 ): number {
   const byCount = slidingRetryAfterMs(state.reactions, now, config.reactionRate);
+  const interval = config.reactionMinIntervalMs - config.reactionIntervalToleranceMs;
   const last = state.reactions.length > 0 ? Math.max(...state.reactions) : null;
   const byInterval =
-    last === null || now - last >= config.reactionMinIntervalMs
+    last === null || now - last >= interval
       ? 0
-      : Math.max(1, last + config.reactionMinIntervalMs - Math.max(now, last));
+      : Math.max(1, last + interval - Math.max(now, last));
   return Math.max(byCount, byInterval);
 }
 

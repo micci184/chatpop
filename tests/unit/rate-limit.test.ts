@@ -204,6 +204,7 @@ describe("reaction rate (POP Reactions)", () => {
     ...DEFAULT_RATE_LIMITS,
     reactionRate: { count: 5, windowMs: 10_000 },
     reactionMinIntervalMs: 700,
+    reactionIntervalToleranceMs: 0,
   };
 
   it("needs reactionMinIntervalMs between two accepted reactions, to the millisecond", () => {
@@ -211,6 +212,17 @@ describe("reaction rate (POP Reactions)", () => {
     expect(reactionRetryAfterMs(state, T0, config)).toBe(700);
     expect(reactionRetryAfterMs(state, T0 + 699, config)).toBe(1);
     expect(reactionRetryAfterMs(state, T0 + 700, config)).toBe(0);
+  });
+
+  it("accepts the interval minus the jitter tolerance, and no less", () => {
+    const tolerant = { ...config, reactionIntervalToleranceMs: 200 };
+    const state = recordReaction(emptyLimitState(), T0, tolerant);
+    expect(reactionRetryAfterMs(state, T0 + 499, tolerant)).toBe(1);
+    expect(reactionRetryAfterMs(state, T0 + 500, tolerant)).toBe(0);
+    // The shipped limits have a tolerance, so a client waiting the full interval is never refused.
+    expect(LIMITS.reactionIntervalToleranceMs).toBeGreaterThan(0);
+    const shipped = recordReaction(emptyLimitState(), T0);
+    expect(reactionRetryAfterMs(shipped, T0 + LIMITS.reactionMinIntervalMs - 1)).toBe(0);
   });
 
   it("allows at most count per sliding window, however they are spaced", () => {

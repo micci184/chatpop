@@ -16,6 +16,7 @@ import type { ClientEventType, ErrorEvent, ProtocolErrorCode } from "../../share
 export interface ErrorDetails {
   rejected?: ClientEventType;
   clientMsgId?: string;
+  clientReactionId?: string;
   retryAfterMs?: number;
 }
 

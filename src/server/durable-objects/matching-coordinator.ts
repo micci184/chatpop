@@ -512,7 +512,7 @@ export class MatchingCoordinator extends DurableObject<Env> {
     try {
       this.handleEvent(ws, attachment, decoded.event, now);
     } catch (err) {
-      // Never log the event: it may carry message text. Echo `rejected` / `clientMsgId` so the client
+      // Never log the event: it may carry message text. Echo `rejected` / the client id so the client
       // can settle the event (a `chat.send` would otherwise stay "sending").
       console.error(JSON.stringify({ event: "ws_message_failed", category: errorCategory(err) }));
       this.send(ws, errorEvent("internal_error", rejectionDetails(decoded.event)));
@@ -974,9 +974,11 @@ function inQueueOrChat(record: { readonly state: string } | undefined): boolean 
   return record?.state === "WAITING" || record?.state === "MATCHED";
 }
 
-/** `rejected` (and `clientMsgId` for `chat.send`) for an `error` answering `event`. */
+/** `rejected` (and the client id of a `chat.send` / `chat.react`) for an `error` answering `event`. */
 function rejectionDetails(event: ClientEvent): ErrorDetails {
-  return event.type === "chat.send"
-    ? { rejected: event.type, clientMsgId: event.clientMsgId }
-    : { rejected: event.type };
+  if (event.type === "chat.send") return { rejected: event.type, clientMsgId: event.clientMsgId };
+  if (event.type === "chat.react") {
+    return { rejected: event.type, clientReactionId: event.clientReactionId };
+  }
+  return { rejected: event.type };
 }

@@ -91,7 +91,7 @@ changing it means adding a pinned font package (docs/dependencies.md).
   legitimate users are never cut off with `policy_violation`. `requeueCooldownMs` is at least 1 s (0 would
   turn the protection off).
 - the POP reaction limits: `reactionRate` (1–30 per window of 1 s–1 min) and `reactionMinIntervalMs`
-  (100 ms–10 s), where `reactionMinIntervalMs × reactionRate.count` must fit in the window (or the count would
+  (100 ms–10 s) with `reactionIntervalToleranceMs` (smaller than the interval: the jitter the server forgives), where `reactionMinIntervalMs × reactionRate.count` must fit in the window (or the count would
   never apply); the `frameRate` check above also leaves room for a full reaction burst;
 - the safety limits (`reportRate`, `reportTtlMs`, `reportMaxPerSession`, `reportMaxStored`,
   `blockMaxPerSession`) must keep reporting and blocking working and bounded: every count is at least 1,

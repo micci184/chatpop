@@ -159,6 +159,7 @@ connection, if any, untouched. No limit is keyed by IP address. A server fault d
 |---|---|---|---|
 | `matchId` | lowercase UUID v4 | server, per match | Not a destination. Echoed by the client only so the server can reject stale events. Never reused. |
 | `clientMsgId` | `[A-Za-z0-9_-]{1,36}` | client, per `chat.send` | Correlates `chat.ack` / `error`. No authority; not forwarded to the partner. |
+| `clientReactionId` | `[A-Za-z0-9_-]{1,36}` | client, per `chat.react` | Correlates `chat.reacted` / `error`. No authority; not forwarded to the partner. |
 | session token | opaque | server | Cookie only. Never in a frame, body, URL, log or attachment. |
 | `sessionId` | opaque | server | Internal. Never sent to clients. The server keeps the partner's `sessionId` for the current and the last match (see architecture.md) so block/report work after a chat ended. |
 
@@ -250,7 +251,7 @@ a frame over it is dropped without being decoded.
 | `chat.typing` | `matchId`, `typing: boolean` | `MATCHED`, current match | Partner gets `chat.typing`. Clients send at most one per `LIMITS.typingMinIntervalMs`; the server forwards at most one per connection and match per `typingMinIntervalMs − typingIntervalToleranceMs` and drops the excess silently (no answer). Also dropped silently if the partner's connection is already closing. Never stored or logged. |
 | `chat.leave` | `matchId` | `MATCHED`, current match | Both → `ENDED`: sender `chat.ended{left}`, partner `chat.ended{partner_left}` |
 | `chat.block` | `matchId` | `MATCHED` current match, or `ENDED` with `matchId` = last match | Records the block (I-21). If the chat is active: sender `chat.ended{blocked}`, partner `chat.ended{partner_left}`. Then sender `chat.blocked`. Repeating it is acked again. The two sessions are never paired again while the blocking session lives. |
-| `chat.react` | `matchId`, `clientReactionId`, `reaction` | `MATCHED`, current match | A POP reaction (`reaction` ∈ `good \| heart \| pop`; anything else → `invalid_event`). Partner gets `chat.reaction` with a server `reactionId`; sender gets `chat.reacted` with its `clientReactionId`, which the partner never sees. One limit for every kind: at most `LIMITS.reactionRate` per session and at least `LIMITS.reactionMinIntervalMs` apart → else `rate_limited` + `retryAfterMs`, not relayed; only relayed reactions count. A partner already closing → `stale_match`, nothing relayed. Never stored or logged (only its time, in the session's limit state). |
+| `chat.react` | `matchId`, `clientReactionId`, `reaction` | `MATCHED`, current match | A POP reaction (`reaction` ∈ `good \| heart \| pop`; anything else → `invalid_event`). Partner gets `chat.reaction` with a server `reactionId`; sender gets `chat.reacted` with its `clientReactionId`, which the partner never sees. One limit for every kind: at most `LIMITS.reactionRate` per session and at least `LIMITS.reactionMinIntervalMs` apart (the server accepts `reactionIntervalToleranceMs` less, for network jitter) → else `rate_limited` + `retryAfterMs` + `clientReactionId`, not relayed; only relayed reactions count. A partner already closing → `stale_match`, nothing relayed. Never stored or logged (only its time, in the session's limit state). |
 | `chat.report` | `matchId`, `reason` | same as `chat.block` | Records the report (I-21). Sender `chat.reported`. Does not end the chat. A repeat for the same match is acked without storing anything. Over `LIMITS.reportRate` per session → `rate_limited`. Storage is bounded server-side by replacing older reports; it never refuses a report. |
 
 `reason` ∈ `spam | harassment | sexual_content | hate_speech | child_safety | dangerous_or_illegal | other`.
@@ -290,7 +291,7 @@ invalid profile makes the whole `queue.join` invalid (`invalid_event`).
 | `chat.reported` | `matchId` | report accepted (implies nothing about outcome) | unchanged |
 | `chat.reacted` | `matchId`, `clientReactionId`, `reaction`, `sentAt` | own `chat.react` accepted and relayed (not a delivery receipt); the client draws its own reaction now | unchanged |
 | `chat.reaction` | `matchId`, `reactionId` (UUID v4, server-generated, one per relayed reaction), `reaction`, `sentAt` | partner's reaction; draw each `reactionId` once. None follows `chat.ended` | unchanged |
-| `error` | `code`, `fatal`, optional `rejected`, `clientMsgId`, `retryAfterMs` | see §6 | unchanged, or `IDLE` if `fatal` |
+| `error` | `code`, `fatal`, optional `rejected`, `clientMsgId` (only for `chat.send`), `clientReactionId` (only for `chat.react`), `retryAfterMs` | see §6 | unchanged, or `IDLE` if `fatal` |
 
 Being blocked is reported to the blocked side as `partner_left`, so blocking cannot be detected or retaliated against.
 A partner whose connection closed, errored, was replaced or expired is reported as `partner_disconnected`.
@@ -354,7 +355,7 @@ still rejected, but no `error` frame is sent. A well-behaved client never gets n
 
 `fatal` is fixed per code (`FATAL_ERROR_CLOSE_CODES`) and `retryAfterMs` is present exactly for `rate_limited`,
 `queue_full` and `server_busy`; the schema rejects other combinations. `rejected` names the client event type when it
-was recognizable; `clientMsgId` is echoed for `chat.send`.
+was recognizable; `clientMsgId` is echoed for `chat.send` and `clientReactionId` for `chat.react` when well formed.
 
 A missing or non-numeric `v` is a malformed event (`invalid_event`), not a version mismatch; only a numeric `v`
 other than `PROTOCOL_VERSION` is `unsupported_version`.
@@ -408,7 +409,7 @@ rationale and validation: docs/operations.md §3 (I-24).
 |---|---|---|
 | Frames reaching the server (all but the byte-identical `ping`) | `frameRate` (40 per 10 s, fixed window) | Frame dropped undecoded; the first one per window is answered `rate_limited` + `retryAfterMs` (no `rejected`), the rest silently. Each counts as a violation. |
 | Relayed messages | `messageRate` (10 per 10 s, sliding window) | `chat.send` → `rate_limited` + `retryAfterMs` + `clientMsgId`; not relayed |
-| Relayed POP reactions (all kinds together) | `reactionRate` (5 per 10 s, sliding window) and `reactionMinIntervalMs` (700 ms between two) — provisional | `chat.react` → `rate_limited` + `retryAfterMs`; not relayed |
+| Relayed POP reactions (all kinds together) | `reactionRate` (5 per 10 s, sliding window) and `reactionMinIntervalMs` (700 ms between two; accepted from 500 ms with `reactionIntervalToleranceMs` 200 ms for jitter) — provisional | `chat.react` → `rate_limited` + `retryAfterMs` + `clientReactionId`; not relayed. Clients wait the full `reactionMinIntervalMs` |
 | Stored reports (I-21) | `reportRate` (5 per hour, sliding window); a repeat for the same match is acked and not counted | `chat.report` → `rate_limited` + `retryAfterMs`; not stored |
 | Non-fatal `error` replies | `errorReplyRate` (10 per 10 s) | Further errors in the window are not sent (the event is still rejected) |
 | Violations: malformed or rejected events (`invalid_frame`, `frame_too_large`, `unknown_event`, `invalid_event`, `message_invalid`, `invalid_state`, `stale_match`, `rate_limited`) and dropped frames | `violationRate` (30 per 60 s) | `error{policy_violation, fatal}` + close `4008`. `queue_full` and `internal_error` do not count. |

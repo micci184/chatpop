@@ -119,6 +119,7 @@ ACKは通常数十msで届くので体感の遅れは小さい。
 | キー | 初期値 | 意味 |
 |---|---|---|
 | `reactionMinIntervalMs` | 700 | 同一セッションの受理済みリアクションの最短間隔 |
+| `reactionIntervalToleranceMs` | 200 | 通信の揺らぎの許容幅。サーバーは 500 ms から受理する（拒否は違反に数えるため）。クライアントは 700 ms 待つ |
 | `reactionRate` | `{ count: 5, windowMs: 10_000 }` | 任意の連続10秒（スライディングウィンドウ）で5回まで |
 | `reactionMaxConcurrent` | 3 | クライアントの同時描画数（送受信の合計） |
 | `reactionAnimationMs` | 1,500（1,200〜1,600で検証） | 演出の長さの上限 |

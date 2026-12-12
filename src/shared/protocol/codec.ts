@@ -26,6 +26,8 @@ export type DecodeFailure = {
   rejected?: ClientEventType;
   /** Echo of a well-formed `clientMsgId`, so a failed `chat.send` can be marked. */
   clientMsgId?: string;
+  /** Echo of a well-formed `clientReactionId`, so a refused `chat.react` can be settled. */
+  clientReactionId?: string;
 };
 
 export type DecodeResult<T> = { ok: true; event: T } | DecodeFailure;
@@ -79,6 +81,10 @@ export function decodeClientEvent(raw: string | ArrayBuffer): DecodeResult<Clien
   };
   const clientMsgId = ClientMessageIdSchema.safeParse(data.clientMsgId);
   if (type.data === "chat.send" && clientMsgId.success) failure.clientMsgId = clientMsgId.data;
+  const clientReactionId = ClientMessageIdSchema.safeParse(data.clientReactionId);
+  if (type.data === "chat.react" && clientReactionId.success) {
+    failure.clientReactionId = clientReactionId.data;
+  }
   return failure;
 }
 

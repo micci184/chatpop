@@ -199,8 +199,9 @@ in the two events it returns (ADR-002).
 `src/server/matching/relay.ts`), a stale match or a partner going away is `stale_match`, and nothing is written but the
 reaction's time in the session's limit state (`SessionLimitState.reactions`, the same attachment / `LimitStore` path as
 messages, so reloads, second tabs and hibernation keep the count). One limit covers every kind
-(`reactionRate` + `reactionMinIntervalMs`), checked after the match check and before relaying; only relayed reactions
-count. The partner receives a fresh server `reactionId` (UUID v4, `newReactionId`) and never the sender's
+(`reactionRate` + `reactionMinIntervalMs` less `reactionIntervalToleranceMs` for network jitter, since a refusal
+counts as a violation), checked after the match check and before relaying; only relayed reactions
+count, and a refusal echoes the `clientReactionId`. The partner receives a fresh server `reactionId` (UUID v4, `newReactionId`) and never the sender's
 `clientReactionId`. Reactions are not logged, not kept in the chat, and add no storage writes, alarms or outbound
 requests. Client controls and animations: #83; design: [pop-reactions-plan.md](pop-reactions-plan.md).
 
