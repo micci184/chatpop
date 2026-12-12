@@ -59,6 +59,20 @@ The Acid Green screens were checked again after the renewal (#70–#73, #80):
 Not verified in this pass (no claim is made for them): VoiceOver / TalkBack / NVDA, iOS Safari and Android Chrome on
 real devices, 200% text on every screen other than landing and chat, Windows forced colors. See Known limits.
 
+## POP Reactions check (#84, 2026-12-13)
+
+- Five real buttons with localized names ("Goodを送る" / "Send Good"), visible focus, tooltips on keyboard focus
+  as well as hover, 44px targets at 320px; the throttled state is `aria-disabled` plus a visible reason, not color.
+- The floating reactions are `aria-hidden`. Received ones are announced through the chat's polite live region
+  ("相手のリアクション: Good"), at most one per 3 s (latest only) and never within 3 s after a message announcement;
+  own reactions are not announced.
+- The chat menu has a "相手のリアクション" switch (`role="switch"`, state written as オン / オフ). Off stops both
+  the animations and the announcements of received reactions; sending still works. Not stored (tab only).
+- Reduced Motion: a short fade in place, no rising, scaling or rotation (component tests and the CSS override).
+- axe passes with reactions on screen, while throttled and with the menu open (component tests).
+
+Not verified: VoiceOver / TalkBack / NVDA in a real browser, iOS Safari and Android Chrome devices.
+
 ## Checklist
 
 ### Layout (plan §8.3)

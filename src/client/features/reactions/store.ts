@@ -18,6 +18,9 @@ import type {
  * - At most `LIMITS.reactionMaxConcurrent` animations at once; extra ones are dropped, never queued.
  * - The buttons wait the full `reactionMinIntervalMs` and the `reactionRate` window by the local clock,
  *   and `retryAfterMs` after a `rate_limited`. A courtesy only: the server limit is the control.
+ * - Received reactions can be hidden (`setShowReceived(false)`, #84): nothing is drawn or announced for
+ *   them and the ones on screen go away; sending still works.
+ * - Every received reaction that is shown bumps `received`, so the chat announcer can speak it.
  * - Nothing is stored, logged or re-sent; `stop` clears every animation and timer.
  */
 
@@ -46,12 +49,24 @@ export interface ActiveReaction {
   slot: number;
   /** Animation length in ms (shorter under Reduced Motion). */
   durationMs: number;
+  /** Sent by this user (true) or received from the partner (false). */
+  own: boolean;
+}
+
+/** The latest received reaction that was shown; `seq` grows with each one. */
+export interface ReceivedReaction {
+  readonly seq: number;
+  readonly reaction: Reaction;
 }
 
 export interface ReactionSnapshot {
   readonly active: readonly ActiveReaction[];
   /** The buttons wait for the limit (local courtesy throttle or the server's `retryAfterMs`). */
   readonly waiting: boolean;
+  /** Whether the partner's reactions are drawn and announced. */
+  readonly showReceived: boolean;
+  /** The latest received reaction that was shown, for the announcer; `null` before the first. */
+  readonly received: ReceivedReaction | null;
 }
 
 export interface ReactionLimits {
@@ -66,6 +81,10 @@ export interface ReactionStoreOptions {
   send: (event: ClientEvent) => void;
   /** Whether animations are reduced right now (`useReducedMotion`). */
   reducedMotion?: () => boolean;
+  /** Whether received reactions start shown (the tab's choice; default true). */
+  showReceived?: boolean;
+  /** Called when the user changes it, so the next match of this tab starts the same way. */
+  onShowReceivedChange?: (show: boolean) => void;
   /** Test seams. */
   now?: () => number;
   createId?: () => string;
@@ -78,6 +97,8 @@ export interface ReactionStore {
   /** Send one reaction if the limit allows it now; returns whether it went out. */
   react: (reaction: Reaction) => boolean;
   receive: (event: ReactionServerEvent) => void;
+  /** Show or hide the partner's reactions (the chat menu). */
+  setShowReceived: (show: boolean) => void;
   /** An animation finished (`animationend`); its node goes away. */
   finish: (key: number) => void;
   /** Accept events again (after `stop`; React may mount an effect twice in development). */
@@ -136,9 +157,16 @@ export function createReactionStore({
   now = Date.now,
   createId = defaultCreateId,
   limits = LIMITS,
+  showReceived: initialShowReceived = true,
+  onShowReceivedChange,
 }: ReactionStoreOptions): ReactionStore {
   const listeners = new Set<() => void>();
-  let snapshot: ReactionSnapshot = { active: [], waiting: false };
+  let snapshot: ReactionSnapshot = {
+    active: [],
+    waiting: false,
+    showReceived: initialShowReceived,
+    received: null,
+  };
   let stopped = false;
   let nextKey = 1;
   /** Local times of the reactions sent, newest last (at most `reactionRate.count`). */
@@ -173,7 +201,7 @@ export function createReactionStore({
     if (waiting !== snapshot.waiting) emit({ ...snapshot, waiting });
   };
 
-  const show = (reaction: Reaction) => {
+  const show = (reaction: Reaction, own: boolean) => {
     if (stopped || snapshot.active.length >= limits.reactionMaxConcurrent) return;
     const used = new Set(snapshot.active.map((a) => a.slot));
     let slot = 0;
@@ -184,7 +212,7 @@ export function createReactionStore({
       key,
       setTimeout(() => finish(key), durationMs + FALLBACK_SLACK_MS),
     );
-    emit({ ...snapshot, active: [...snapshot.active, { key, reaction, slot, durationMs }] });
+    emit({ ...snapshot, active: [...snapshot.active, { key, reaction, slot, durationMs, own }] });
   };
 
   const finish = (key: number) => {
@@ -214,13 +242,19 @@ export function createReactionStore({
         const kind = pending.get(event.clientReactionId);
         if (kind === undefined) return;
         pending.delete(event.clientReactionId);
-        show(kind);
+        show(kind, true);
         return;
       }
       case "chat.reaction":
         if (event.matchId !== matchId || seen.has(event.reactionId)) return;
         remember(seen, event.reactionId);
-        show(event.reaction);
+        if (!snapshot.showReceived) return;
+        // Announced even when the drawing cap drops the animation: the partner did react.
+        emit({
+          ...snapshot,
+          received: { seq: (snapshot.received?.seq ?? 0) + 1, reaction: event.reaction },
+        });
+        show(event.reaction, false);
         return;
       case "chat.ended":
         if (event.matchId === matchId) stop();
@@ -243,7 +277,21 @@ export function createReactionStore({
     if (waitTimer !== null) clearTimeout(waitTimer);
     waitTimer = null;
     pending.clear();
-    if (snapshot.active.length > 0 || snapshot.waiting) emit({ active: [], waiting: false });
+    if (snapshot.active.length > 0 || snapshot.waiting)
+      emit({ ...snapshot, active: [], waiting: false });
+  };
+
+  const setShowReceived = (show: boolean) => {
+    if (show === snapshot.showReceived) return;
+    onShowReceivedChange?.(show);
+    const active = show ? snapshot.active : snapshot.active.filter((a) => a.own);
+    for (const a of snapshot.active) {
+      if (active.includes(a)) continue;
+      const timer = animationTimers.get(a.key);
+      if (timer !== undefined) clearTimeout(timer);
+      animationTimers.delete(a.key);
+    }
+    emit({ ...snapshot, showReceived: show, active });
   };
 
   return {
@@ -254,6 +302,7 @@ export function createReactionStore({
     getSnapshot: () => snapshot,
     react,
     receive,
+    setShowReceived,
     finish,
     start() {
       if (!stopped) return;

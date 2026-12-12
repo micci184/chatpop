@@ -11,6 +11,13 @@ export interface ReactionCopy {
   group: string;
   /** Short reason shown while the buttons wait for the limit. */
   wait: string;
+  /** Screen-reader announcement of a received reaction. */
+  received: (name: string) => string;
+  /** Chat-menu switch that shows or hides the partner's reactions. */
+  showReceived: string;
+  /** Visible state of that switch. */
+  on: string;
+  off: string;
 }
 
 const NAMES: Readonly<Record<Reaction, string>> = {
@@ -27,11 +34,19 @@ export const REACTION_COPY: Localized<ReactionCopy> = {
     send: (name) => `${name}を送る`,
     group: "リアクション",
     wait: "少し待つと送れます",
+    received: (name) => `相手のリアクション: ${name}`,
+    showReceived: "相手のリアクション",
+    on: "オン",
+    off: "オフ",
   },
   en: {
     names: NAMES,
     send: (name) => `Send ${name}`,
     group: "Reactions",
     wait: "Wait a moment to send another",
+    received: (name) => `Partner reacted: ${name}`,
+    showReceived: "Show partner's reactions",
+    on: "On",
+    off: "Off",
   },
 };

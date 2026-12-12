@@ -1,9 +1,11 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import type { Profile } from "../../../shared/schemas";
 import { Button, Dialog } from "../../components";
 import { type Localized, useCopy, useLocale } from "../../i18n/locale";
 import { cx } from "../../lib/cx";
 import { profileSummary } from "../profile/labels";
+import { REACTION_COPY } from "../reactions/copy";
+import type { ReactionStore } from "../reactions/store";
 import { canStartSafetyAction, type SafetyActionStatus } from "../safety/status";
 import { MoreIcon } from "./icons";
 
@@ -20,6 +22,8 @@ export interface ChatHeaderProps {
   blockStatus?: SafetyActionStatus | undefined;
   /** Disables the report entry while a report is sending or done (default `available`). */
   reportStatus?: SafetyActionStatus | undefined;
+  /** POP Reactions of this match: adds the "show partner's reactions" switch to the menu (#84). */
+  reactions?: ReactionStore | undefined;
 }
 
 const HEADER_COPY: Localized<{
@@ -85,6 +89,7 @@ export function ChatHeader({
   onReport,
   blockStatus = "available",
   reportStatus = "available",
+  reactions,
 }: ChatHeaderProps) {
   const copy = useCopy(HEADER_COPY);
   const { locale } = useLocale();
@@ -174,7 +179,7 @@ export function ChatHeader({
         ref={menuRef}
         id={menuId}
         hidden={!menuOpen}
-        className="absolute top-full right-4 mt-2 w-60 rounded-card bg-surface p-2 shadow-raised"
+        className="absolute top-full right-4 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-card bg-surface p-2 shadow-raised"
       >
         <ul className="flex flex-col gap-1">
           <li>
@@ -186,6 +191,11 @@ export function ChatHeader({
               {copy.leave}
             </button>
           </li>
+          {reactions && (
+            <li>
+              <ReceivedReactionsSwitch store={reactions} />
+            </li>
+          )}
           {/* Block / report act on the partner: set apart from leaving, same look as each other. */}
           <li aria-hidden="true" className="mx-4 my-1 border-t border-accent" />
           <li>
@@ -233,5 +243,35 @@ export function ChatHeader({
         }
       />
     </header>
+  );
+}
+
+/**
+ * Shows or hides the partner's reactions. A switch, not an action: the menu stays open so the
+ * new state can be read, and the state is written next to the label, not shown by color alone.
+ */
+function ReceivedReactionsSwitch({ store }: { store: ReactionStore }) {
+  const { showReceived } = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  const { locale } = useLocale();
+  const copy = REACTION_COPY[locale];
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={showReceived}
+      className={cx(itemClass, "justify-between gap-3 text-text")}
+      onClick={() => store.setShowReceived(!showReceived)}
+    >
+      <span>{copy.showReceived}</span>
+      <span
+        aria-hidden="true"
+        className={cx(
+          "shrink-0 rounded-pill px-2 text-body",
+          showReceived ? "bg-brand text-on-brand" : "bg-surface text-muted ring-1 ring-border",
+        )}
+      >
+        {showReceived ? copy.on : copy.off}
+      </span>
+    </button>
   );
 }
