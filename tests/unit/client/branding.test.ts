@@ -49,6 +49,12 @@ describe("limits", () => {
     ["no stored reports", { reportMaxStored: 0 }, "reportMaxStored"],
     ["no blocks kept", { blockMaxPerSession: 0 }, "blockMaxPerSession"],
     ["a missing value", { pingIntervalMs: undefined }, "pingIntervalMs"],
+    [
+      "no reactions allowed",
+      { reactionRate: { count: 0, windowMs: 10_000 } },
+      "reactionRate.count",
+    ],
+    ["a reaction interval of 0", { reactionMinIntervalMs: 0 }, "reactionMinIntervalMs"],
   ])("rejects %s", (_name, change, path) => {
     const result = LimitsSchema.safeParse(withChange(change));
     expect(result.success).toBe(false);
@@ -85,6 +91,11 @@ describe("limits", () => {
       "frameRate",
     ],
     [
+      "a reaction interval that makes the count unreachable",
+      { reactionMinIntervalMs: 3_000 },
+      "reactionMinIntervalMs",
+    ],
+    [
       "a short frame window that a message burst overruns",
       { frameRate: { count: 10, windowMs: 1_000 } },
       "frameRate",
@@ -95,12 +106,12 @@ describe("limits", () => {
   });
 
   it("accepts a frame rate with room for messages, typing and other events", () => {
-    // 10 messages + 6 typing updates + 4 others = 20 frames per 10 s window.
+    // 10 messages + 6 typing updates + 5 reactions + 4 others = 25 frames per 10 s window.
     expect(
-      LimitsSchema.safeParse(withChange({ frameRate: { count: 20, windowMs: 10_000 } })).success,
+      LimitsSchema.safeParse(withChange({ frameRate: { count: 25, windowMs: 10_000 } })).success,
     ).toBe(true);
     expect(
-      LimitsSchema.safeParse(withChange({ frameRate: { count: 19, windowMs: 10_000 } })).success,
+      LimitsSchema.safeParse(withChange({ frameRate: { count: 24, windowMs: 10_000 } })).success,
     ).toBe(false);
   });
 

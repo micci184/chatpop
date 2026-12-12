@@ -1,4 +1,4 @@
-# chatpop protocol (v1)
+# chatpop protocol (v3)
 
 This document is the contract between the SPA and the Worker / Coordinator Durable Object.
 The executable form of it lives in `src/shared` and is the source of truth if the two ever disagree:
@@ -30,7 +30,7 @@ sequenceDiagram
     W-->>C: 201 {v, sessionExpiresAt} + Set-Cookie (HttpOnly)
     C->>W: GET /api/session  (preflight)
     W-->>C: 200 {v, sessionExpiresAt}
-    C->>W: GET /api/ws?v=2  Upgrade: websocket  (Origin + cookie)
+    C->>W: GET /api/ws?v=3  Upgrade: websocket  (Origin + cookie)
     W->>W: validate Origin, version, session, capacity, stop switch
     W->>D: forward upgrade with the internal sessionId
     D-->>C: 101, then session.ready (state IDLE)
@@ -62,7 +62,7 @@ Every `/api` response carries `Cache-Control: no-store` and the security headers
 |---|---|
 | Request headers | `Content-Type: application/json`; `Origin` must equal the app's own origin (see Rules) |
 | Request body | `CreateSessionRequestSchema`: `{"turnstileToken": string(1..2048)}`, no other fields |
-| Success | `201` `SessionInfoResponseSchema`: `{"v": 2, "sessionExpiresAt": <epoch ms>}` and `Set-Cookie` |
+| Success | `201` `SessionInfoResponseSchema`: `{"v": 3, "sessionExpiresAt": <epoch ms>}` and `Set-Cookie` |
 | Cookie | `__Host-chatpop_session`. Opaque, unguessable (256-bit CSPRNG id, HMAC-signed; architecture.md ADR-007), `Path=/; Secure; HttpOnly; SameSite=Strict`, `Max-Age` = `LIMITS.sessionTtlMs / 1000` (seconds). `Path=/` is required by the `__Host-` prefix, which stops other subdomains from planting the cookie. Chromium and Firefox accept `Secure` / `__Host-` cookies on `http://localhost`, so local dev keeps them; Safari may not (see ADR-007). |
 
 Rules:
@@ -102,15 +102,15 @@ Rules:
 
 ### `GET /api/session` — check the current session
 
-`200` `{"v": 2, "sessionExpiresAt": …}` if the cookie holds a valid session, otherwise `401 session_invalid`;
+`200` `{"v": 3, "sessionExpiresAt": …}` if the cookie holds a valid session, otherwise `401 session_invalid`;
 `503 service_unavailable` during an emergency stop (checked first). This is the connection preflight (§1): it lets
 the client skip Turnstile while the session is still valid (plan §6: re-search needs a verified session; an expired
 one must re-verify) and learn about an emergency stop with a readable status.
 
-### `GET /api/ws?v=2` — WebSocket upgrade
+### `GET /api/ws?v=3` — WebSocket upgrade
 
 Clients build the URL with `websocketUrl(location)` (`src/shared/protocol`, `WEBSOCKET_QUERY`): exactly
-`wss://<host>/api/ws?v=2`, never with extra query parameters, which are rejected (`unsupported_version`, below).
+`wss://<host>/api/ws?v=3`, never with extra query parameters, which are rejected (`unsupported_version`, below).
 
 Plain HTTP errors are used only where no legitimate browser client needs to react:
 
@@ -149,7 +149,7 @@ connection, if any, untouched. No limit is keyed by IP address. A server fault d
 
 - Text frames only, each one JSON object. Binary frames are rejected (`invalid_frame`).
 - Maximum frame size: `LIMITS.frameMaxBytes` (8 KiB) of UTF-8, checked by the application after receipt.
-- Every frame has `v` (protocol version, currently `2`) and `type`. All objects are **strict**: unknown fields
+- Every frame has `v` (protocol version, currently `3`) and `type`. All objects are **strict**: unknown fields
   are rejected. Field order is irrelevant except for the heartbeat frames.
 - Times are integer milliseconds since the Unix epoch (server clock). Durations are integer milliseconds.
 
@@ -193,9 +193,9 @@ Violations produce `error{code:"message_invalid", rejected:"chat.send", clientMs
 
 ### Heartbeat
 
-The client sends `PING_FRAME` (exactly `{"v":2,"type":"ping"}`) every `LIMITS.pingIntervalMs`.
+The client sends `PING_FRAME` (exactly `{"v":3,"type":"ping"}`) every `LIMITS.pingIntervalMs`.
 The DO registers `ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING_FRAME, PONG_FRAME))`,
-so the runtime answers `{"v":2,"type":"pong"}` **without waking a hibernated object** and without counting
+so the runtime answers `{"v":3,"type":"pong"}` **without waking a hibernated object** and without counting
 toward event limits. Auto-response matches byte-for-byte; a differently formatted `ping` still validates and wakes
 the DO, which answers `PONG_FRAME` itself. If no pong arrives within `LIMITS.pongTimeoutMs` the client treats the
 connection as lost. The server does not sweep sockets by heartbeat in the MVP (it would need periodic wake-ups);
@@ -232,7 +232,7 @@ stateDiagram-v2
 
 Rejected events never change state. After decoding (§6), the server authorizes in this fixed order:
 
-1. **Match-scoped events** (`chat.send`, `chat.typing`, `chat.leave`, `chat.block`, `chat.report`): the target match
+1. **Match-scoped events** (`chat.send`, `chat.typing`, `chat.leave`, `chat.block`, `chat.report`, `chat.react`): the target match
    is the current `matchId` if `MATCHED`; for `chat.block` / `chat.report` only, the `lastMatchId` if `ENDED`;
    otherwise there is none. `matchId` ≠ target (or no target) → `stale_match`. These events never get `invalid_state`.
 2. **Queue events** (`queue.join`, `queue.cancel`): wrong state → `invalid_state`.
@@ -250,6 +250,7 @@ a frame over it is dropped without being decoded.
 | `chat.typing` | `matchId`, `typing: boolean` | `MATCHED`, current match | Partner gets `chat.typing`. Clients send at most one per `LIMITS.typingMinIntervalMs`; the server forwards at most one per connection and match per `typingMinIntervalMs − typingIntervalToleranceMs` and drops the excess silently (no answer). Also dropped silently if the partner's connection is already closing. Never stored or logged. |
 | `chat.leave` | `matchId` | `MATCHED`, current match | Both → `ENDED`: sender `chat.ended{left}`, partner `chat.ended{partner_left}` |
 | `chat.block` | `matchId` | `MATCHED` current match, or `ENDED` with `matchId` = last match | Records the block (I-21). If the chat is active: sender `chat.ended{blocked}`, partner `chat.ended{partner_left}`. Then sender `chat.blocked`. Repeating it is acked again. The two sessions are never paired again while the blocking session lives. |
+| `chat.react` | `matchId`, `clientReactionId`, `reaction` | `MATCHED`, current match | A POP reaction (`reaction` ∈ `good \| heart \| pop`; anything else → `invalid_event`). Partner gets `chat.reaction` with a server `reactionId`; sender gets `chat.reacted` with its `clientReactionId`, which the partner never sees. One limit for every kind: at most `LIMITS.reactionRate` per session and at least `LIMITS.reactionMinIntervalMs` apart → else `rate_limited` + `retryAfterMs`, not relayed; only relayed reactions count. A partner already closing → `stale_match`, nothing relayed. Never stored or logged (only its time, in the session's limit state). |
 | `chat.report` | `matchId`, `reason` | same as `chat.block` | Records the report (I-21). Sender `chat.reported`. Does not end the chat. A repeat for the same match is acked without storing anything. Over `LIMITS.reportRate` per session → `rate_limited`. Storage is bounded server-side by replacing older reports; it never refuses a report. |
 
 `reason` ∈ `spam | harassment | sexual_content | hate_speech | child_safety | dangerous_or_illegal | other`.
@@ -287,6 +288,8 @@ invalid profile makes the whole `queue.join` invalid (`invalid_event`).
 | `chat.ended` | `matchId`, `reason: left \| partner_left \| partner_disconnected \| blocked` | chat over | `ENDED` |
 | `chat.blocked` | `matchId` | block recorded | unchanged |
 | `chat.reported` | `matchId` | report accepted (implies nothing about outcome) | unchanged |
+| `chat.reacted` | `matchId`, `clientReactionId`, `reaction`, `sentAt` | own `chat.react` accepted and relayed (not a delivery receipt); the client draws its own reaction now | unchanged |
+| `chat.reaction` | `matchId`, `reactionId` (UUID v4, server-generated, one per relayed reaction), `reaction`, `sentAt` | partner's reaction; draw each `reactionId` once. None follows `chat.ended` | unchanged |
 | `error` | `code`, `fatal`, optional `rejected`, `clientMsgId`, `retryAfterMs` | see §6 | unchanged, or `IDLE` if `fatal` |
 
 Being blocked is reported to the blocked side as `partner_left`, so blocking cannot be detected or retaliated against.
@@ -306,6 +309,8 @@ The DO processes frames one at a time per object, so each event sees a consisten
   `stale_match` (with `clientMsgId`) and nothing is delivered; `chat.ended{partner_disconnected}` follows when the
   close is processed. A partner connection whose server-side state is unreadable is ended at once (close `4500`):
   the sender gets `chat.ended{partner_disconnected}`, then `stale_match` for the send.
+- `chat.react` crossing `chat.ended` (leave, block, partner's close): `stale_match`, nothing relayed; the sender draws
+  nothing (it draws only on `chat.reacted`). No `chat.reaction` follows `chat.ended` on either side.
 - `chat.block` crossing `chat.ended`: accepted, because `lastMatchId` is the target.
 - `chat.leave` crossing the partner's `chat.leave`, close, replacement or session expiry: the chat has already ended
   (the leaver got `chat.ended{partner_left}` or `{partner_disconnected}`), so the leave is `stale_match`. Each side
@@ -403,6 +408,7 @@ rationale and validation: docs/operations.md §3 (I-24).
 |---|---|---|
 | Frames reaching the server (all but the byte-identical `ping`) | `frameRate` (40 per 10 s, fixed window) | Frame dropped undecoded; the first one per window is answered `rate_limited` + `retryAfterMs` (no `rejected`), the rest silently. Each counts as a violation. |
 | Relayed messages | `messageRate` (10 per 10 s, sliding window) | `chat.send` → `rate_limited` + `retryAfterMs` + `clientMsgId`; not relayed |
+| Relayed POP reactions (all kinds together) | `reactionRate` (5 per 10 s, sliding window) and `reactionMinIntervalMs` (700 ms between two) — provisional | `chat.react` → `rate_limited` + `retryAfterMs`; not relayed |
 | Stored reports (I-21) | `reportRate` (5 per hour, sliding window); a repeat for the same match is acked and not counted | `chat.report` → `rate_limited` + `retryAfterMs`; not stored |
 | Non-fatal `error` replies | `errorReplyRate` (10 per 10 s) | Further errors in the window are not sent (the event is still rejected) |
 | Violations: malformed or rejected events (`invalid_frame`, `frame_too_large`, `unknown_event`, `invalid_event`, `message_invalid`, `invalid_state`, `stale_match`, `rate_limited`) and dropped frames | `violationRate` (30 per 60 s) | `error{policy_violation, fatal}` + close `4008`. `queue_full` and `internal_error` do not count. |
@@ -446,3 +452,4 @@ or on its next frame and must reload.
 |---|---|
 | `1` | Initial protocol. |
 | `2` | The optional top-screen profile: `queue.join{profile?}`, `match.found{partner}` (§5 "Profile"). |
+| `3` | POP Reactions: `chat.react`, `chat.reacted`, `chat.reaction` (§5). |

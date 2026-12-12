@@ -56,6 +56,10 @@ export const LimitsSchema = z
     reportMaxStored: int(1, 1_000_000),
     /** Blocks a session keeps: at least one (or blocking does nothing), bounded. */
     blockMaxPerSession: int(1, 10_000),
+    /** POP reactions per session (all kinds together): never 0 or unlimited; windows 1 s – 1 min. */
+    reactionRate: z.strictObject({ count: int(1, 30), windowMs: int(1_000, MINUTE) }),
+    /** Minimum gap between two accepted reactions of a session: at least 100 ms, at most 10 s. */
+    reactionMinIntervalMs: int(100, 10_000),
   })
   .superRefine((l, ctx) => {
     const issue = (path: string, message: string) =>
@@ -86,18 +90,26 @@ export const LimitsSchema = z
     if (l.reportMaxPerSession > l.reportMaxStored) {
       issue("reportMaxPerSession", "cannot exceed reportMaxStored");
     }
+    if (l.reactionMinIntervalMs * l.reactionRate.count > l.reactionRate.windowMs) {
+      issue(
+        "reactionMinIntervalMs",
+        "times reactionRate.count must fit in reactionRate.windowMs, or the count never applies",
+      );
+    }
     // A well-behaved client must never hit the frame limit (going over it counts as a violation and
     // ends in 4008): in any frameRate window it may send messageRate's worst-case burst, a typing
-    // update every typingMinIntervalMs, and a few queue / leave / safety events.
+    // update every typingMinIntervalMs, reactionRate's burst, and a few queue / leave / safety events.
     const window = l.frameRate.windowMs;
     const maxMessages = l.messageRate.count * Math.ceil(window / l.messageRate.windowMs);
     const maxTyping = Math.ceil(window / l.typingMinIntervalMs) + 1;
-    const needed = maxMessages + maxTyping + FRAME_RATE_SLACK;
+    const maxReactions = l.reactionRate.count * Math.ceil(window / l.reactionRate.windowMs);
+    const needed = maxMessages + maxTyping + maxReactions + FRAME_RATE_SLACK;
     if (l.frameRate.count < needed) {
       issue(
         "frameRate",
         `count ${l.frameRate.count} per ${window} ms is below what a normal client may send ` +
-          `(${maxMessages} messages + ${maxTyping} typing + ${FRAME_RATE_SLACK} other = ${needed})`,
+          `(${maxMessages} messages + ${maxTyping} typing + ${maxReactions} reactions + ` +
+          `${FRAME_RATE_SLACK} other = ${needed})`,
       );
     }
   });
@@ -220,6 +232,13 @@ export const LIMITS = defineLimits({
   blockMaxPerSession: 100,
   /** Upper bound on a Turnstile response token accepted by `POST /api/session`. */
   turnstileTokenMaxLength: 2_048,
+  /**
+   * POP reactions (`chat.react`) per session, all kinds together: at most `count` accepted per sliding
+   * `windowMs` (provisional; docs/pop-reactions-plan.md §7). Over it → `rate_limited`, not relayed.
+   */
+  reactionRate: { count: 5, windowMs: 10_000 },
+  /** Minimum gap between two accepted reactions of a session (provisional, as above). */
+  reactionMinIntervalMs: 700,
 } as const);
 
 export type Limits = typeof LIMITS;

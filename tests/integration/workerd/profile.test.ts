@@ -66,7 +66,7 @@ class TestClient {
   }
 
   chat(matchId: string, clientMsgId: string, text: string): void {
-    this.send(JSON.stringify({ v: 2, type: "chat.send", matchId, clientMsgId, text }));
+    this.send(JSON.stringify({ v: 3, type: "chat.send", matchId, clientMsgId, text }));
   }
 
   async close(): Promise<void> {
@@ -107,7 +107,7 @@ async function connect(stub: Stub, session?: Session): Promise<TestClient> {
 const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
 
 const join = (profile?: object) =>
-  JSON.stringify(profile ? { v: 2, type: "queue.join", profile } : { v: 2, type: "queue.join" });
+  JSON.stringify(profile ? { v: 3, type: "queue.join", profile } : { v: 3, type: "queue.join" });
 
 describe("profile", () => {
   it("hands each side the other's profile in match.found, keeping it only while waiting", async () => {

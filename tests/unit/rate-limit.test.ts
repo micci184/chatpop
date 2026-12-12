@@ -9,7 +9,9 @@ import {
   hit,
   limitStateIdleAt,
   type RateLimitConfig,
+  reactionRetryAfterMs,
   recordQueueExit,
+  recordReaction,
   recordReport,
   recordSend,
   recordViolation,
@@ -194,6 +196,65 @@ describe("report rate (I-21)", () => {
   it("parses limit state saved before I-21 (no `reports`) as having none", () => {
     const { reports: _reports, ...old } = emptyLimitState();
     expect(SessionLimitStateSchema.parse(old).reports).toEqual([]);
+  });
+});
+
+describe("reaction rate (POP Reactions)", () => {
+  const config: RateLimitConfig = {
+    ...DEFAULT_RATE_LIMITS,
+    reactionRate: { count: 5, windowMs: 10_000 },
+    reactionMinIntervalMs: 700,
+  };
+
+  it("needs reactionMinIntervalMs between two accepted reactions, to the millisecond", () => {
+    const state = recordReaction(emptyLimitState(), T0, config);
+    expect(reactionRetryAfterMs(state, T0, config)).toBe(700);
+    expect(reactionRetryAfterMs(state, T0 + 699, config)).toBe(1);
+    expect(reactionRetryAfterMs(state, T0 + 700, config)).toBe(0);
+  });
+
+  it("allows at most count per sliding window, however they are spaced", () => {
+    let state = emptyLimitState();
+    for (let i = 0; i < 5; i++) {
+      expect(reactionRetryAfterMs(state, T0 + i * 700, config)).toBe(0);
+      state = recordReaction(state, T0 + i * 700, config);
+    }
+    // Fifth at T0+2800; the oldest (T0) leaves the 10 s window at T0+10000.
+    expect(reactionRetryAfterMs(state, T0 + 3_500, config)).toBe(6_500);
+    expect(reactionRetryAfterMs(state, T0 + 9_999, config)).toBe(1);
+    expect(reactionRetryAfterMs(state, T0 + 10_000, config)).toBe(0);
+    // The log never grows past `count`.
+    state = recordReaction(state, T0 + 10_000, config);
+    expect(state.reactions).toHaveLength(5);
+  });
+
+  it("is one limit for every kind: the state holds times only", () => {
+    const state = recordReaction(emptyLimitState(), T0, config);
+    expect(Object.keys(state)).toContain("reactions");
+    expect(JSON.stringify(state)).not.toMatch(/good|heart|pop/);
+  });
+
+  it("checking changes nothing and a clock going backwards keeps it closed", () => {
+    const state = recordReaction(emptyLimitState(), T0, config);
+    expect(reactionRetryAfterMs(state, T0 - 5_000, config)).toBe(700);
+    expect(state.reactions).toEqual([T0]);
+  });
+
+  it("does not touch the message or report limits", () => {
+    let state = emptyLimitState();
+    for (let i = 0; i < 5; i++) state = recordReaction(state, T0 + i * 1_000, config);
+    expect(sendRetryAfterMs(state, T0 + 4_000, config)).toBe(0);
+    expect(reportRetryAfterMs(state, T0 + 4_000, config)).toBe(0);
+  });
+
+  it("keeps the state until the last reaction leaves its window", () => {
+    const state = recordReaction(emptyLimitState(), T0, config);
+    expect(limitStateIdleAt(state, config)).toBe(T0 + 10_000);
+  });
+
+  it("parses limit state saved before POP Reactions (no `reactions`) as having none", () => {
+    const { reactions: _reactions, ...old } = emptyLimitState();
+    expect(SessionLimitStateSchema.parse(old).reactions).toEqual([]);
   });
 });
 

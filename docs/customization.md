@@ -90,6 +90,9 @@ changing it means adding a pinned font package (docs/dependencies.md).
   worst-case `messageRate` burst plus a typing update every `typingMinIntervalMs` plus 4 other frames, so
   legitimate users are never cut off with `policy_violation`. `requeueCooldownMs` is at least 1 s (0 would
   turn the protection off).
+- the POP reaction limits: `reactionRate` (1–30 per window of 1 s–1 min) and `reactionMinIntervalMs`
+  (100 ms–10 s), where `reactionMinIntervalMs × reactionRate.count` must fit in the window (or the count would
+  never apply); the `frameRate` check above also leaves room for a full reaction burst;
 - the safety limits (`reportRate`, `reportTtlMs`, `reportMaxPerSession`, `reportMaxStored`,
   `blockMaxPerSession`) must keep reporting and blocking working and bounded: every count is at least 1,
   reports are kept at least a day and at most a bounded period, storage caps have upper bounds, and the

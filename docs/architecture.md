@@ -58,7 +58,7 @@ imports from it, never the other way round.
 | Session: `sessionId` + expiry, HMAC-signed (ADR-007) | The browser's cookie only; no server-side record | `LIMITS.sessionTtlMs` |
 | Block records: blocker and blocked `sessionId` (table `blocks`, see "Blocks and reports") | DO SQLite (I-21) | Until the blocking session expires; deleted by the expiry alarm |
 | Explicit reports: reason, `matchId`, reporter and reported `sessionId` (table `reports`) | DO SQLite (I-21) | `LIMITS.reportTtlMs` (30 days; retention reviewed in I-31 / I-33); deleted by the expiry alarm |
-| Per-session limit state: frame, message, report, error-reply, violation and connection counters, requeue cooldown (`lastQueueExitAt`) (I-20, reports: I-21) | The live connection's attachment (`limits`); DO SQLite table `session_limits`, keyed by `sessionId`, between connections | Until it limits nothing any more, never past `sessionExpiresAt` (purged by the expiry alarm) |
+| Per-session limit state: frame, message, report, reaction, error-reply, violation and connection counters, requeue cooldown (`lastQueueExitAt`) (I-20, reports: I-21, reactions: #82) | The live connection's attachment (`limits`); DO SQLite table `session_limits`, keyed by `sessionId`, between connections | Until it limits nothing any more, never past `sessionExpiresAt` (purged by the expiry alarm) |
 | Message bodies | **Nowhere** | Relayed in memory only |
 
 ### Connection attachment
@@ -83,7 +83,7 @@ sockets that hibernated under the old Worker end the normal way (their old clien
 | `lastMatchId` | UUID \| null | Previous match, for block/report while `ENDED` |
 | `lastPartnerSessionId` | string \| null | Partner of `lastMatchId`, so a block or report after the partner left can still name them |
 | `profile` | object \| null | The optional top-screen profile (docs/protocol.md "Profile"), while `WAITING` only; handed to the partner in `match.found` and then dropped. Never logged. |
-| `limits` | object | The session's rate-limit counters and requeue cooldown (I-20): fixed-window counts, relayed-message times, `lastQueueExitAt`. Numbers only. |
+| `limits` | object | The session's rate-limit counters and requeue cooldown (I-20): fixed-window counts, relayed-message, report and reaction times, `lastQueueExitAt`. Numbers only (never which reaction). |
 
 While `MATCHED`, the partner socket is found through the pair index (sockets with the same `matchId`), and
 `partnerSessionId` cross-checks it. When a chat ends, `matchId` / `partnerSessionId` move to `lastMatchId` /
@@ -192,6 +192,17 @@ in the two events it returns (ADR-002).
   (the chat is over), so reusing `clientMsgId` cannot duplicate a message and the server keeps no per-message state.
 - **Rate limit.** `LIMITS.messageRate` (per session, sliding window, `rate_limited` with `clientMsgId`) is checked in
   `handleEvent` after the match check (rule 3, I-20); only relayed messages count.
+
+### POP reactions (#82)
+
+`chat.react` follows the message relay: the destination comes from the pair index (`relayReaction`,
+`src/server/matching/relay.ts`), a stale match or a partner going away is `stale_match`, and nothing is written but the
+reaction's time in the session's limit state (`SessionLimitState.reactions`, the same attachment / `LimitStore` path as
+messages, so reloads, second tabs and hibernation keep the count). One limit covers every kind
+(`reactionRate` + `reactionMinIntervalMs`), checked after the match check and before relaying; only relayed reactions
+count. The partner receives a fresh server `reactionId` (UUID v4, `newReactionId`) and never the sender's
+`clientReactionId`. Reactions are not logged, not kept in the chat, and add no storage writes, alarms or outbound
+requests. Client controls and animations: #83; design: [pop-reactions-plan.md](pop-reactions-plan.md).
 
 ### Expiry and cleanup (I-12)
 

@@ -4,6 +4,7 @@ import {
   MatchIdSchema,
   MessageTextSchema,
   ProtocolVersionSchema,
+  ReactionSchema,
   ReportReasonSchema,
 } from "./common";
 import { ProfileSchema } from "./profile";
@@ -75,6 +76,18 @@ export const ChatReportEventSchema = z.strictObject({
   reason: ReportReasonSchema,
 });
 
+/**
+ * Send a POP reaction to the current partner. Allowed in MATCHED for the current match, within the
+ * session's reaction limits. `clientReactionId` comes back in `chat.reacted` only; the partner never sees it.
+ */
+export const ChatReactEventSchema = z.strictObject({
+  v: ProtocolVersionSchema,
+  type: z.literal("chat.react"),
+  matchId: MatchIdSchema,
+  clientReactionId: ClientMessageIdSchema,
+  reaction: ReactionSchema,
+});
+
 export const ClientEventSchema = z.discriminatedUnion("type", [
   PingEventSchema,
   QueueJoinEventSchema,
@@ -84,6 +97,7 @@ export const ClientEventSchema = z.discriminatedUnion("type", [
   ChatLeaveEventSchema,
   ChatBlockEventSchema,
   ChatReportEventSchema,
+  ChatReactEventSchema,
 ]);
 
 export const CLIENT_EVENT_TYPES = [
@@ -95,6 +109,7 @@ export const CLIENT_EVENT_TYPES = [
   "chat.leave",
   "chat.block",
   "chat.report",
+  "chat.react",
 ] as const;
 
 export const ClientEventTypeSchema = z.enum(CLIENT_EVENT_TYPES);

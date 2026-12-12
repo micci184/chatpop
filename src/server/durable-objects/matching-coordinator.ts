@@ -24,11 +24,13 @@ import {
   leave,
   type MatchingState,
   newMatchId,
+  newReactionId,
   nextDeadline,
   OVERDUE_RETRY_MS,
   type PairExclusion,
   partnerOf,
   relay,
+  relayReaction,
   relayTyping,
   removeConnection,
   restore,
@@ -44,7 +46,9 @@ import {
   DEFAULT_RATE_LIMITS,
   emptyLimitState,
   type RateLimitConfig,
+  reactionRetryAfterMs,
   recordQueueExit,
+  recordReaction,
   recordReport,
   recordSend,
   recordViolation,
@@ -644,7 +648,8 @@ export class MatchingCoordinator extends DurableObject<Env> {
       case "chat.typing":
       case "chat.leave":
       case "chat.block":
-      case "chat.report": {
+      case "chat.report":
+      case "chat.react": {
         const details = rejectionDetails(event);
         // Rule 1: the target is the current match, or for block / report in ENDED the last one.
         const record = this.matching.records.get(ws);
@@ -680,6 +685,32 @@ export class MatchingCoordinator extends DurableObject<Env> {
           }
           // Counted (and written) before the message goes out.
           if (this.updateLimits(ws, (l) => ({ state: recordSend(l, now, this.rateLimits) }))) {
+            for (const { to, event: out } of result.send) this.send(to, out);
+          }
+          return;
+        }
+        if (event.type === "chat.react") {
+          // Like `chat.send`: rule 3 after the match check, with one limit for every reaction kind
+          // (`reactionRate` + `reactionMinIntervalMs`). Only relayed reactions count; nothing is stored
+          // but their times in the session's limit state (never the kind, never an id).
+          const limits = this.liveAttachment(ws)?.limits ?? emptyLimitState();
+          const retryAfterMs = reactionRetryAfterMs(limits, now, this.rateLimits);
+          if (retryAfterMs > 0) {
+            this.reject(ws, "rate_limited", { ...details, retryAfterMs }, now);
+            return;
+          }
+          this.endBrokenPartner(ws);
+          const result = relayReaction(this.matching, ws, event, {
+            now,
+            isAvailable: (key) => this.liveAttachment(key) !== null,
+            newReactionId,
+          });
+          if (!result.ok) {
+            this.reject(ws, result.code, details, now);
+            return;
+          }
+          // Counted (and written) before the reaction goes out.
+          if (this.updateLimits(ws, (l) => ({ state: recordReaction(l, now, this.rateLimits) }))) {
             for (const { to, event: out } of result.send) this.send(to, out);
           }
           return;
