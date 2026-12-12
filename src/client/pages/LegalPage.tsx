@@ -1,6 +1,6 @@
 import { Fragment } from "react";
 import { documentTitle } from "../../config/branding";
-import { Card, Logo } from "../components";
+import { Logo } from "../components";
 import { LEGAL_DOCUMENTS } from "../features/legal/content";
 import { type LegalDocument, operatorTodos, type Text } from "../features/legal/document";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
@@ -17,7 +17,7 @@ export const DRAFT_NOTICE =
 const linkClass = cx(
   "tap-target inline-flex items-center rounded-control px-2",
   "font-bold text-primary underline underline-offset-4",
-  "transition-colors ease-standard duration-fast hover:bg-surface",
+  "transition-colors ease-standard duration-fast hover:bg-accent",
 );
 
 /** Plain text only: strings become text nodes, never HTML. */
@@ -32,7 +32,7 @@ function Inline({ text }: { text: Text }) {
           <span
             // biome-ignore lint/suspicious/noArrayIndexKey: static text, order never changes
             key={index}
-            className="font-bold text-primary"
+            className="rounded-[4px] bg-brand px-1 font-bold text-on-brand"
             data-operator-todo={inline.key}
           >
             【運営者が決定: {inline.what}】
@@ -51,18 +51,24 @@ export function LegalPage({ document: doc }: LegalPageProps) {
   useDocumentTitle(documentTitle(doc.title));
   const draft = operatorTodos(doc).length > 0;
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-content flex-col items-center gap-6 safe-px pt-[max(2rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+    <div className="mx-auto flex min-h-dvh w-full max-w-content flex-col gap-8 pt-[max(1.5rem,env(safe-area-inset-top))] pr-[max(1.5rem,env(safe-area-inset-right))] pb-[max(1.5rem,env(safe-area-inset-bottom))] pl-[max(1.5rem,env(safe-area-inset-left))]">
       <header>
-        <a href="/" className="tap-target block rounded-control">
-          <Logo width={160} />
+        <a href="/" className="tap-target inline-block rounded-control">
+          <Logo width={128} className="w-32" />
           <span className="sr-only">（トップへ戻る）</span>
         </a>
       </header>
       <main className="w-full">
-        <Card as="article" className="flex flex-col gap-4 text-body text-text">
-          <h1 className="font-display text-title font-extrabold text-primary">{doc.title}</h1>
+        {/* A plain article on the page: no card, hierarchy from type size and spacing. */}
+        <article className="flex flex-col gap-4 text-body text-text">
+          <h1 className="font-display text-display leading-tight font-extrabold text-text">
+            {doc.title}
+          </h1>
           {draft && (
-            <p className="font-bold text-primary" data-testid="legal-draft-notice">
+            <p
+              className="rounded-control bg-accent px-4 py-3 font-bold text-text"
+              data-testid="legal-draft-notice"
+            >
               {DRAFT_NOTICE}
             </p>
           )}
@@ -76,7 +82,7 @@ export function LegalPage({ document: doc }: LegalPageProps) {
             <section key={section.id} id={section.id} aria-labelledby={`${section.id}-heading`}>
               <h2
                 id={`${section.id}-heading`}
-                className="mt-2 mb-2 font-display text-lead font-extrabold text-text"
+                className="mt-4 mb-2 font-display text-lead font-extrabold text-text"
               >
                 {section.heading}
               </h2>
@@ -102,7 +108,7 @@ export function LegalPage({ document: doc }: LegalPageProps) {
               </div>
             </section>
           ))}
-        </Card>
+        </article>
       </main>
       <footer>
         <nav aria-label="サイト情報">
