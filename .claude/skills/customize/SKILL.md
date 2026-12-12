@@ -69,7 +69,13 @@ The theme stylesheet is the only place colors are defined. To change colors, eit
 `public/assets/theme.css` or use a separate stylesheet:
 
 1. Copy `examples/themes/mint.css` (a complete theme that passes the checks) to
-   `public/assets/themes/<name>.css` and change its values.
+   `public/assets/themes/<name>.css` and change its values:
+
+   ```bash
+   mkdir -p public/assets/themes
+   cp examples/themes/mint.css public/assets/themes/<name>.css
+   ```
+
 2. Set `THEME.stylesheet` in `src/config/theme.ts` to `"/assets/themes/<name>.css"`.
 3. Run `pnpm dev` or `pnpm build`. The check refuses, with the reasons, a theme that:
    - misses a required token (palette as `#rrggbb`, role and layout tokens; see `docs/customization.md`);

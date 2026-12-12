@@ -5,7 +5,9 @@ limits. Components never hard-code any of them. Every setting is validated, and 
 dev server and the build (and, for limits, the Worker) with a message naming the bad field.
 
 The `customize` Agent Skill (`.claude/skills/customize/SKILL.md`) walks an agent through these steps,
-including a safety check for SVG logos and icons. The default is chatpop with its approved palette and logo. Changing them for chatpop itself needs review
+including a safety check for SVG logos and icons.
+
+The default is chatpop with its approved palette and logo. Changing them for chatpop itself needs review
 (plan §8); forks may change them freely.
 
 | What | Where | Checked by |

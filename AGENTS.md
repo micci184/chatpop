@@ -41,9 +41,21 @@ as step-by-step guides). They only work locally and never deploy or touch a Clou
 | `setup` | check prerequisites, install dependencies, create `.dev.vars`, start `pnpm dev`, run the checks |
 | `customize` | change the name, copy, logo, icons, colors or limits through the validated settings |
 
-`tests/unit/client/skills.test.ts` checks that the skills name only existing `pnpm` scripts and files, set
-up the secrets the Worker requires, and mention Cloudflare account commands only to forbid them. Update the
-skills when commands or settings change.
+`tests/unit/skills.test.ts` keeps every skill in step with the repository and fails when one drifts:
+
+- files and folders it names exist (dotfiles included; for `<placeholder>` paths the folder must exist or be
+  created by the skill; `*` globs must match a file);
+- identifiers it names (`THEME.stylesheet`, `documentTitle(...)`, `LimitsSchema`, `BRANDING` keys, required
+  secrets) are exported by `src/config` or configured; `/api/…` routes exist in `src/server/app.ts`;
+- text limits it quotes (`name` ≤ 32 …) equal the `BrandingSchema` limits, and the Node.js version equals
+  `engines` in `package.json`;
+- every `pnpm <script>` is a real script, every `pnpm exec <bin>` an installed binary, and `npx` is not used;
+- `wrangler` appears only as `wrangler types` / `wrangler dev` (never `--remote`), except on lines that forbid it;
+- `.dev.vars` is only used with `grep -c`, `grep -q`, `test -f`, `cp`, `sed -i` or appended to; no
+  `printenv`, `echo` of a secret, or key values; and the skill requires explicit approval for deploys.
+
+Update the skills when commands or settings change; the test also feeds itself broken skill text to show each
+rule fires.
 
 ## Layout
 
@@ -56,7 +68,7 @@ skills when commands or settings change.
 - `public/assets` — brand assets (logo, favicons, `theme.css`); do not replace the logo without review
 - `tests/{unit,integration,e2e}` — `tests/integration/workerd` runs inside workerd (Workers Vitest integration),
   `tests/integration/routing` drives the Static Assets router through Wrangler's test harness,
-  `tests/unit/client` holds React component tests (happy-dom)
+  `tests/unit/client` holds React component tests (happy-dom), `tests/unit/skills.test.ts` checks the Agent Skills
 
 ## Rules
 
