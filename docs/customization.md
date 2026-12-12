@@ -16,7 +16,23 @@ The default is chatpop with its approved palette and logo. Changing them for cha
 | Colors and all other design tokens | the theme stylesheet, `public/assets/theme.css` by default | `checkTheme` (`src/config/theme.ts`) in the build |
 | Which stylesheet, theme color for the browser UI | `src/config/theme.ts` (`THEME`) | the build |
 | Numeric limits | `src/config/limits.ts` (`LIMITS`) | `LimitsSchema` (Zod) when the module loads |
-| Product copy (screen texts) | `src/client/features/*/copy.ts`, `errors/errorView.ts`, `ended/endedView.ts` | — (they use `BRANDING.name` where the service is named) |
+| Product copy (screen texts) | `src/client/features/*/copy.ts`, `errors/errorView.ts`, `ended/endedView.ts` | `Localized<T>` (type) and `tests/unit/client/locale.test.tsx` (they use `BRANDING.name` where the service is named) |
+| Display languages, default language | `src/client/i18n/locale.ts` (`LOCALES`, `DEFAULT_LOCALE`) | the type checker and `tests/unit/client/locale.test.tsx` |
+
+### Display languages
+
+The interface ships in the languages listed in `LOCALES` (today `ja` and `en`); `KNOWN_LOCALES` lists every language
+the app is being prepared for (`ja`, `en`, `ko`, `zh-Hans`, `zh-Hant`), which is also what the server accepts as a
+matching hint. The first visit starts in the stored manual choice, else the first of the browser's preferred
+languages that ships (`zh-TW` / `zh-HK` / `zh-MO` / `zh-Hant*` → Traditional Chinese, other `zh*` → Simplified,
+`ko*`, `en*`, `ja*`), else `DEFAULT_LOCALE` (`ja`). Only a manual switch is stored, under the one `chatpop.locale`
+key.
+
+To turn on a known language, add it to `LOCALES`. Every copy is typed `Localized<T>`, so each one without the new
+language becomes a type error until it is translated; `tests/unit/client/locale.test.tsx` then fails on any copy
+that is not exported, misses a key or has an empty string. Count and time texts use `src/client/i18n/format.ts`
+(`formatCount`, `pluralCategory`, `formatClock`). No external fonts: the `lang` attribute lets the system fonts pick
+the right glyphs. The legal texts stay Japanese; other languages show a note that the Japanese text applies.
 
 ## Branding
 

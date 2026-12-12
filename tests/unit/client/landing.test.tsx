@@ -184,6 +184,32 @@ describe("LandingPage: optional profile and display language", () => {
     expect(document.documentElement.lang).toBe("en");
     expect(localStorage.getItem("chatpop.locale")).toBe("en");
   });
+
+  it("keeps the typed profile across a switch and opens no connection", async () => {
+    const user = userEvent.setup();
+    render(<App path="/" />);
+    await user.type(screen.getByLabelText("ニックネーム"), "ぽぷ");
+    await user.selectOptions(screen.getByLabelText("年代"), "20s");
+    await user.click(screen.getByRole("button", { name: "English" }));
+    expect((screen.getByLabelText("Nickname") as HTMLInputElement).value).toBe("ぽぷ");
+    expect((screen.getByLabelText("Age") as HTMLSelectElement).value).toBe("20s");
+    await user.click(screen.getByRole("button", { name: "日本語" }));
+    expect((screen.getByLabelText("ニックネーム") as HTMLInputElement).value).toBe("ぽぷ");
+    expect(document.documentElement.lang).toBe("ja");
+    expect(FakeWebSocket.instances).toHaveLength(0);
+  });
+
+  it("starts in the browser's language when nothing is stored, and stores nothing", () => {
+    const languages = vi.spyOn(navigator, "languages", "get").mockReturnValue(["en-GB", "ja"]);
+    try {
+      render(<App path="/" />);
+      expect(screen.getByRole("button", { name: "Start" })).toBeTruthy();
+      expect(document.documentElement.lang).toBe("en");
+      expect(localStorage.getItem("chatpop.locale")).toBeNull();
+    } finally {
+      languages.mockRestore();
+    }
+  });
 });
 
 describe("App shell", () => {

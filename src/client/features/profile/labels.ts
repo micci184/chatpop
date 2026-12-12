@@ -7,12 +7,12 @@ import {
 } from "../../../shared/schemas";
 import type { Locale, Localized } from "../../i18n/locale";
 
-const AGE_LABELS: Localized<Record<AgeGroup, string>> = {
+export const AGE_LABELS: Localized<Record<AgeGroup, string>> = {
   ja: { "20s": "20代", "30s": "30代", "40s": "40代", "50plus": "50代以上" },
   en: { "20s": "20s", "30s": "30s", "40s": "40s", "50plus": "50+" },
 };
 
-const OTHER_REGION: Localized<string> = { ja: "その他", en: "Other" };
+export const OTHER_REGION: Localized<string> = { ja: "その他", en: "Other" };
 
 export function ageGroupLabel(group: AgeGroup, locale: Locale): string {
   return AGE_LABELS[locale][group];

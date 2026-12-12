@@ -21,6 +21,7 @@ export default defineConfig({
           name: "client",
           include: ["tests/unit/client/**/*.test.{ts,tsx}"],
           environment: "happy-dom",
+          setupFiles: ["tests/unit/client/setup.ts"],
           // CSS imports are stubbed out by default; keep theme.css so the contrast test can read the
           // token values (`?raw`) from their single source.
           css: { include: [/public\/assets\/theme\.css/, /examples\/themes\/.*\.css/] },

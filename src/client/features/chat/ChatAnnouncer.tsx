@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Reaction } from "../../../shared/types";
-import { type Locale, useLocale } from "../../i18n/locale";
+import { type Localized, useLocale } from "../../i18n/locale";
 import { REACTION_COPY } from "../reactions/copy";
 import type { ReactionStore } from "../reactions/store";
 import type { ChatMessage } from "./chatState";
@@ -11,14 +11,11 @@ import type { ChatMessage } from "./chatState";
  */
 export const REACTION_ANNOUNCE_GAP_MS = 3000;
 
-const ANNOUNCER_COPY: Record<
-  Locale,
-  {
-    partner: (text: string) => string;
-    many: (count: number, latest: string) => string;
-    failed: string;
-  }
-> = {
+export const ANNOUNCER_COPY: Localized<{
+  partner: (text: string) => string;
+  many: (count: number, latest: string) => string;
+  failed: string;
+}> = {
   ja: {
     partner: (text) => `相手: ${text}`,
     many: (count, latest) => `相手から${count}件のメッセージ。最新: ${latest}`,

@@ -44,7 +44,7 @@ interface MessageListCopy {
   newMessages: (count: number) => string;
 }
 
-const MESSAGE_LIST_COPY: Localized<MessageListCopy> = {
+export const MESSAGE_LIST_COPY: Localized<MessageListCopy> = {
   ja: {
     failure: {
       rate_limited: "送信が続いたため送れませんでした。少し待つと再送信できます。",

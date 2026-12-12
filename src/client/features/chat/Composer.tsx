@@ -12,7 +12,7 @@ export interface ComposerProps {
   onTyping: (typing: boolean) => void;
 }
 
-const COMPOSER_COPY: Localized<{
+export const COMPOSER_COPY: Localized<{
   label: string;
   placeholder: string;
   send: string;
