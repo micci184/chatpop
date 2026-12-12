@@ -87,7 +87,10 @@ export function Dialog({
       )}
     >
       <div className="flex flex-col gap-4 p-6">
-        <h2 id={titleId} className="font-display text-title font-extrabold text-primary">
+        <h2
+          id={titleId}
+          className="font-display text-title font-extrabold text-balance text-primary [word-break:auto-phrase]"
+        >
           {title}
         </h2>
         {description && (

@@ -13,6 +13,7 @@ Re-run the checks below whenever a screen changes.
 | Focus on screen change | same file, `focus on screen change` | `useScreenFocus` moves focus to each flow screen's `<h1>` (landing → waiting → chat → end → error → landing), and the App shell does so after the landing CTA. Initial page load keeps the browser's focus. |
 | Structure | same file | Exactly one `<h1>` and one `<main>` per screen, a `<title>` per screen, a small fixed set of live regions per screen and no `aria-live="assertive"`; re-rendering a screen with new props does not move focus; every link and button has `tap-target`. |
 | Contrast | `tests/unit/client/contrast.test.ts` | Every text / non-text token pair the screens use, computed from `public/assets/theme.css`, meets 4.5:1 / 3:1, and the ratios in [design-tokens.md](design-tokens.md) match the tokens. |
+| Real browser | `tests/e2e/a11y.spec.ts` (Playwright, Chromium, CI E2E job) | axe 4.14 with the WCAG 2.0–2.2 A/AA tags **including `color-contrast`** on landing (ja and en), terms, privacy, contact and error screens at 320 / 390 / 768 / 1440px; waiting, chat (with a long message), the chat menu, the report dialog and the end screen in a real two-user flow. No horizontal scroll at those widths and at 200% text (1280px); a visible focus outline (≥ 2px) on every Tab stop of the landing and end screens; no animation longer than 10 ms on the waiting screen under reduced motion. Added in #74. |
 | Document shell | `tests/unit/client/index-html.test.ts` | `<html lang="ja">`; the viewport meta keeps `viewport-fit=cover` and `interactive-widget=resizes-content` and does not block zoom. |
 
 happy-dom has no layout. axe therefore reports `color-contrast` as "incomplete" there (the only rule allowed to be
@@ -41,6 +42,23 @@ The scroller is now the labels' containing block (`relative`), and nothing overf
 
 Screenshots are linked from the PR (not committed).
 
+## UI renewal check (#74, 2026-12-13)
+
+The Acid Green screens were checked again after the renewal (#70–#73, #80):
+
+- `tests/e2e/a11y.spec.ts` (above) passes. Before the fix it found the only automated failure: on `/privacy` at
+  320px a long URL did not wrap and the page scrolled sideways by 6px. Legal texts now use `overflow-wrap:anywhere`.
+- Screenshots of every screen at 320 / 390 / 768 / 1440px were compared with `docs/ui-reference.png` (linked from
+  the PR, not committed). Fixed: headings that broke one or two characters onto a new line at 320px (dialog titles
+  and the legal page title now use `text-balance` with phrase-aware breaking; the legal title is smaller below the
+  `sm` breakpoint).
+- Kept on purpose, unlike the reference: no phone frame or status bar, no online count, timer or feature-icon row
+  (unapproved or marketing-only), no reaction buttons yet (POP Reactions, #82–#85), and a darker input border
+  (`border` token) because the reference's light border is under 3:1 non-text contrast.
+
+Not verified in this pass (no claim is made for them): VoiceOver / TalkBack / NVDA, iOS Safari and Android Chrome on
+real devices, 200% text on every screen other than landing and chat, Windows forced colors. See Known limits.
+
 ## Checklist
 
 ### Layout (plan §8.3)
@@ -62,7 +80,7 @@ Screenshots are linked from the PR (not committed).
 ### Keyboard (WCAG 2.1.1, 2.1.2, 2.4.3, 2.4.7, 2.4.11)
 
 - [x] Every screen and dialog works with the keyboard alone; Tab order follows the reading order.
-- [x] Visible focus everywhere: a 3px `--color-focus` ring (≥ 3:1 on pink, surface and accent). The conversation
+- [x] Visible focus everywhere: a 3px `--color-focus` ring (≥ 3:1 on lime, surface and accent). The conversation
   region draws it inside, so the screen edge cannot clip it.
 - [x] No keyboard trap, except modal dialogs (native `showModal()`), which Escape closes.
 - [x] Escape: closes the chat menu (focus back to the menu button) and every dialog (focus back to its opener; a
@@ -80,7 +98,7 @@ Screenshots are linked from the PR (not committed).
 
 ### Screen readers
 
-- [x] `<html lang="ja">`; the English tagline has `lang="en"`.
+- [x] `<html lang>` follows the display language (ja / en, switched on the landing page); the legal texts, which are Japanese only, keep `lang="ja"`.
 - [x] One `<h1>` per screen (landing: the logo, alt "chatpop"); `<main>` on every screen; landing and legal pages
   also have a header / footer, the footer links a labelled `<nav>`.
 - [x] Document title per screen: "chatpop" (landing), "<screen> | chatpop" elsewhere; the waiting title follows its
