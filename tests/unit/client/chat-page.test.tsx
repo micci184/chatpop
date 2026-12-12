@@ -92,6 +92,33 @@ describe("ChatPage: usage rules", () => {
   });
 });
 
+describe("ChatPage: partner profile", () => {
+  it("shows the partner's nickname as the heading and what they shared, as plain text", () => {
+    render(
+      <ChatPage
+        partner={{ nickname: "<b>そら</b>", ageGroup: "20s", region: "JP", language: "ja" }}
+        messages={[]}
+        partnerTyping={false}
+        onSend={() => {}}
+        onRetry={() => {}}
+        onTyping={() => {}}
+        onLeave={() => {}}
+        onBlock={() => {}}
+        onReport={() => {}}
+      />,
+    );
+    const heading = screen.getByRole("heading", { level: 1 });
+    expect(heading.textContent).toBe("<b>そら</b>");
+    expect(heading.querySelector("b")).toBeNull();
+    expect(screen.getByText(/20代・日本・日本語/)).toBeTruthy();
+  });
+
+  it("falls back to an anonymous heading when nothing was shared", () => {
+    setup();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("匿名の相手");
+  });
+});
+
 describe("ChatPage: sending", () => {
   it("sends on Enter, shows sending, then sent on chat.ack (worded as sent, not read)", async () => {
     const input = setup();

@@ -598,6 +598,8 @@ describe("hibernation restore", () => {
       partnerSessionId: id,
       lastMatchId: "7f1c1e4e-8f0e-4b8e-9a51-1f2d3c4b5a69",
       lastPartnerSessionId: id,
+      // The largest profile: 16 four-byte code points and every other field set.
+      profile: { nickname: "😀".repeat(16), ageGroup: "50plus", region: "other", language: "ja" },
       limits: {
         frames: { start: Number.MAX_SAFE_INTEGER, count: Number.MAX_SAFE_INTEGER },
         sends: Array.from({ length: LIMITS.messageRate.count }, () => Number.MAX_SAFE_INTEGER),

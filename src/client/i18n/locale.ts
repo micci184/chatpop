@@ -1,4 +1,12 @@
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
+import {
+  createContext,
+  createElement,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+} from "react";
 
 /**
  * Display language (the top screen's switch, top right). Japanese is the default and the language of
@@ -56,7 +64,8 @@ export function LocaleProvider({
   useEffect(() => {
     document.documentElement.lang = locale;
   }, [locale]);
-  return <LocaleContext value={{ locale, setLocale }}>{children}</LocaleContext>;
+  // Plain `createElement`: this module is also imported by non-JSX copy modules.
+  return createElement(LocaleContext, { value: { locale, setLocale } }, children);
 }
 
 export function useLocale(): LocaleContextValue {

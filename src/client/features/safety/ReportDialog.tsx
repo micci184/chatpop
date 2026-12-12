@@ -1,8 +1,9 @@
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import type { ReportReason } from "../../../shared/types";
 import { Button, Dialog } from "../../components";
+import { useCopy } from "../../i18n/locale";
 import { cx } from "../../lib/cx";
-import { REPORT_COPY, REPORT_REASON_LABELS, REPORT_REASONS } from "./copy";
+import { REPORT_COPY_I18N, REPORT_REASON_LABELS_I18N, REPORT_REASONS } from "./copy";
 
 export interface ReportDialogProps {
   open: boolean;
@@ -21,6 +22,8 @@ export interface ReportDialogProps {
  * Used from the chat menu and the end screen. The choice resets every time the dialog opens.
  */
 export function ReportDialog({ open, onClose, onSubmit }: ReportDialogProps) {
+  const copy = useCopy(REPORT_COPY_I18N);
+  const reasonLabels = useCopy(REPORT_REASON_LABELS_I18N);
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [showError, setShowError] = useState(false);
   const formId = useId();
@@ -48,17 +51,17 @@ export function ReportDialog({ open, onClose, onSubmit }: ReportDialogProps) {
     <Dialog
       open={open}
       onClose={onClose}
-      title={REPORT_COPY.title}
+      title={copy.title}
       // A native <dialog> inherits text alignment from where it is mounted (e.g. a centered page).
       className="text-left"
-      description={REPORT_COPY.description}
+      description={copy.description}
       actions={
         <>
           <Button variant="ghost" onClick={onClose}>
-            {REPORT_COPY.cancel}
+            {copy.cancel}
           </Button>
           <Button type="submit" form={formId} aria-describedby={disclosureId}>
-            {REPORT_COPY.submit}
+            {copy.submit}
           </Button>
         </>
       }
@@ -70,7 +73,7 @@ export function ReportDialog({ open, onClose, onSubmit }: ReportDialogProps) {
           aria-invalid={showError || undefined}
           className="flex flex-col gap-2"
         >
-          <legend className="mb-2 font-bold text-text">{REPORT_COPY.legend}</legend>
+          <legend className="mb-2 font-bold text-text">{copy.legend}</legend>
           {REPORT_REASONS.map((value) => (
             <label
               key={value}
@@ -91,22 +94,22 @@ export function ReportDialog({ open, onClose, onSubmit }: ReportDialogProps) {
                 }}
                 className="size-5 shrink-0 accent-primary"
               />
-              {REPORT_REASON_LABELS[value]}
+              {reasonLabels[value]}
             </label>
           ))}
         </fieldset>
         {showError && (
           <p id={errorId} role="alert" className="font-bold text-danger">
-            {REPORT_COPY.required}
+            {copy.required}
           </p>
         )}
         <section
           id={disclosureId}
-          aria-label={REPORT_COPY.disclosureTitle}
+          aria-label={copy.disclosureTitle}
           className="flex flex-col gap-1 rounded-control border-2 border-accent px-4 py-3"
         >
-          <h3 className="font-bold text-text">{REPORT_COPY.disclosureTitle}</h3>
-          {REPORT_COPY.disclosure.map((line) => (
+          <h3 className="font-bold text-text">{copy.disclosureTitle}</h3>
+          {copy.disclosure.map((line) => (
             <p key={line} className="text-body text-text">
               {line}
             </p>

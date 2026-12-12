@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { Button, Dialog } from "../../components";
-import { BLOCK_COPY } from "./copy";
+import { useCopy } from "../../i18n/locale";
+import { BLOCK_COPY_I18N } from "./copy";
 
 export interface BlockDialogProps {
   open: boolean;
@@ -21,23 +22,24 @@ export interface BlockDialogProps {
  */
 export function BlockDialog({ open, onClose, onConfirm, chatActive }: BlockDialogProps) {
   const listId = useId();
+  const copy = useCopy(BLOCK_COPY_I18N);
   const points = chatActive
-    ? [BLOCK_COPY.endsChat, ...BLOCK_COPY.points, BLOCK_COPY.notRevealedActive]
-    : [...BLOCK_COPY.points, BLOCK_COPY.notRevealedEnded];
+    ? [copy.endsChat, ...copy.points, copy.notRevealedActive]
+    : [...copy.points, copy.notRevealedEnded];
   return (
     <Dialog
       open={open}
       onClose={onClose}
-      title={BLOCK_COPY.title}
+      title={copy.title}
       // A native <dialog> inherits text alignment from where it is mounted (e.g. a centered page).
       className="text-left"
       actions={
         <>
           <Button variant="ghost" onClick={onClose}>
-            {BLOCK_COPY.cancel}
+            {copy.cancel}
           </Button>
           <Button aria-describedby={listId} onClick={onConfirm}>
-            {BLOCK_COPY.confirm}
+            {copy.confirm}
           </Button>
         </>
       }

@@ -1,4 +1,5 @@
 import { BRANDING } from "../../../config/branding";
+import type { Locale, Localized } from "../../i18n/locale";
 import type { MatchingErrorKind, MatchingViewState, RetryIntent } from "./matchingState";
 
 /**
@@ -66,6 +67,62 @@ export const ERROR_COPY: Record<MatchingErrorKind, ErrorCopy> = {
   },
 };
 
+export const ERROR_COPY_EN: Record<MatchingErrorKind, ErrorCopy> = {
+  busy: {
+    title: "It's busy right now",
+    body: "Please wait a little and try again.",
+    retry: { label: "Search again", intent: "search" },
+    home: true,
+  },
+  rate_limited: {
+    title: "Just a moment",
+    body: "You can't search that often in a short time. Please wait a little, then try again.",
+    retry: { label: "Search again", intent: "search" },
+    home: true,
+  },
+  session: {
+    title: "Please start again",
+    body: "Your connection has expired. Sorry, please start over.",
+    retry: { label: "Start again", intent: "verify" },
+    home: true,
+  },
+  replaced: {
+    title: "Open in another tab",
+    body: `${BRANDING.name} works in one tab at a time. To use it in this tab, start again.`,
+    retry: { label: "Use this tab", intent: "takeover" },
+    home: true,
+  },
+  outdated: {
+    title: `${BRANDING.name} has been updated`,
+    body: "Please reload the page to use the new version.",
+    retry: { label: "Reload", intent: "reload" },
+    home: false,
+  },
+  unavailable: {
+    title: "Taking a break",
+    body: "The service is unavailable right now, for example for maintenance. Please come back later.",
+    retry: null,
+    home: true,
+  },
+  connection: {
+    title: "Connection lost",
+    body: "Your connection seems unstable. Try searching again.",
+    retry: { label: "Search again", intent: "search" },
+    home: true,
+  },
+  failed: {
+    title: "Something went wrong",
+    body: "We couldn't find anyone. Please wait a little and try again.",
+    retry: { label: "Search again", intent: "search" },
+    home: true,
+  },
+};
+
+export const ERROR_COPY_I18N: Localized<Record<MatchingErrorKind, ErrorCopy>> = {
+  ja: ERROR_COPY,
+  en: ERROR_COPY_EN,
+};
+
 export const WAITING_COPY = {
   title: "誰かをさがしてるよ",
   body: "見つかったら、そのままチャットがはじまります。",
@@ -91,18 +148,52 @@ export const MATCHED_COPY = {
 export const RETRY_LABEL = "もう一度さがす";
 export const HOME_LABEL = "ホームへ";
 
+type TitleBody = { readonly title: string; readonly body: string };
+
+export const WAITING_COPY_I18N: Localized<Record<keyof typeof WAITING_COPY, string>> = {
+  ja: WAITING_COPY,
+  en: {
+    title: "Looking for someone…",
+    body: "Once someone is found, the chat starts right away.",
+    cancel: "Cancel",
+    cancelling: "Cancelling…",
+  },
+};
+
+export const CANCELLED_COPY_I18N: Localized<TitleBody> = {
+  ja: CANCELLED_COPY,
+  en: { title: "Search stopped", body: "Come back whenever you feel like talking." },
+};
+
+export const EXPIRED_COPY_I18N: Localized<TitleBody> = {
+  ja: EXPIRED_COPY,
+  en: { title: "No one was found this time", body: "Please try searching again a bit later." },
+};
+
+export const MATCHED_COPY_I18N: Localized<TitleBody> = {
+  ja: MATCHED_COPY,
+  en: { title: "Found someone", body: "Starting the chat." },
+};
+
+export const RETRY_LABEL_I18N: Localized<string> = { ja: RETRY_LABEL, en: "Search again" };
+export const HOME_LABEL_I18N: Localized<string> = { ja: HOME_LABEL, en: "Home" };
+
 /** Text announced through the live region when the state changes. */
-export function statusAnnouncement(state: MatchingViewState): string {
+export function statusAnnouncement(state: MatchingViewState, locale: Locale = "ja"): string {
   switch (state.status) {
-    case "waiting":
-      return state.cancelling ? WAITING_COPY.cancelling : WAITING_COPY.title;
+    case "waiting": {
+      const copy = WAITING_COPY_I18N[locale];
+      return state.cancelling ? copy.cancelling : copy.title;
+    }
     case "cancelled":
-      return CANCELLED_COPY.title;
+      return CANCELLED_COPY_I18N[locale].title;
     case "expired":
-      return EXPIRED_COPY.title;
-    case "matched":
-      return `${MATCHED_COPY.title}。${MATCHED_COPY.body}`;
+      return EXPIRED_COPY_I18N[locale].title;
+    case "matched": {
+      const copy = MATCHED_COPY_I18N[locale];
+      return locale === "ja" ? `${copy.title}。${copy.body}` : `${copy.title}. ${copy.body}`;
+    }
     case "error":
-      return ERROR_COPY[state.kind].title;
+      return ERROR_COPY_I18N[locale][state.kind].title;
   }
 }

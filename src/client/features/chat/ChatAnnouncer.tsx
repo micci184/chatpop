@@ -1,5 +1,26 @@
 import { useEffect, useRef, useState } from "react";
+import { type Locale, useLocale } from "../../i18n/locale";
 import type { ChatMessage } from "./chatState";
+
+const ANNOUNCER_COPY: Record<
+  Locale,
+  {
+    partner: (text: string) => string;
+    many: (count: number, latest: string) => string;
+    failed: string;
+  }
+> = {
+  ja: {
+    partner: (text) => `相手: ${text}`,
+    many: (count, latest) => `相手から${count}件のメッセージ。最新: ${latest}`,
+    failed: "メッセージを送信できませんでした。",
+  },
+  en: {
+    partner: (text) => `Them: ${text}`,
+    many: (count, latest) => `${count} messages from them. Latest: ${latest}`,
+    failed: "Your message couldn't be sent.",
+  },
+};
 
 interface Announcement {
   id: number;
@@ -15,6 +36,10 @@ export function ChatAnnouncer({ messages }: { messages: readonly ChatMessage[] }
   const [announcement, setAnnouncement] = useState<Announcement | null>(null);
   const seen = useRef<Map<string, string> | null>(null);
   const counter = useRef(0);
+  const { locale } = useLocale();
+  // Read through a ref: a language switch alone must not announce anything.
+  const copyRef = useRef(ANNOUNCER_COPY[locale]);
+  copyRef.current = ANNOUNCER_COPY[locale];
 
   useEffect(() => {
     const previous = seen.current;
@@ -28,14 +53,15 @@ export function ChatAnnouncer({ messages }: { messages: readonly ChatMessage[] }
       (m) => m.author === "own" && m.status === "failed" && previous.get(m.key) !== "failed",
     );
     const latest = freshPartner.at(-1);
+    const copy = copyRef.current;
     let text: string | null = null;
     if (latest) {
       text =
         freshPartner.length > 1
-          ? `相手から${freshPartner.length}件のメッセージ。最新: ${latest.text}`
-          : `相手: ${latest.text}`;
+          ? copy.many(freshPartner.length, latest.text)
+          : copy.partner(latest.text);
     } else if (newlyFailed) {
-      text = "メッセージを送信できませんでした。";
+      text = copy.failed;
     }
     if (text !== null) {
       counter.current += 1;

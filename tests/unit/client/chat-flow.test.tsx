@@ -94,6 +94,39 @@ function composer() {
   return screen.getByRole("textbox", { name: "メッセージ" }) as HTMLTextAreaElement;
 }
 
+describe("optional profile", () => {
+  it("joins with the top-screen profile and shows the partner's", async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await user.type(screen.getByLabelText("ニックネーム"), "そら");
+    await user.selectOptions(screen.getByLabelText("会話言語"), "ja");
+    await user.click(screen.getByRole("button", { name: "はじめる" }));
+    await waitFor(() => expect(widgets.length).toBeGreaterThan(0));
+    await act(async () => {
+      widgets.at(-1)?.callback?.("token-1");
+    });
+    await waitFor(() => expect(FakeWebSocket.instances.length).toBe(1));
+    const socket = FakeWebSocket.last;
+    act(() => socket.open());
+    expect(socket.events()).toEqual([
+      { v, type: "queue.join", profile: { nickname: "そら", language: "ja" } },
+    ]);
+
+    server(
+      socket,
+      { v, type: "queue.waiting", expiresAt: Date.now() + LIMITS.queueTimeoutMs },
+      { v, type: "match.found", matchId: MATCH_A, partner: { nickname: "うみ", region: "JP" } },
+    );
+    await screen.findByRole("heading", { level: 1, name: "うみ" });
+    expect(screen.getByText(/日本/)).toBeTruthy();
+  });
+
+  it("joins without a profile when nothing was entered", async () => {
+    const { socket } = await startChatFlow();
+    expect(socket.events()).toEqual([{ v, type: "queue.join" }]);
+  });
+});
+
 describe("connecting and matching", () => {
   it("opens exactly the shared /api/ws?v=1 URL and joins the queue once the socket is open", async () => {
     const { socket } = await startChatFlow();

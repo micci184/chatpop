@@ -49,6 +49,7 @@ function renderFlow(flow: ChatFlow, verification: LandingPageProps["verification
         <ChatScreen
           key={state.matchId}
           matchId={state.matchId}
+          partner={flow.partner}
           send={flow.sendChat}
           subscribe={flow.subscribeChat}
           safety={state.safety}

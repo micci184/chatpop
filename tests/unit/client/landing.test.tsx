@@ -113,6 +113,15 @@ describe("LandingPage", () => {
     const onStart = vi.fn();
     render(<LandingPage onStart={onStart} />);
 
+    // Reading order: display language, the optional profile fields, then the CTA.
+    await userEvent.tab();
+    expect(document.activeElement?.textContent).toBe("日本語");
+    await userEvent.tab();
+    expect(document.activeElement?.textContent).toBe("English");
+    for (const name of ["ニックネーム", "年代", "国・地域", "会話言語"]) {
+      await userEvent.tab();
+      expect(document.activeElement).toBe(screen.getByLabelText(name));
+    }
     await userEvent.tab();
     expect(document.activeElement).toBe(getCta());
     await userEvent.keyboard("{Enter}");
@@ -121,6 +130,8 @@ describe("LandingPage", () => {
     expect(getCta().getAttribute("aria-disabled")).toBe("true");
     await passTurnstile();
     expect(onStart).toHaveBeenCalledTimes(1);
+    // Nothing entered: the chat starts with an empty profile.
+    expect(onStart).toHaveBeenCalledWith({});
 
     await userEvent.tab();
     expect(document.activeElement?.textContent).toBe("利用規約");
@@ -128,6 +139,49 @@ describe("LandingPage", () => {
     expect(document.activeElement?.textContent).toBe("プライバシーポリシー");
     await userEvent.tab();
     expect(document.activeElement).toBe(screen.getByRole("link", { name: "お問い合わせ" }));
+  });
+});
+
+describe("LandingPage: optional profile and display language", () => {
+  afterEach(() => localStorage.clear());
+
+  it("starts with the profile the user filled in, trimmed, leaving unset fields out", async () => {
+    const onStart = vi.fn();
+    const user = userEvent.setup();
+    render(<LandingPage onStart={onStart} />);
+    await user.type(screen.getByLabelText("ニックネーム"), "  そら  ");
+    await user.selectOptions(screen.getByLabelText("年代"), "20s");
+    await user.selectOptions(screen.getByLabelText("会話言語"), "ja");
+    await user.click(getCta());
+    await passTurnstile();
+    expect(onStart).toHaveBeenCalledWith({ nickname: "そら", ageGroup: "20s", language: "ja" });
+  });
+
+  it("does not start with an invalid nickname, and says why next to the field", async () => {
+    const onStart = vi.fn();
+    const user = userEvent.setup();
+    render(<LandingPage onStart={onStart} />);
+    const field = screen.getByLabelText("ニックネーム");
+    await user.type(field, "あ".repeat(17));
+    await user.click(getCta());
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(field);
+    expect(turnstile.widgets).toHaveLength(0);
+    expect(onStart).not.toHaveBeenCalled();
+  });
+
+  it("switches the display language from the top right and remembers it", async () => {
+    const user = userEvent.setup();
+    render(<App path="/" />);
+    await user.click(screen.getByRole("button", { name: "English" }));
+    expect(screen.getByRole("button", { name: "Start" })).toBeTruthy();
+    expect(screen.getByText(BRANDING.tagline)).toBeTruthy();
+    expect(screen.getByLabelText("Nickname")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "English" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    expect(document.documentElement.lang).toBe("en");
+    expect(localStorage.getItem("chatpop.locale")).toBe("en");
   });
 });
 

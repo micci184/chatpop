@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
+import type { Profile } from "../../shared/schemas";
 import type { ReportReason } from "../../shared/types";
 import { ChatAnnouncer } from "../features/chat/ChatAnnouncer";
 import { ChatHeader } from "../features/chat/ChatHeader";
 import { Composer } from "../features/chat/Composer";
 import type { ChatMessage } from "../features/chat/chatState";
-import { CHAT_DOCUMENT_TITLE } from "../features/chat/copy";
+import { CHAT_DOCUMENT_TITLE_I18N } from "../features/chat/copy";
 import { MessageList } from "../features/chat/MessageList";
 import { BlockDialog } from "../features/safety/BlockDialog";
 import { ReportDialog } from "../features/safety/ReportDialog";
@@ -14,6 +15,7 @@ import {
   safetyStatusText,
 } from "../features/safety/status";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
+import { useLocale } from "../i18n/locale";
 import { cx } from "../lib/cx";
 
 /**
@@ -21,6 +23,8 @@ import { cx } from "../lib/cx";
  * all of them; the screen itself never talks to the network.
  */
 export interface ChatPageProps {
+  /** What the partner shared in `match.found`; shown in the header. */
+  partner?: Profile | undefined;
   messages: readonly ChatMessage[];
   partnerTyping: boolean;
   /** Normalized text that passed the shared rules (`chat.send`). */
@@ -86,6 +90,7 @@ function useKeyboardViewport(): ViewportBox | null {
 
 /** Chat screen: top bar with the end menu, the conversation, and the fixed composer. */
 export function ChatPage({
+  partner,
   messages,
   partnerTyping,
   onSend,
@@ -97,7 +102,8 @@ export function ChatPage({
   reportStatus = "available",
   blockStatus = "available",
 }: ChatPageProps) {
-  useDocumentTitle(CHAT_DOCUMENT_TITLE);
+  const { locale } = useLocale();
+  useDocumentTitle(CHAT_DOCUMENT_TITLE_I18N[locale]);
   const keyboardViewport = useKeyboardViewport();
   const [blockOpen, setBlockOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
@@ -118,6 +124,7 @@ export function ChatPage({
     >
       <main className="flex h-full w-full max-w-content flex-col bg-surface pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] sm:border-x-2 sm:border-accent">
         <ChatHeader
+          partner={partner}
           onLeave={onLeave}
           onBlock={() => setBlockOpen(true)}
           onReport={() => setReportOpen(true)}
@@ -162,9 +169,10 @@ function SafetyNotice({
   reportStatus: SafetyActionStatus;
   blockStatus: SafetyActionStatus;
 }) {
+  const { locale } = useLocale();
   const lines = [
-    { key: "block", status: blockStatus, text: safetyStatusText("block", blockStatus) },
-    { key: "report", status: reportStatus, text: safetyStatusText("report", reportStatus) },
+    { key: "block", status: blockStatus, text: safetyStatusText("block", blockStatus, locale) },
+    { key: "report", status: reportStatus, text: safetyStatusText("report", reportStatus, locale) },
   ].filter((line) => line.text !== null);
   return (
     <div role="status" className={cx(lines.length > 0 && "bg-accent px-4 py-2")}>

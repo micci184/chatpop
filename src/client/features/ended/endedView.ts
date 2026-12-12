@@ -1,5 +1,6 @@
 import { LIMITS } from "../../../config/limits";
 import type { ChatEndedReason } from "../../../shared/types";
+import type { Localized } from "../../i18n/locale";
 import type { SafetyActionStatus } from "../safety/status";
 
 /**
@@ -93,3 +94,52 @@ export const SAFETY_SECTION_COPY = {
   report: "通報",
   block: "ブロック",
 } as const;
+
+export const ENDED_COPY_I18N: Localized<Record<EndReason, EndedCopy>> = {
+  ja: ENDED_COPY,
+  en: {
+    left: {
+      title: "You ended the chat",
+      body: "Thanks for chatting. Come back whenever you feel like talking.",
+    },
+    partner_left: {
+      title: "The other person ended the chat",
+      body: "This chat is over. Want to talk with someone new?",
+    },
+    partner_disconnected: {
+      title: "The other person got disconnected",
+      body: "Their connection dropped, so the chat has ended.",
+    },
+    blocked: {
+      title: "You blocked this person",
+      body: "The chat has ended. You won't be matched with this person for the rest of this session.",
+    },
+    connection_lost: {
+      title: "Connection lost",
+      body: "Your connection dropped, so the chat has ended. An ended chat can't be resumed.",
+    },
+  },
+};
+
+export const ENDED_ACTIONS_I18N: Localized<Record<keyof typeof ENDED_ACTIONS, string>> = {
+  ja: ENDED_ACTIONS,
+  en: {
+    searchAgain: "Search again",
+    joining: "Searching…",
+    cooldown: "You can search again in a moment.",
+    ready: "You can search again now.",
+    home: "Home",
+  },
+};
+
+export const SAFETY_SECTION_COPY_I18N: Localized<Record<keyof typeof SAFETY_SECTION_COPY, string>> =
+  {
+    ja: SAFETY_SECTION_COPY,
+    en: {
+      title: "Report or block",
+      body: "You can report or block the person you just talked with.",
+      unavailable: "The connection dropped, so this person can't be reported or blocked.",
+      report: "Report",
+      block: "Block",
+    },
+  };

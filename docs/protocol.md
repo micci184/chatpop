@@ -244,7 +244,7 @@ a frame over it is dropped without being decoded.
 | `type` | Payload (besides `v`, `type`) | Allowed in | Effect / answer |
 |---|---|---|---|
 | `ping` | — | any | `pong` (auto-response) |
-| `queue.join` | — | `IDLE` or `ENDED`, once `LIMITS.requeueCooldownMs` has passed since the session last left the queue or a chat (§8) | → `WAITING`, `queue.waiting`; if a partner is waiting, both then get `match.found` at once. Within the cooldown (after `queue.left` as well as `chat.ended`) → `rate_limited`. `LIMITS.queueMaxLength` already waiting and no partner available → `queue_full`. |
+| `queue.join` | `profile?` (see Profile below) | `IDLE` or `ENDED`, once `LIMITS.requeueCooldownMs` has passed since the session last left the queue or a chat (§8) | → `WAITING`, `queue.waiting`; if a partner is waiting, both then get `match.found` at once. Within the cooldown (after `queue.left` as well as `chat.ended`) → `rate_limited`. `LIMITS.queueMaxLength` already waiting and no partner available → `queue_full`. |
 | `queue.cancel` | — | `WAITING` | → `IDLE`, `queue.left{cancelled}` |
 | `chat.send` | `matchId`, `clientMsgId`, `text` | `MATCHED`, current match | Partner gets `chat.message`; sender gets `chat.ack`. Over `LIMITS.messageRate` → `rate_limited` (with `clientMsgId`); only relayed messages count. |
 | `chat.typing` | `matchId`, `typing: boolean` | `MATCHED`, current match | Partner gets `chat.typing`. Clients send at most one per `LIMITS.typingMinIntervalMs`; the server forwards at most one per connection and match per `typingMinIntervalMs − typingIntervalToleranceMs` and drops the excess silently (no answer). Also dropped silently if the partner's connection is already closing. Never stored or logged. |
@@ -256,6 +256,22 @@ a frame over it is dropped without being decoded.
 A report stores only the reason, the `matchId`, the two internal `sessionId`s and its times, never any part of the
 conversation, and is deleted after `LIMITS.reportTtlMs` (architecture.md "Blocks and reports").
 
+### Profile (optional)
+
+`queue.join` may carry `profile`, the optional top-screen form (`ProfileSchema` in `src/shared/schemas/profile.ts`);
+every field is optional and a join without it is valid:
+
+| Field | Values | Use |
+|---|---|---|
+| `nickname` | 1–16 code points, single line, no surrounding spaces, the chat-text character rules | shown to the partner as plain text |
+| `ageGroup` | `20s`, `30s`, `40s`, `50plus` (no group under 20) | shown to the partner |
+| `region` | ISO 3166-1 alpha-2 from a fixed list, or `other` | shown to the partner |
+| `language` | `ja`, `en`, `ko`, `zh`, `es` | matching: two set languages pair only if equal; unset pairs with anyone. Also shown |
+
+The server keeps the profile only while the connection is `WAITING` (in memory and the connection attachment), hands it
+to the partner in `match.found{partner}` and drops it on matching, cancel or expiry. It is never logged or stored. An
+invalid profile makes the whole `queue.join` invalid (`invalid_event`).
+
 ### Server → client
 
 | `type` | Payload | Sent when | Client state after |
@@ -264,7 +280,7 @@ conversation, and is deleted after `LIMITS.reportTtlMs` (architecture.md "Blocks
 | `session.ready` | `sessionExpiresAt` | right after accept | `IDLE` |
 | `queue.waiting` | `expiresAt` | answer to `queue.join` | `WAITING` |
 | `queue.left` | `reason: cancelled \| expired` | answer to `queue.cancel`, or wait reached `LIMITS.queueTimeoutMs` | `IDLE` |
-| `match.found` | `matchId` | pairing done (both sides) | `MATCHED` |
+| `match.found` | `matchId`, `partner` (the partner's `profile`, `{}` if none) | pairing done (both sides) | `MATCHED` |
 | `chat.message` | `matchId`, `text`, `sentAt` | partner's message | unchanged |
 | `chat.ack` | `matchId`, `clientMsgId`, `sentAt` | own message accepted and relayed (**not** a delivery or read receipt) | unchanged |
 | `chat.typing` | `matchId`, `typing` | partner's typing state; `true` expires after `LIMITS.typingTtlMs` on the receiver; cleared on `chat.ended` | unchanged |

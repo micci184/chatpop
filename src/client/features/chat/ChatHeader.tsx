@@ -1,10 +1,15 @@
 import { useEffect, useId, useRef, useState } from "react";
+import type { Profile } from "../../../shared/schemas";
 import { Button, Dialog } from "../../components";
+import { type Localized, useCopy, useLocale } from "../../i18n/locale";
 import { cx } from "../../lib/cx";
+import { profileSummary } from "../profile/labels";
 import { canStartSafetyAction, type SafetyActionStatus } from "../safety/status";
 import { MoreIcon } from "./icons";
 
 export interface ChatHeaderProps {
+  /** What the partner chose to share in `match.found` (default: nothing). Rendered as plain text. */
+  partner?: Profile | undefined;
   /** Confirmed "end chat" (sends `chat.leave`). */
   onLeave: () => void;
   /** Block entry: the chat screen opens the block confirmation (`BlockDialog`). */
@@ -17,13 +22,48 @@ export interface ChatHeaderProps {
   reportStatus?: SafetyActionStatus | undefined;
 }
 
-const REPORT_LABEL: Partial<Record<SafetyActionStatus, string>> = {
-  sending: "通報を送信中…",
-  done: "通報済み",
-};
-const BLOCK_LABEL: Partial<Record<SafetyActionStatus, string>> = {
-  sending: "ブロック中…",
-  done: "ブロック済み",
+const HEADER_COPY: Localized<{
+  anonymous: string;
+  live: string;
+  menu: string;
+  leave: string;
+  block: string;
+  report: string;
+  reportStatus: Partial<Record<SafetyActionStatus, string>>;
+  blockStatus: Partial<Record<SafetyActionStatus, string>>;
+  confirmTitle: string;
+  confirmBody: string;
+  cancel: string;
+  confirm: string;
+}> = {
+  ja: {
+    anonymous: "匿名の相手",
+    live: "チャット中",
+    menu: "メニュー",
+    leave: "会話を終了する",
+    block: "この相手をブロック",
+    report: "通報する",
+    reportStatus: { sending: "通報を送信中…", done: "通報済み" },
+    blockStatus: { sending: "ブロック中…", done: "ブロック済み" },
+    confirmTitle: "会話を終了しますか？",
+    confirmBody: "終了すると、この会話には戻れません。",
+    cancel: "キャンセル",
+    confirm: "終了する",
+  },
+  en: {
+    anonymous: "Anonymous",
+    live: "Chatting",
+    menu: "Menu",
+    leave: "End chat",
+    block: "Block this person",
+    report: "Report",
+    reportStatus: { sending: "Sending report…", done: "Reported" },
+    blockStatus: { sending: "Blocking…", done: "Blocked" },
+    confirmTitle: "End this chat?",
+    confirmBody: "You can't come back to this chat once it ends.",
+    cancel: "Cancel",
+    confirm: "End",
+  },
 };
 
 const disabledItemClass =
@@ -39,12 +79,16 @@ const itemClass = cx(
  * list of buttons) rather than an ARIA `menu`, so Tab / Enter / Escape work without extra roles.
  */
 export function ChatHeader({
+  partner = {},
   onLeave,
   onBlock,
   onReport,
   blockStatus = "available",
   reportStatus = "available",
 }: ChatHeaderProps) {
+  const copy = useCopy(HEADER_COPY);
+  const { locale } = useLocale();
+  const summary = profileSummary(partner, locale);
   const canBlock = canStartSafetyAction(blockStatus);
   const canReport = canStartSafetyAction(reportStatus);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -92,21 +136,28 @@ export function ChatHeader({
 
   return (
     <header className="relative z-10 flex items-center gap-3 bg-surface px-5 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2">
-      <h1 className="sr-only">匿名の相手</h1>
-      {/* Connection state: this screen is shown only while the chat is live (it ends otherwise). */}
-      <p className="flex items-center gap-2 text-body font-bold text-text">
-        <span
-          aria-hidden="true"
-          className="size-2.5 rounded-pill bg-brand ring-2 ring-primary/15"
-        />
-        チャット中
-      </p>
-      <span className="flex-1" />
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* The partner's nickname (plain text) or "anonymous". */}
+        <h1 className="truncate text-lead font-bold text-text">
+          {partner.nickname ?? copy.anonymous}
+        </h1>
+        {/* Connection state (this screen exists only while the chat is live) and what they shared. */}
+        <p className="flex min-w-0 items-center gap-2 text-body text-muted">
+          <span
+            aria-hidden="true"
+            className="size-2.5 shrink-0 rounded-pill bg-brand ring-2 ring-primary/15"
+          />
+          <span className="truncate">
+            {copy.live}
+            {summary && ` · ${summary}`}
+          </span>
+        </p>
+      </div>
 
       <button
         ref={triggerRef}
         type="button"
-        aria-label="メニュー"
+        aria-label={copy.menu}
         aria-expanded={menuOpen}
         aria-controls={menuId}
         onClick={() => setMenuOpen((open) => !open)}
@@ -132,7 +183,7 @@ export function ChatHeader({
               className={cx(itemClass, "text-text")}
               onClick={() => choose(() => setConfirmLeave(true))}
             >
-              会話を終了する
+              {copy.leave}
             </button>
           </li>
           {/* Block / report act on the partner: set apart from leaving, same look as each other. */}
@@ -144,7 +195,7 @@ export function ChatHeader({
               className={cx(itemClass, "text-text", disabledItemClass)}
               onClick={canBlock ? () => choose(onBlock) : undefined}
             >
-              {BLOCK_LABEL[blockStatus] ?? "この相手をブロック"}
+              {copy.blockStatus[blockStatus] ?? copy.block}
             </button>
           </li>
           <li>
@@ -154,7 +205,7 @@ export function ChatHeader({
               className={cx(itemClass, "text-text", disabledItemClass)}
               onClick={canReport ? () => choose(onReport) : undefined}
             >
-              {REPORT_LABEL[reportStatus] ?? "通報する"}
+              {copy.reportStatus[reportStatus] ?? copy.report}
             </button>
           </li>
         </ul>
@@ -163,12 +214,12 @@ export function ChatHeader({
       <Dialog
         open={confirmLeave}
         onClose={() => setConfirmLeave(false)}
-        title="会話を終了しますか？"
-        description="終了すると、この会話には戻れません。"
+        title={copy.confirmTitle}
+        description={copy.confirmBody}
         actions={
           <>
             <Button variant="ghost" onClick={() => setConfirmLeave(false)}>
-              キャンセル
+              {copy.cancel}
             </Button>
             <Button
               onClick={() => {
@@ -176,7 +227,7 @@ export function ChatHeader({
                 onLeave();
               }}
             >
-              終了する
+              {copy.confirm}
             </Button>
           </>
         }
