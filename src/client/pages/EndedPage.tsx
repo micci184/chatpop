@@ -1,8 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { documentTitle } from "../../config/branding";
 import type { ReportReason } from "../../shared/types";
-import { Button } from "../components";
-import { PartnerIcon } from "../features/chat/icons";
+import { Button, StatusMark } from "../components";
 import {
   ENDED_ACTIONS,
   ENDED_COPY,
@@ -100,26 +99,26 @@ export function EndedPage({
   return (
     <main
       aria-labelledby={headingId}
-      className="flex min-h-dvh flex-col items-center justify-center bg-background safe-px pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] text-center"
+      className="flex min-h-dvh flex-col items-center bg-background safe-px pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] text-center"
     >
-      <div className="flex w-full max-w-content flex-col items-center gap-8">
-        <span className="grid size-20 place-items-center rounded-pill bg-surface text-primary shadow-soft">
-          <PartnerIcon className="size-12" />
-        </span>
-
+      {/* Same layout as the waiting screen: the message in the middle, the actions within thumb reach. */}
+      <div className="flex w-full max-w-content flex-1 flex-col items-center justify-center gap-8">
+        <StatusMark variant="bubble" />
         <div className="flex flex-col gap-2">
           <h1
             id={headingId}
             ref={headingRef}
             tabIndex={-1}
-            className="font-display text-title font-extrabold text-balance text-primary [word-break:auto-phrase]"
+            className="font-display text-title font-extrabold text-balance text-text [word-break:auto-phrase]"
           >
             {copy.title}
           </h1>
-          <p className="text-body text-balance text-text [word-break:auto-phrase]">{copy.body}</p>
+          <p className="text-body text-balance text-muted [word-break:auto-phrase]">{copy.body}</p>
         </div>
+      </div>
 
-        <div className="flex w-full max-w-80 flex-col gap-3">
+      <div className="mt-8 flex w-full max-w-content flex-col items-center gap-6">
+        <div className="flex w-full max-w-80 flex-col gap-2">
           <Button
             size="lg"
             block
@@ -130,11 +129,13 @@ export function EndedPage({
           >
             {requeue === "joining" ? ENDED_ACTIONS.joining : ENDED_ACTIONS.searchAgain}
           </Button>
-          {requeue === "cooldown" && (
-            <p id={cooldownId} className="text-body text-text">
-              {ENDED_ACTIONS.cooldown}
-            </p>
-          )}
+          {/* The line keeps its height when empty, so nothing jumps when the cooldown ends. */}
+          <p
+            id={cooldownId}
+            className="min-h-[1lh] text-body text-balance text-muted [word-break:auto-phrase]"
+          >
+            {requeue === "cooldown" ? ENDED_ACTIONS.cooldown : ""}
+          </p>
           <Button variant="ghost" block onClick={onHome}>
             {ENDED_ACTIONS.home}
           </Button>

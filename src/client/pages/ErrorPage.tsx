@@ -1,7 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { documentTitle } from "../../config/branding";
-import { Button, Card } from "../components";
-import { AlertIcon } from "../features/chat/icons";
+import { Button, StatusMark } from "../components";
 import {
   APP_ERROR_COPY,
   type AppErrorKind,
@@ -63,53 +62,55 @@ export function ErrorPage({ kind, onRetry, onHome, retryAvailable = true }: Erro
   return (
     <main
       aria-labelledby={headingId}
-      className="flex min-h-dvh flex-col items-center justify-center bg-background safe-px pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]"
+      className="flex min-h-dvh flex-col items-center bg-background safe-px pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] text-center"
     >
-      <Card className="flex w-full max-w-content flex-col items-center gap-6 text-center">
-        <span className="grid size-16 place-items-center rounded-pill bg-accent text-primary">
-          <AlertIcon className="size-9" />
-        </span>
+      <div className="flex w-full max-w-content flex-1 flex-col items-center justify-center gap-8">
+        <StatusMark variant="alert" />
         <div className="flex flex-col gap-2">
           <h1
             id={headingId}
             ref={headingRef}
             tabIndex={-1}
-            className="font-display text-title font-extrabold text-balance text-primary [word-break:auto-phrase]"
+            className="font-display text-title font-extrabold text-balance text-text [word-break:auto-phrase]"
           >
             {copy.title}
           </h1>
-          <p className="text-body text-balance text-text [word-break:auto-phrase]">{copy.body}</p>
+          <p className="text-body text-balance text-muted [word-break:auto-phrase]">{copy.body}</p>
         </div>
-        {(retry || copy.home) && (
-          <div className="flex w-full max-w-80 flex-col gap-3">
-            {retry && (
-              <Button
-                size="lg"
-                block
-                aria-disabled={waiting || undefined}
-                aria-describedby={waiting ? waitId : undefined}
-                className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
-                onClick={waiting ? undefined : () => onRetry(retry.intent)}
-              >
-                {retry.label}
-              </Button>
-            )}
-            {waiting && (
-              <p id={waitId} className="text-body text-text">
-                {ERROR_RETRY_COPY.wait}
-              </p>
-            )}
-            {copy.home && (
-              <Button variant={retry ? "ghost" : "secondary"} block onClick={onHome}>
-                {ERROR_HOME_LABEL}
-              </Button>
-            )}
-          </div>
-        )}
-        <p role="status" className="sr-only">
-          {announcement}
-        </p>
-      </Card>
+      </div>
+      {(retry || copy.home) && (
+        <div className="mt-8 flex w-full max-w-80 flex-col gap-2">
+          {retry && (
+            <Button
+              size="lg"
+              block
+              aria-disabled={waiting || undefined}
+              aria-describedby={waiting ? waitId : undefined}
+              className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+              onClick={waiting ? undefined : () => onRetry(retry.intent)}
+            >
+              {retry.label}
+            </Button>
+          )}
+          {retry && (
+            // Keeps two lines when empty (the hint wraps on phones), so nothing jumps when retrying is possible.
+            <p
+              id={waitId}
+              className="min-h-[2lh] text-body text-balance text-muted [word-break:auto-phrase]"
+            >
+              {waiting ? ERROR_RETRY_COPY.wait : ""}
+            </p>
+          )}
+          {copy.home && (
+            <Button variant={retry ? "ghost" : "secondary"} block onClick={onHome}>
+              {ERROR_HOME_LABEL}
+            </Button>
+          )}
+        </div>
+      )}
+      <p role="status" className="sr-only">
+        {announcement}
+      </p>
     </main>
   );
 }
