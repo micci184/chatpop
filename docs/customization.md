@@ -85,6 +85,11 @@ changing it means adding a pinned font package (docs/dependencies.md).
   worst-case `messageRate` burst plus a typing update every `typingMinIntervalMs` plus 4 other frames, so
   legitimate users are never cut off with `policy_violation`. `requeueCooldownMs` is at least 1 s (0 would
   turn the protection off).
+- the safety limits (`reportRate`, `reportTtlMs`, `reportMaxPerSession`, `reportMaxStored`,
+  `blockMaxPerSession`) must keep reporting and blocking working and bounded: every count is at least 1,
+  reports are kept at least a day and at most a bounded period, storage caps have upper bounds, and the
+  per-session report cap cannot exceed the total cap. Retention is a policy decision as well (privacy
+  policy, I-31).
 
 The exact bounds are in `src/config/limits.ts`. Values marked provisional are finalized by load testing
 (I-24); changing a limit can change the protocol's behaviour for clients (docs/protocol.md §8).

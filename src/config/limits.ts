@@ -6,6 +6,7 @@ const MINUTE = 60_000;
 /** Frames besides messages and typing a client may send in one frameRate window (join, cancel, leave, block, report…). */
 const FRAME_RATE_SLACK = 4;
 const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
 
 /** A finite integer in `[min, max]`; `Infinity`, `NaN` and fractions are rejected by `z.int()`. */
 const int = (min: number, max: number) => z.int().min(min).max(max);
@@ -45,6 +46,16 @@ export const LimitsSchema = z
     pongTimeoutMs: int(1_000, MINUTE),
     /** Turnstile tokens are up to 2,048 characters; a smaller cap would reject real tokens. */
     turnstileTokenMaxLength: int(2_048, 8_192),
+    /** Reports per session and window: never 0 (no reporting) or unlimited; windows up to a day. */
+    reportRate: z.strictObject({ count: int(1, 100), windowMs: int(MINUTE, DAY) }),
+    /** Reports are kept at least a day (time to review them) and never indefinitely. */
+    reportTtlMs: int(DAY, 180 * DAY),
+    /** Every session can keep at least one report; the per-session cap stays bounded. */
+    reportMaxPerSession: int(1, 1_000),
+    /** Total stored reports: at least one, bounded so storage cannot grow without limit. */
+    reportMaxStored: int(1, 1_000_000),
+    /** Blocks a session keeps: at least one (or blocking does nothing), bounded. */
+    blockMaxPerSession: int(1, 10_000),
   })
   .superRefine((l, ctx) => {
     const issue = (path: string, message: string) =>
@@ -71,6 +82,9 @@ export const LimitsSchema = z
     }
     if (l.queueMaxLength > l.maxConnections) {
       issue("queueMaxLength", "cannot exceed maxConnections");
+    }
+    if (l.reportMaxPerSession > l.reportMaxStored) {
+      issue("reportMaxPerSession", "cannot exceed reportMaxStored");
     }
     // A well-behaved client must never hit the frame limit (going over it counts as a violation and
     // ends in 4008): in any frameRate window it may send messageRate's worst-case burst, a typing

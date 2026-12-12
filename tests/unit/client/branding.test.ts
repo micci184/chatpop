@@ -20,8 +20,11 @@ import { defineLimits, LIMITS, type LimitsInput, LimitsSchema } from "../../../s
 import { checkTheme, colorRedefinitions, THEME } from "../../../src/config/theme";
 
 describe("limits", () => {
-  it("the shipped limits pass the schema", () => {
-    expect(LimitsSchema.safeParse(LIMITS).success).toBe(true);
+  it("the shipped limits pass the schema, including every key main defines", () => {
+    const result = LimitsSchema.safeParse(LIMITS);
+    expect(result.error?.issues ?? []).toEqual([]);
+    // Each key of LIMITS has a schema entry (the schema is strict, so a new limit needs bounds).
+    expect(Object.keys(LimitsSchema.shape).sort()).toEqual(Object.keys(LIMITS).sort());
   });
 
   const withChange = (change: Partial<Record<keyof LimitsInput, unknown>>) =>
@@ -40,6 +43,11 @@ describe("limits", () => {
     ["over the DO socket limit", { maxConnections: 100_000 }, "maxConnections"],
     ["a token cap below real tokens", { turnstileTokenMaxLength: 100 }, "turnstileTokenMaxLength"],
     ["a string", { messageMaxCodePoints: "500" }, "messageMaxCodePoints"],
+    ["no reports allowed", { reportRate: { count: 0, windowMs: 3_600_000 } }, "reportRate.count"],
+    ["reports kept for minutes only", { reportTtlMs: 60_000 }, "reportTtlMs"],
+    ["reports kept forever", { reportTtlMs: Number.POSITIVE_INFINITY }, "reportTtlMs"],
+    ["no stored reports", { reportMaxStored: 0 }, "reportMaxStored"],
+    ["no blocks kept", { blockMaxPerSession: 0 }, "blockMaxPerSession"],
     ["a missing value", { pingIntervalMs: undefined }, "pingIntervalMs"],
   ])("rejects %s", (_name, change, path) => {
     const result = LimitsSchema.safeParse(withChange(change));
@@ -65,6 +73,11 @@ describe("limits", () => {
       "a queue timeout ≥ the session",
       { queueTimeoutMs: 3_600_000, sessionTtlMs: 3_600_000 },
       "queueTimeoutMs",
+    ],
+    [
+      "a per-session report cap above the total",
+      { reportMaxPerSession: 50, reportMaxStored: 10 },
+      "reportMaxPerSession",
     ],
     [
       "a frame rate below the message rate a client may use",
