@@ -1,8 +1,7 @@
 import { useId, useState } from "react";
 import { BRANDING, documentTitle } from "../../config/branding";
-import { Button, Card, Logo } from "../components";
+import { Blob, Button, Logo } from "../components";
 import { LANDING_COPY } from "../features/landing/copy";
-import { TwoBubbles } from "../features/landing/TwoBubbles";
 import { HumanCheck, type HumanCheckProps } from "../features/turnstile/HumanCheck";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { cx } from "../lib/cx";
@@ -21,10 +20,32 @@ export interface LandingPageProps {
 const linkClass = cx(
   "tap-target inline-flex items-center justify-center rounded-control px-3",
   "font-bold text-primary underline underline-offset-4",
-  "transition-colors ease-standard duration-fast hover:bg-surface",
+  "transition-colors ease-standard duration-fast hover:bg-accent",
 );
 
-/** Top screen (plan §8.3): logo, bubble motif, copy, usage notice, the start CTA and the consent line. */
+function ArrowIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      focusable="false"
+      className="absolute right-6 size-6"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M5 12h14M13 6l6 6-6 6" />
+    </svg>
+  );
+}
+
+/**
+ * Top screen (docs/design-guidelines.md › Landing, docs/ui-reference.png): the wordmark, the tagline as
+ * the headline, one lime blob in the open space, then the usage notes, the start CTA and the consent
+ * line. No online count (none is implemented).
+ */
 export function LandingPage({ onStart, verification }: LandingPageProps) {
   // The human check runs after the CTA.
   const [started, setStarted] = useState(false);
@@ -32,77 +53,85 @@ export function LandingPage({ onStart, verification }: LandingPageProps) {
   useDocumentTitle(documentTitle());
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-content flex-col safe-px pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pt-[max(2rem,env(safe-area-inset-top))]">
-      <main className="flex flex-1 flex-col items-center gap-4 text-center sm:gap-6">
-        <header className="flex flex-col items-center gap-2 sm:gap-4">
-          <h1 className="m-0">
-            {/* Smaller on narrow phones so the CTA stays above the fold at 375×667. */}
-            <Logo width={240} className="w-48 sm:w-60" />
-          </h1>
-          <TwoBubbles width={160} className="w-24 sm:w-40" />
-          <p lang="en" className="font-display text-title font-extrabold text-primary">
-            {BRANDING.tagline}
-          </p>
-          <p className="text-lead text-balance text-text [word-break:auto-phrase]">
-            {BRANDING.taglineJa}
-          </p>
-        </header>
+    <div className="relative isolate flex min-h-dvh flex-col overflow-hidden bg-background">
+      {/* Wide screens: two large blobs at the edges, clear of the centered column. */}
+      <Blob className="absolute -top-40 -right-40 -z-10 hidden w-[28rem] lg:block" />
+      <Blob className="absolute -bottom-48 -left-44 -z-10 hidden w-[26rem] rotate-180 lg:block" />
 
-        <Card as="section" aria-labelledby={`${consentId}-title`} className="w-full text-left">
-          <h2
-            id={`${consentId}-title`}
-            className="font-display text-lead font-extrabold text-primary"
-          >
-            {LANDING_COPY.noticeTitle}
-          </h2>
-          <ul className="mt-2 flex list-disc flex-col gap-1 pl-6 text-body text-pretty text-text marker:text-primary [word-break:auto-phrase]">
-            {LANDING_COPY.notices.map((notice) => (
-              <li key={notice}>{notice}</li>
-            ))}
-          </ul>
+      <div className="mx-auto flex w-full max-w-content flex-1 flex-col pr-[max(1.5rem,env(safe-area-inset-right))] pl-[max(1.5rem,env(safe-area-inset-left))] pt-[max(3rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] lg:pt-[max(5rem,env(safe-area-inset-top))]">
+        <main className="flex flex-1 flex-col">
+          <header className="flex flex-col gap-10 sm:gap-12">
+            <h1 className="m-0">
+              <Logo width={176} className="w-36 sm:w-44" />
+            </h1>
+            <p className="font-display text-[2.25rem] leading-tight font-extrabold text-balance text-text [word-break:auto-phrase] sm:text-[2.75rem]">
+              {BRANDING.taglineJa}
+            </p>
+          </header>
 
-          {/* While the check runs the CTA stays focusable (aria-disabled), so keyboard focus is not lost. */}
-          <Button
-            size="lg"
-            block
-            className="mt-4 aria-disabled:cursor-wait"
-            aria-disabled={started || undefined}
-            aria-describedby={consentId}
-            onClick={() => setStarted(true)}
-          >
-            {LANDING_COPY.cta}
-          </Button>
-          <p
-            id={consentId}
-            className="mt-2 text-center text-body text-balance text-muted [word-break:auto-phrase]"
-          >
-            {LANDING_COPY.consent}
-          </p>
-          {started && <HumanCheck {...verification} onVerified={onStart} />}
-        </Card>
-      </main>
+          {/* Open space for the blob on phones and tablets. The blob is sized by this space's height,
+              so on short screens it shrinks instead of running behind text. */}
+          <div className="relative min-h-40 flex-1 lg:min-h-0 lg:flex-none lg:h-12">
+            <Blob className="absolute inset-y-4 -right-20 h-[calc(100%-2rem)] max-h-80 w-auto sm:-right-28 lg:hidden" />
+          </div>
 
-      <footer className="mt-6 sm:mt-8">
-        <nav aria-label="サイト情報">
-          <ul className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
-            <li>
-              <a href="/terms" className={linkClass}>
-                利用規約
-              </a>
-            </li>
-            <li>
-              <a href="/privacy" className={linkClass}>
-                プライバシーポリシー
-              </a>
-            </li>
-            <li>
-              <a href="/contact" className={linkClass}>
-                お問い合わせ
-              </a>
-            </li>
-          </ul>
-        </nav>
-      </footer>
+          <section aria-labelledby={`${consentId}-title`} className="flex flex-col gap-2">
+            <h2 id={`${consentId}-title`} className="text-body font-bold text-text">
+              {LANDING_COPY.noticeTitle}
+            </h2>
+            <ul className="flex list-disc flex-col gap-1 pl-5 text-body text-pretty text-text marker:text-muted [word-break:auto-phrase]">
+              {LANDING_COPY.notices.map((notice) => (
+                <li key={notice}>{notice}</li>
+              ))}
+            </ul>
+          </section>
+
+          <div className="mt-6 flex flex-col items-center gap-2">
+            {/* While the check runs the CTA stays focusable (aria-disabled), so keyboard focus is not lost. */}
+            <Button
+              size="lg"
+              block
+              className="relative aria-disabled:cursor-wait"
+              aria-disabled={started || undefined}
+              aria-describedby={consentId}
+              onClick={() => setStarted(true)}
+            >
+              {LANDING_COPY.cta}
+              <ArrowIcon />
+            </Button>
+            <p className="text-body text-muted">{LANDING_COPY.facts}</p>
+            <p
+              id={consentId}
+              className="text-center text-body text-balance text-muted [word-break:auto-phrase]"
+            >
+              {LANDING_COPY.consent}
+            </p>
+            {started && <HumanCheck {...verification} onVerified={onStart} />}
+          </div>
+        </main>
+
+        <footer className="mt-6">
+          <nav aria-label="サイト情報">
+            <ul className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
+              <li>
+                <a href="/terms" className={linkClass}>
+                  利用規約
+                </a>
+              </li>
+              <li>
+                <a href="/privacy" className={linkClass}>
+                  プライバシーポリシー
+                </a>
+              </li>
+              <li>
+                <a href="/contact" className={linkClass}>
+                  お問い合わせ
+                </a>
+              </li>
+            </ul>
+          </nav>
+        </footer>
+      </div>
     </div>
   );
 }

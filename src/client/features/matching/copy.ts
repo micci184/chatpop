@@ -67,7 +67,7 @@ export const ERROR_COPY: Record<MatchingErrorKind, ErrorCopy> = {
 };
 
 export const WAITING_COPY = {
-  title: "話し相手をさがしています",
+  title: "誰かをさがしてるよ",
   body: "見つかったら、そのままチャットがはじまります。",
   cancel: "キャンセル",
   cancelling: "キャンセル中…",

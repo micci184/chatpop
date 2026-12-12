@@ -100,7 +100,7 @@ describe("connecting and matching", () => {
     expect(socket.url).toBe(websocketUrl(window.location));
     expect(new URL(socket.url).search).toBe("?v=1");
     expect(socket.types()).toEqual(["queue.join"]);
-    expect(heading().textContent).toBe("話し相手をさがしています");
+    expect(heading().textContent).toBe("誰かをさがしてるよ");
     // The landing page created a fresh session; no preflight is needed.
     expect(checkSession).not.toHaveBeenCalled();
   });

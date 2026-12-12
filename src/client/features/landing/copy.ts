@@ -15,4 +15,6 @@ export const LANDING_COPY = {
   // Starting is the consent (no checkbox, as in comparable services); the footer links both pages.
   consent: "はじめると、利用規約・プライバシーポリシーと上の注意に同意したものとみなします。",
   cta: "はじめる",
+  /** True for this service: anonymous (no account), free, nonprofit without ads. */
+  facts: "登録不要・無料・広告なし",
 } as const;

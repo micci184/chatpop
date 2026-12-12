@@ -223,19 +223,19 @@ const status = () => screen.getByRole("status");
 const visual = () => document.querySelector("[data-animation]");
 
 describe("WaitingPage", () => {
-  it("shows the searching state on pale purple with a cancel action and no counts or estimates", () => {
+  it("shows the searching state with a cancel action and no counts or estimates", () => {
     renderPage();
-    expect(heading().textContent).toBe("話し相手をさがしています");
+    expect(heading().textContent).toBe("誰かをさがしてるよ");
     // Nothing is announced on arrival: the shell focuses the heading, which reads the state.
     expect(status().textContent).toBe("");
-    expect(screen.getByRole("main").className).toContain("bg-accent");
+    expect(screen.getByRole("main").className).toContain("bg-background");
     const cancel = screen.getByRole("button", { name: "キャンセル" });
-    // The secondary hover fill equals the accent page, so hover is shown with the border.
-    expect(cancel.className).toContain("hover:border-primary");
+    // Cancel is the grey secondary pill, as in the reference.
+    expect(cancel.className).toContain("bg-accent");
     // No user counts, positions or wait-time estimates: the page contains no digits at all.
     expect(document.body.textContent).not.toMatch(/[0-9０-９]/);
     expect(document.body.innerHTML).not.toMatch(/#[0-9a-f]{3,8}\b/i);
-    expect(visual()?.getAttribute("data-animation")).toBe("bob");
+    expect(visual()?.getAttribute("data-animation")).toBe("spin");
     expect(visual()?.getAttribute("aria-hidden")).toBe("true");
   });
 
@@ -259,7 +259,7 @@ describe("WaitingPage", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "もう一度さがす" }));
     expect(handlers.onRetry).toHaveBeenCalledExactlyOnceWith("search");
-    expect(heading().textContent).toBe("話し相手をさがしています");
+    expect(heading().textContent).toBe("誰かをさがしてるよ");
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "キャンセル" }));
   });
 
@@ -348,11 +348,11 @@ describe("WaitingPage", () => {
     vi.useFakeTimers();
     renderPage();
     expect(visual()?.getAttribute("data-animation")).toBe("none");
-    expect(visual()?.className).not.toMatch(/matching-(bob|pop)/);
+    expect(visual()?.outerHTML).not.toMatch(/matching-(spin|pop)/);
 
     act(() => dispatch(matchEvent));
     expect(visual()?.getAttribute("data-animation")).toBe("none");
-    expect(visual()?.className).not.toMatch(/matching-(bob|pop)/);
+    expect(visual()?.outerHTML).not.toMatch(/matching-(spin|pop)/);
     expect(heading().textContent).toBe("相手が見つかりました");
     act(() => vi.advanceTimersByTime(0));
     expect(handlers.onMatchTransitionEnd).toHaveBeenCalledExactlyOnceWith(MATCH_ID);

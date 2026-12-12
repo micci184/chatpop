@@ -74,9 +74,11 @@ describe("LandingPage", () => {
     expect(items).toEqual([...LANDING_COPY.notices]);
   });
 
-  it("marks the English tagline as English for assistive tech", () => {
+  it("shows the headline, the plain facts and no online count", () => {
     render(<LandingPage onStart={() => {}} />);
-    expect(screen.getByText("No names. Just vibes.").getAttribute("lang")).toBe("en");
+    expect(screen.getByText(BRANDING.taglineJa)).toBeTruthy();
+    expect(screen.getByText(LANDING_COPY.facts)).toBeTruthy();
+    expect(screen.queryByText(/オンライン|人が/)).toBeNull();
   });
 
   it("hides the decorative bubble motif from assistive tech", () => {
@@ -151,9 +153,9 @@ describe("App shell", () => {
 
     await waitFor(() => expect(screen.queryByRole("button", { name: "はじめる" })).toBeNull());
     const heading = screen.getByRole("heading", { level: 1 });
-    expect(heading.textContent).toBe("話し相手をさがしています");
+    expect(heading.textContent).toBe("誰かをさがしてるよ");
     expect(document.activeElement).toBe(heading);
-    expect(document.title).toBe("話し相手をさがしています | chatpop");
+    expect(document.title).toBe("誰かをさがしてるよ | chatpop");
     expect(FakeWebSocket.instances).toHaveLength(1);
 
     await userEvent.click(screen.getByRole("button", { name: "キャンセル" }));
