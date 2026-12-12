@@ -287,7 +287,10 @@ export class MatchingCoordinator extends DurableObject<Env> {
     // connection if it has one (about to be replaced), else from storage. A rejected attempt writes
     // nothing, so attempts over the limit cost no storage.
     const previous = this.ctx.getWebSockets(sessionId);
-    const live = previous.flatMap((ws) => this.liveAttachment(ws) ?? []);
+    // Any old socket still carrying a live attachment counts, even if it is already CLOSING and its
+    // close event has not run yet: otherwise its counters and cooldown would be lost (`endConnection`
+    // does not save on replacement).
+    const live = previous.flatMap((ws) => readAttachment(ws) ?? []);
     const stored = live.length === 0 ? this.limitStore.peek(sessionId, now) : null;
     const connect = admitConnect(
       live[0]?.limits ?? stored ?? emptyLimitState(),
@@ -726,7 +729,8 @@ export class MatchingCoordinator extends DurableObject<Env> {
         broken.set(ws, "attachment_unreadable");
         continue;
       }
-      const left = inQueueOrChat(this.matching.records.get(ws)) && !inQueueOrChat(record);
+      // The state before this transition is the attachment's (memory is empty during a restore).
+      const left = inQueueOrChat(attachment) && !inQueueOrChat(record);
       const limits = left ? recordQueueExit(attachment.limits, now) : attachment.limits;
       try {
         writeAttachment(ws, { ...attachment, ...record, limits });

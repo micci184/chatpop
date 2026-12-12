@@ -12,10 +12,14 @@ export interface EmergencyStopBindings {
   readonly EMERGENCY_STOP?: string;
 }
 
+/** The misconfiguration is logged once per isolate, not on every request. */
+let misconfigurationLogged = false;
+
 export function isEmergencyStopOn(env: EmergencyStopBindings): boolean {
   const value = env.EMERGENCY_STOP;
   if (value === undefined || value === "off") return false;
-  if (value !== "on") {
+  if (value !== "on" && !misconfigurationLogged) {
+    misconfigurationLogged = true;
     console.error(
       JSON.stringify({ event: "emergency_stop_misconfigured", category: "unknown_value" }),
     );

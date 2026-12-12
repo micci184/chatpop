@@ -60,10 +60,9 @@ Vulnerabilities are reported privately (SECURITY.md / GitHub Private Vulnerabili
 - `Strict-Transport-Security` has no `includeSubDomains` / `preload` until the operator decides for the production
   domain (I-32). The platform's own request logs (Workers observability) are outside the application's log rules
   and are reviewed with the deployment (I-24/I-32).
-- Rate limits are per anonymous session. A new session needs a new Turnstile pass, so limits are not bypassed for free,
-  but a client that keeps solving Turnstile gets fresh limits; there is no per-IP limit by design (no IPs are read or
-  stored). Session creation has no rate limit beyond Turnstile yet (I-24). Application limits are not a hard cap on
-  the Cloudflare bill.
+- Rate limits are tied to anonymous sessions, like blocking, and chatpop deliberately keeps no IP-based state. Their
+  effectiveness against determined automation therefore rests on Turnstile and on platform-level protections, which
+  are reviewed in I-24. Application limits are not a hard cap on the Cloudflare bill.
 - The emergency stop takes effect through a configuration deploy; it is not instantaneous, and is operated only by
   someone with deploy rights (there is deliberately no HTTP switch).
 - Default-ignorable and combining characters are still allowed next to visible text (needed for real scripts and

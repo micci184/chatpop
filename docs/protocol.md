@@ -207,7 +207,7 @@ stateDiagram-v2
     IDLE --> VERIFYING: start (client only)
     VERIFYING --> IDLE: verification / connect failed
     VERIFYING --> WAITING: verified, connected, queue.join
-    IDLE --> WAITING: queue.join
+    IDLE --> WAITING: queue.join (after cooldown)
     WAITING --> IDLE: queue.cancel → queue.left{cancelled}<br/>timeout → queue.left{expired}
     WAITING --> MATCHED: match.found
     MATCHED --> ENDED: chat.ended (leave, partner left, disconnect, block)
@@ -242,7 +242,7 @@ a frame over it is dropped without being decoded.
 | `type` | Payload (besides `v`, `type`) | Allowed in | Effect / answer |
 |---|---|---|---|
 | `ping` | — | any | `pong` (auto-response) |
-| `queue.join` | — | `IDLE`; `ENDED` after `LIMITS.requeueCooldownMs` | → `WAITING`, `queue.waiting`; if a partner is waiting, both then get `match.found` at once. Cooldown → `rate_limited`. `LIMITS.queueMaxLength` already waiting and no partner available → `queue_full`. |
+| `queue.join` | — | `IDLE` or `ENDED`, once `LIMITS.requeueCooldownMs` has passed since the session last left the queue or a chat (§8) | → `WAITING`, `queue.waiting`; if a partner is waiting, both then get `match.found` at once. Within the cooldown (after `queue.left` as well as `chat.ended`) → `rate_limited`. `LIMITS.queueMaxLength` already waiting and no partner available → `queue_full`. |
 | `queue.cancel` | — | `WAITING` | → `IDLE`, `queue.left{cancelled}` |
 | `chat.send` | `matchId`, `clientMsgId`, `text` | `MATCHED`, current match | Partner gets `chat.message`; sender gets `chat.ack`. Over `LIMITS.messageRate` → `rate_limited` (with `clientMsgId`); only relayed messages count. |
 | `chat.typing` | `matchId`, `typing: boolean` | `MATCHED`, current match | Partner gets `chat.typing`. Clients send at most one per `LIMITS.typingMinIntervalMs`; the server forwards at most one per connection and match per `typingMinIntervalMs − typingIntervalToleranceMs` and drops the excess silently (no answer). Also dropped silently if the partner's connection is already closing. Never stored or logged. |

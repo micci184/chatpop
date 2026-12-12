@@ -6,7 +6,7 @@ import {
   type ConnectionAttachment,
   readAttachment,
 } from "../../../src/server/durable-objects/connection";
-import type { MatchingCoordinator } from "../../../src/server/durable-objects/matching-coordinator";
+import { MatchingCoordinator } from "../../../src/server/durable-objects/matching-coordinator";
 import type { RateLimitConfig } from "../../../src/server/security/rate-limit";
 import { createSessionToken, type Session } from "../../../src/server/session";
 import { CloseCode, decodeServerEvent, PONG_FRAME } from "../../../src/shared/protocol";
@@ -264,6 +264,50 @@ describe("requeue cooldown (LIMITS.requeueCooldownMs)", () => {
     expect(await a2.next()).toMatchObject({ code: "session_replaced" });
     a3.send(JOIN);
     expectRateLimited(await a3.next(), "queue.join", LIMITS.requeueCooldownMs);
+  });
+
+  it("starts for the survivor when a hibernation wake-up ends a chat whose partner is gone", async () => {
+    const stub = freshCoordinator();
+    const [a, b] = [await connect(stub), await connect(stub)];
+    const matchId = await pair(a, b);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const restored = await runInDurableObject(stub, (_instance, state) => {
+      const [wsB] = state.getWebSockets(b.session.sessionId) as [WebSocket];
+      // b's record cannot be trusted any more; a wake-up (fresh instance, empty memory) ends the pair.
+      wsB.serializeAttachment({ broken: true });
+      new MatchingCoordinator(state, env);
+      const [wsA] = state.getWebSockets(a.session.sessionId) as [WebSocket];
+      return readAttachment(wsA);
+    });
+    expect(restored).toMatchObject({ state: "ENDED", lastMatchId: matchId });
+    expect(restored?.limits.lastQueueExitAt).not.toBeNull();
+    expect(await a.next()).toMatchObject({ type: "chat.ended", reason: "partner_disconnected" });
+    // (The test's original instance keeps its own stale memory, so the next join is not checked here:
+    // the cooldown is in a's attachment, which is what a woken object reads.)
+  });
+
+  it("carries the limits of a replaced socket that is already closing", async () => {
+    const stub = freshCoordinator();
+    const a = await connect(stub);
+    a.send(JOIN);
+    expect((await a.next()).type).toBe("queue.waiting");
+    const carried = await runInDurableObject<MatchingCoordinator, unknown>(
+      stub,
+      async (instance, state) => {
+        const [old] = state.getWebSockets(a.session.sessionId) as [WebSocket];
+        // Closing, but its close event has not been processed yet.
+        old.close(CloseCode.normal, "closing");
+        expect(old.readyState).not.toBe(WebSocket.OPEN);
+        await instance.fetch(buildConnectRequest(a.session));
+        const fresh = state
+          .getWebSockets(a.session.sessionId)
+          .map((ws) => readAttachment(ws))
+          .filter((x) => x !== null);
+        return fresh[0]?.limits;
+      },
+    );
+    expect(carried).toMatchObject({ connects: { count: 2 } });
+    expect((carried as { lastQueueExitAt: number | null }).lastQueueExitAt).not.toBeNull();
   });
 
   it("lets the session join once the cooldown is over", async () => {
