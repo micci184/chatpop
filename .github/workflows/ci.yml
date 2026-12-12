@@ -47,6 +47,10 @@ jobs:
       - name: Type check
         run: pnpm typecheck
 
+      # Static deployment-misconfiguration check (I-27); reads committed files only, prints no values.
+      - name: Deploy config check
+        run: pnpm check:deploy
+
       - name: Test
         run: pnpm test
 

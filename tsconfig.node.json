@@ -4,12 +4,15 @@
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "lib": ["ES2023"],
-    "types": ["node"]
+    "types": ["node"],
+    // scripts/ runs directly in Node (type stripping), which needs explicit `.ts` import extensions.
+    "allowImportingTsExtensions": true
   },
   "include": [
     "vite.config.ts",
     "vitest.config.ts",
     "tests/integration/routing",
-    "tests/unit/skills.test.ts"
+    "tests/unit/skills.test.ts",
+    "scripts"
   ]
 }

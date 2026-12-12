@@ -58,6 +58,15 @@ const CREATED_BY_SKILL: Record<string, string> = {
   "public/assets/themes": "mkdir -p public/assets/themes",
 };
 
+/**
+ * Git-ignored local files a skill may name without creating them: the deploy and security-review skills
+ * (I-27) only warn about them (never print, never commit). Every other skill must create what it names.
+ */
+const NAMED_LOCAL_FILES: Record<string, Set<string>> = {
+  deploy: new Set([".dev.vars", ".env.production.local"]),
+  "security-review": new Set([".dev.vars"]),
+};
+
 const packageJson = JSON.parse(read("package.json")) as {
   scripts: Record<string, string>;
   engines: { node: string };
@@ -81,17 +90,56 @@ const SCOPES: Record<string, unknown>[] = [
   limitsModule.LIMITS,
   packageJson,
   wranglerConfig,
+  wranglerConfig.vars,
   Object.fromEntries(REQUIRED_SECRETS.map((key) => [key, true])),
 ];
 
-/** Words in code spans that are not repository identifiers (SVG / HTML vocabulary). */
-const NOT_IDENTIFIERS = new Set(["viewBox"]);
+/**
+ * Words in code spans that are not repository identifiers: SVG / HTML / DOM vocabulary, the public
+ * `workers.dev` domain and Wrangler's own environment variables.
+ */
+const NOT_IDENTIFIERS = new Set([
+  "viewBox",
+  "innerHTML",
+  "dangerouslySetInnerHTML",
+  "workers.dev",
+  "CLOUDFLARE_ACCOUNT_ID",
+  "CLOUDFLARE_API_TOKEN",
+]);
+
+/** Words of the app's source, for identifiers outside src/config (`sessionId`, `errorCategory`, …). */
+const SOURCE_WORDS = new Set(
+  REPO.filter(
+    (path) =>
+      path.startsWith("src/") &&
+      /\.tsx?$/.test(path) &&
+      !path.endsWith("worker-configuration.d.ts"),
+  ).flatMap((path) => read(path).match(/\b\w+\b/g) ?? []),
+);
 
 /** `pnpm` built-ins the skills may use besides package.json scripts. */
 const PNPM_BUILTINS = new Set(["install", "--version"]);
 
 /** The only `wrangler` subcommands a skill may tell an agent to run: local type generation and dev. */
 const WRANGLER_ALLOWED = new Set(["types", "dev"]);
+
+/**
+ * The deploy skill (I-27) is the one skill that touches a Cloudflare account. It may name these
+ * subcommands, and only behind its approval gate (checked in `checkCloudflare`).
+ */
+const WRANGLER_DEPLOY_ALLOWED = new Set([
+  ...WRANGLER_ALLOWED,
+  "login",
+  "whoami",
+  "secret",
+  "deploy",
+  "versions",
+  "deployments",
+  "rollback",
+  "delete",
+  "tail",
+]);
+const APPROVAL_GATE = "**Approval gate.** Before each command that changes Cloudflare state";
 
 // ---------------------------------------------------------------------------------------------------------
 // Skill parsing
@@ -198,6 +246,7 @@ function pathTokens(skill: Skill): string[] {
 }
 
 function checkPath(skill: Skill, path: string): string | null {
+  if (NAMED_LOCAL_FILES[skill.name]?.has(path)) return null;
   const created = (dir: string) => {
     const command = CREATED_BY_SKILL[dir.replace(/\/$/, "")];
     return command !== undefined && skill.text.includes(command);
@@ -218,6 +267,7 @@ function checkPath(skill: Skill, path: string): string | null {
 }
 
 function resolveIdentifier(token: string): boolean {
+  if (/^\w+$/.test(token) && SOURCE_WORDS.has(token)) return true;
   const parts = token.replace(/\(\.\.\.\)$/, "").split(".");
   return SCOPES.some((scope) => {
     let value: unknown = scope;
@@ -298,6 +348,8 @@ function checkCommands(skill: Skill): string[] {
     if (words[0] === "npx") problems.push(`${command}: use pnpm exec, not npx`);
     if (words[0] !== "pnpm" || words.length < 2) continue;
     const sub = words[1] ?? "";
+    // `pnpm <bin>` runs an installed binary when no script has that name (`pnpm wrangler …`).
+    if (!(sub in packageJson.scripts) && existsSync(join(ROOT, "node_modules/.bin", sub))) continue;
     if (sub === "exec") {
       const bin = words[2] ?? "";
       if (!existsSync(join(ROOT, "node_modules/.bin", bin)))
@@ -310,18 +362,24 @@ function checkCommands(skill: Skill): string[] {
 }
 
 function checkCloudflare(skill: Skill): string[] {
-  return skill.text
-    .split("\n")
-    .filter((line) => !FORBIDS.test(line))
-    .flatMap((line) => {
-      const problems: string[] = [];
-      for (const [, sub] of line.matchAll(/\bwrangler\s+([\w-]+)/g)) {
-        if (!WRANGLER_ALLOWED.has(sub ?? ""))
-          problems.push(`wrangler ${sub}: only allowed as a prohibition`);
-      }
-      if (/\s--remote\b/.test(line)) problems.push(`${line.trim()}: --remote touches Cloudflare`);
-      return problems;
-    });
+  const deploy = skill.name === "deploy";
+  const allowed = deploy ? WRANGLER_DEPLOY_ALLOWED : WRANGLER_ALLOWED;
+  const gate =
+    deploy && !skill.text.includes(APPROVAL_GATE) ? ["deploy: approval gate missing"] : [];
+  return gate.concat(
+    skill.text
+      .split("\n")
+      .filter((line) => !FORBIDS.test(line))
+      .flatMap((line) => {
+        const problems: string[] = [];
+        for (const [, sub] of line.matchAll(/\bwrangler\s+([\w-]+)/g)) {
+          if (!allowed.has(sub ?? ""))
+            problems.push(`wrangler ${sub}: only allowed as a prohibition`);
+        }
+        if (/\s--remote\b/.test(line)) problems.push(`${line.trim()}: --remote touches Cloudflare`);
+        return problems;
+      }),
+  );
 }
 
 /** `.dev.vars` as an argument, not `.dev.vars.example` or `.dev.vars.bak`. */
@@ -480,6 +538,27 @@ describe("skill checks catch drift and unsafe instructions", () => {
     expect(
       probe("- Do not run `wrangler deploy`, `wrangler versions upload` or `wrangler kv`."),
     ).toEqual([]);
+  });
+
+  it("allows account commands only in the deploy skill, behind its approval gate", () => {
+    const deployProbe = (body: string) =>
+      skillProblems(
+        parseSkill(
+          "deploy",
+          `${frontmatter.replace("name: probe", "name: deploy")}${body}\n` +
+            "Deploying needs explicit approval.\n",
+        ),
+      );
+    const commands = "```bash\npnpm wrangler deploy --dry-run\npnpm wrangler rollback <id>\n```";
+    const gate =
+      "1. **Approval gate.** Before each command that changes Cloudflare state, ask the operator.\n";
+    expect(deployProbe(`${gate}${commands}`)).toEqual([]);
+    expect(deployProbe(commands)).toContain("deploy: approval gate missing");
+    // Other Cloudflare products stay off limits, and other skills stay local-only.
+    expect(deployProbe(`${gate}\`wrangler kv namespace create X\``)).not.toEqual([]);
+    expect(probe(commands)).not.toEqual([]);
+    // Only the deploy and security-review skills may name a local secrets file they do not create.
+    expect(probe("Never print `.dev.vars`.")).toContain(".dev.vars: does not exist");
   });
 
   it("flags a skill without the approval rule", () => {
