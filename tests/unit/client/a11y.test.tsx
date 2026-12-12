@@ -297,7 +297,7 @@ describe("axe: dialogs and menus", () => {
   it("report dialog with the missing-reason error", async () => {
     const user = userEvent.setup();
     render(ended("partner_left"));
-    await user.click(screen.getByRole("button", { name: "通報する" }));
+    await user.click(screen.getByRole("button", { name: "通報" }));
     const dialog = screen.getByRole("dialog");
     await user.click(within(dialog).getByRole("button", { name: /送信|通報する/ }));
     within(dialog).getByRole("alert");
@@ -307,7 +307,7 @@ describe("axe: dialogs and menus", () => {
   it("block dialog on the end screen", async () => {
     const user = userEvent.setup();
     render(ended("partner_left"));
-    await user.click(screen.getByRole("button", { name: "ブロックする" }));
+    await user.click(screen.getByRole("button", { name: "ブロック" }));
     expect(screen.getByRole("dialog").hasAttribute("open")).toBe(true);
     await expectNoAxeViolations();
   });
@@ -550,10 +550,10 @@ describe("keyboard operation", () => {
     await tab(user);
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "ホームへ" }));
     await tab(user);
-    const report = screen.getByRole("button", { name: "通報する" });
+    const report = screen.getByRole("button", { name: "通報" });
     expect(document.activeElement).toBe(report);
     await tab(user);
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "ブロックする" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "ブロック" }));
 
     await user.click(report);
     const dialog = screen.getByRole("dialog");

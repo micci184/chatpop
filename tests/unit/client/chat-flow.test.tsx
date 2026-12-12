@@ -287,7 +287,7 @@ describe("ending a chat", () => {
     const { user, socket } = await startChatFlow();
     await matchInto(socket, MATCH_A);
     server(socket, { v, type: "chat.ended", matchId: MATCH_A, reason: "partner_left" });
-    await user.click(screen.getByRole("button", { name: "ブロックする" }));
+    await user.click(screen.getByRole("button", { name: "ブロック" }));
     const dialog = await screen.findByRole("dialog");
     await user.click(
       Array.from(dialog.querySelectorAll("button")).find((b) =>
@@ -296,7 +296,7 @@ describe("ending a chat", () => {
     );
     expect(socket.events().at(-1)).toEqual({ v, type: "chat.block", matchId: MATCH_A });
     server(socket, { v, type: "chat.blocked", matchId: MATCH_A });
-    expect(screen.queryByRole("button", { name: "ブロックする" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "ブロック" })).toBeNull();
   });
 });
 

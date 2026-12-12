@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Button, Dialog } from "../../components";
 import { cx } from "../../lib/cx";
 import { canStartSafetyAction, type SafetyActionStatus } from "../safety/status";
-import { FlagIcon, MoreIcon, PartnerIcon } from "./icons";
+import { MoreIcon, PartnerIcon } from "./icons";
 
 export interface ChatHeaderProps {
   /** Confirmed "end chat" (sends `chat.leave`). */
@@ -123,12 +123,14 @@ export function ChatHeader({
           <li>
             <button
               type="button"
-              className={cx(itemClass, "text-primary")}
+              className={cx(itemClass, "text-text")}
               onClick={() => choose(() => setConfirmLeave(true))}
             >
               会話を終了する
             </button>
           </li>
+          {/* Block / report act on the partner: set apart from leaving, same look as each other. */}
+          <li aria-hidden="true" className="mx-4 my-1 border-t border-accent" />
           <li>
             <button
               type="button"
@@ -143,11 +145,9 @@ export function ChatHeader({
             <button
               type="button"
               aria-disabled={!canReport || undefined}
-              className={cx(itemClass, "gap-2 text-text", disabledItemClass)}
+              className={cx(itemClass, "text-text", disabledItemClass)}
               onClick={canReport ? () => choose(onReport) : undefined}
             >
-              {/* Danger stays on the icon only: danger text on the accent hover fails AA (4.39:1). */}
-              <FlagIcon className="size-5 shrink-0 text-danger" />
               {REPORT_LABEL[reportStatus] ?? "通報する"}
             </button>
           </li>

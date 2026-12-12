@@ -148,11 +148,12 @@ export function EndedPage({
           aria-labelledby={safetyHeadingId}
           className="flex w-full flex-col items-center gap-1"
         >
+          {/* Neutral on purpose: no question that suggests the partner did something wrong. */}
           <h2
             id={safetyHeadingId}
             ref={safetyHeadingRef}
             tabIndex={-1}
-            className="text-body text-muted"
+            className={safetyUnavailable ? "text-body text-text" : "sr-only"}
           >
             {safetyUnavailable ? SAFETY_SECTION_COPY.unavailable : SAFETY_SECTION_COPY.title}
           </h2>
