@@ -96,3 +96,17 @@ changing it means adding a pinned font package (docs/dependencies.md).
 
 The exact bounds are in `src/config/limits.ts`; the rationale for the shipped values and how they were validated is in
 docs/operations.md §3 (I-24). Changing a limit can change the protocol's behaviour for clients (docs/protocol.md §8).
+
+## Forking
+
+Besides the settings above, a fork that publishes its own repository updates the places that name this one:
+
+- `BRANDING.repositoryUrl` (`src/config/branding.ts`): the source link shown in the app.
+- `.github/ISSUE_TEMPLATE/config.yml` and the direct link in `SECURITY.md`: the private vulnerability reporting form
+  and `SECURITY.md`. GitHub requires absolute URLs there, so replace `micci184/chatpop` with the fork's owner and
+  name.
+- `SECURITY.md` and `CODE_OF_CONDUCT.md`: enable GitHub Private Vulnerability Reporting on the fork (it is the only
+  reporting channel `SECURITY.md` names) and publish the fork's own private contact for conduct reports.
+- `LICENSE`: keep the MIT notice of chatpop contributors; a fork may add its own copyright line for its changes.
+
+`tests/unit/oss-docs.test.ts` checks that these links and `BRANDING.repositoryUrl` name the same repository.

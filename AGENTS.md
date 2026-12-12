@@ -76,6 +76,9 @@ rule fires.
 - `.claude/skills` — Agent Skills (`setup`, `customize`, `deploy`, `security-review`)
 - `examples/themes` — example alternative themes (not shipped)
 - `public/assets` — brand assets (logo, favicons, `theme.css`); do not replace the logo without review
+- Root: `README.md` / `README.ja.md`, `LICENSE` (MIT), `SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`;
+  `.github/ISSUE_TEMPLATE` and `.github/pull_request_template.md`. Third-party licenses: `docs/licenses.md`.
+  `tests/unit/oss-docs.test.ts` checks their links, commands, license table and required statements
 - `tests/{unit,integration,e2e,load}` — `tests/integration/workerd` runs inside workerd (Workers Vitest integration),
   `tests/integration/routing` drives the Static Assets router through Wrangler's test harness,
   `tests/unit/client` holds React component tests (happy-dom), `tests/unit/skills.test.ts` checks the Agent Skills,
@@ -92,5 +95,8 @@ rule fires.
 - Do not deploy, change Cloudflare plans, or make anything public without explicit operator approval. Never generate
   load against a deployed environment; operations and the emergency stop: `docs/operations.md`.
 - This repository is public: no secrets, environment identifiers or vulnerability details in issues, PRs or commits.
-- Dependencies are pinned to exact versions; record the reason when adding or upgrading one (`docs/dependencies.md`).
+  Vulnerabilities are reported privately (`SECURITY.md`).
+- Dependencies are pinned to exact versions. Record the version, reason and license of every new or upgraded one in
+  `docs/dependencies.md`; production dependencies (and the ones they bring) also go in the `docs/licenses.md` table,
+  which `tests/unit/oss-docs.test.ts` keeps equal to the installed production closure.
 - Design: follow plan §8 (Soft Pop). No black outlines, italics, hard shadows or neo-brutalism; colors only via CSS custom properties.

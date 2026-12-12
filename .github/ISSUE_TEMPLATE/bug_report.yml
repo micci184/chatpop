@@ -1,0 +1,54 @@
+name: Bug report
+description: Something in chatpop does not work as documented. Not for security vulnerabilities (see SECURITY.md).
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. This repository is public, so please do **not** include:
+        secrets or the contents of `.dev.vars`, account ids, hostnames or other environment identifiers,
+        real people's conversations or personal data, or vulnerability details (report those privately: SECURITY.md).
+        日本語でも構いません。
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Preferably against a local setup (`pnpm dev`). Use made-up chat text.
+      placeholder: |
+        1. pnpm dev
+        2. Open http://localhost:5173 in two separate browser sessions
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: commit
+    attributes:
+      label: Commit or version
+      description: Output of `git rev-parse --short HEAD`, or the release.
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, browser and version, Node.js and pnpm versions (`node --version`, `pnpm --version`).
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Remove cookies, tokens, secrets and any real conversation before pasting.
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: This is not a security vulnerability (those go through SECURITY.md).
+          required: true
+        - label: I removed secrets, identifiers and real people's data from this report.
+          required: true

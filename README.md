@@ -1,0 +1,121 @@
+<p align="center">
+  <img src="public/assets/logo.svg" alt="chatpop" width="240">
+</p>
+
+<p align="center"><strong>No names. Just vibes.</strong></p>
+
+<p align="center">English | <a href="README.ja.md">日本語</a></p>
+
+# chatpop
+
+chatpop is an anonymous one-to-one random text chat that runs entirely on Cloudflare: Workers and Hono for the API,
+a SQLite-backed Durable Object with WebSocket Hibernation for matching and relay, and a React / TypeScript / Vite
+client. It is free, ad-free and nonprofit, and the code is open source (MIT) as a starter kit you can rebrand and
+deploy to your own Cloudflare account, with Agent Skills that guide each step.
+
+> **Status:** in development. There is no public chatpop service yet, and nothing in this repository has been
+> deployed to a real Cloudflare environment. Opening a service to the public happens only after the legal, safety
+> and operational gates in [docs/implementation-plan.md](docs/implementation-plan.md) (§14) and the operator's
+> explicit approval. The demo GIF is added with the first release.
+
+## Features
+
+- Random 1:1 matching through a single server-side queue; the server decides every pairing and every delivery.
+- Text chat with typing indicator, end of chat, requeue, and a "partner left" notice.
+- Block (the pair is not matched again) and report (an explicit, time-limited record for the operator).
+- Anonymous sessions: no account, no name, no profile. A Cloudflare Turnstile check starts each session.
+- Message bodies are relayed, never stored, and never written to logs.
+- Rate limits, connection caps and an emergency stop for the operator.
+- Soft Pop UI: mobile first, keyboard and screen-reader accessible, reduced-motion aware.
+
+## What chatpop does not promise
+
+- **No absolute anonymity and no end-to-end encryption.** Messages travel over HTTPS / WSS and are relayed by the
+  server in plain text in memory. Infrastructure providers (Cloudflare) process connection data such as IP
+  addresses, and the platform's own request logs are outside the application's control.
+- **Blocking is per anonymous session.** Someone who clears cookies and starts a new session is not recognized.
+- **Reports are records, not verdicts.** A report keeps only a reason and pseudonymous session ids, for a limited
+  time, for the operator; it is not proof of anything, and no message text is attached.
+- **Open source does not exempt anyone from operator duties.** If you run chatpop (or a fork) for the public, you
+  are its operator: you are responsible for checking the laws that apply to you, any required notifications,
+  age policy, safety measures, moderation and the terms and privacy policy. The drafts in this repository are not
+  legal advice; see [docs/legal-review.md](docs/legal-review.md) for what is still open.
+
+## Quick start (local)
+
+Requirements: Node.js >= 22.19 (see `.nvmrc`), pnpm 11 through Corepack (the exact version is pinned in
+`package.json`), Git and OpenSSL.
+
+```bash
+corepack enable
+pnpm install --frozen-lockfile
+cp .dev.vars.example .dev.vars
+```
+
+Set `SESSION_SECRET` in `.dev.vars` to a random value of at least 32 characters (for example the output of
+`openssl rand -base64 32`). `.dev.vars` is git-ignored; never commit it. `TURNSTILE_SECRET_KEY` is already set to
+Cloudflare's public test key, which only works locally. Then:
+
+```bash
+pnpm dev
+```
+
+Open `http://localhost:5173` (use `localhost`), accept the terms and start. To see a match, start a second,
+separate browser session (a private window or another browser) as well. The step-by-step guide, including how to
+check values without printing them, is the `setup` skill: [.claude/skills/setup/SKILL.md](.claude/skills/setup/SKILL.md).
+
+## Checks
+
+| Task | Command |
+|---|---|
+| Lint / format check | `pnpm lint` / `pnpm format:check` |
+| Type check | `pnpm typecheck` |
+| Unit, component and Workers integration tests | `pnpm test` |
+| End-to-end tests (once: `pnpm exec playwright install chromium`) | `pnpm test:e2e` |
+| Deployment config check (no values printed) | `pnpm check:deploy` |
+| Build | `pnpm build` |
+
+CI runs all of them on every pull request. What each suite covers: [docs/testing.md](docs/testing.md).
+
+## Customize, deploy and operate
+
+- **Rebrand** (name, copy, logo, colors, limits) through validated settings:
+  [docs/customization.md](docs/customization.md) and the `customize` skill. If you run your own public instance,
+  use your own name and logo.
+- **Deploy** to your own Cloudflare account (Workers Free plan, SQLite-backed Durable Objects):
+  [docs/deployment.md](docs/deployment.md) and the `deploy` skill. Every deploy, secret change and rollback needs
+  your explicit approval; deployments start with the emergency stop on.
+- **Operate**: emergency stop, limits and their rationale, privacy validation: [docs/operations.md](docs/operations.md).
+- **Service policies**: the terms, privacy policy and contact page are drafts awaiting the operator's legal review:
+  [docs/legal-review.md](docs/legal-review.md).
+
+## Documentation
+
+| Topic | Document |
+|---|---|
+| Architecture and design decisions | [docs/architecture.md](docs/architecture.md) |
+| Wire protocol (HTTP and WebSocket) | [docs/protocol.md](docs/protocol.md) |
+| Threat model | [docs/threat-model.md](docs/threat-model.md) |
+| Security headers | [docs/security-headers.md](docs/security-headers.md) |
+| Accessibility | [docs/accessibility.md](docs/accessibility.md) |
+| Design tokens | [docs/design-tokens.md](docs/design-tokens.md) |
+| Dependencies and why they are pinned | [docs/dependencies.md](docs/dependencies.md) |
+| Third-party licenses | [docs/licenses.md](docs/licenses.md) |
+| Plan and roadmap | [docs/implementation-plan.md](docs/implementation-plan.md) |
+
+## Agent Skills
+
+Project skills in [.claude/skills](.claude/skills) guide AI coding agents (and people) through `setup`,
+`customize`, `deploy` and `security-review`. Only `deploy` touches a Cloudflare account, and only after the
+operator approves each command. Guidance for agents: [AGENTS.md](AGENTS.md).
+
+## Contributing and security
+
+- Contributions are welcome: [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+- Found a vulnerability? Report it privately as described in [SECURITY.md](SECURITY.md), never in a public issue,
+  pull request or commit.
+
+## License
+
+[MIT](LICENSE) © chatpop contributors. Bundled third-party components keep their own licenses (for example the
+Nunito font under the SIL Open Font License 1.1); see [docs/licenses.md](docs/licenses.md).

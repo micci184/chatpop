@@ -1,6 +1,6 @@
 {
   // Worker source. Test directories are split by runtime so every one is type-checked:
-  //   tests/unit -> here (except tests/unit/skills.test.ts and tests/unit/log-audit.test.ts, which read the
+  //   tests/unit -> here (except skills.test.ts, log-audit.test.ts and oss-docs.test.ts, which read the
   //   repository with node:fs -> tsconfig.node.json), tests/integration/workerd -> tsconfig.test-workers.json,
   //   tests/integration/routing -> tsconfig.node.json (tests/e2e and tests/load get their own config with Playwright).
   "extends": "./tsconfig.base.json",
@@ -9,5 +9,10 @@
     "types": []
   },
   "include": ["src/server", "src/shared", "src/config", "tests/unit"],
-  "exclude": ["tests/unit/client", "tests/unit/skills.test.ts", "tests/unit/log-audit.test.ts"]
+  "exclude": [
+    "tests/unit/client",
+    "tests/unit/skills.test.ts",
+    "tests/unit/log-audit.test.ts",
+    "tests/unit/oss-docs.test.ts"
+  ]
 }

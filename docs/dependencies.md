@@ -3,6 +3,9 @@
 All dependencies are pinned to exact versions (`saveExact` in `pnpm-workspace.yaml`).
 Only `esbuild` and `workerd` may run install scripts (`allowBuilds`).
 Checked on 2026-12-11 (I-01) with Node.js 22.20.0 and pnpm 11.9.0.
+Record the version, reason and license of every new or upgraded dependency here. Production dependencies (and the
+ones they bring) also go in the table in [licenses.md](licenses.md), which `tests/unit/oss-docs.test.ts` keeps equal
+to the installed production closure; the build ships their license texts (`THIRD_PARTY_LICENSES.txt`).
 
 | Package | Version | Notes |
 |---|---|---|
