@@ -1,6 +1,8 @@
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
+import { productionPackages, renderThirdPartyNotices } from "../../scripts/third-party-licenses.ts";
+import { BRANDING } from "../../src/config/branding";
 
 // OSS documentation and repository policies (I-29): the license, the links and commands the docs name, the
 // license table, and the statements the docs must make. Keeps the docs in step with the repository.
@@ -27,7 +29,6 @@ const TEMPLATES = [
   ".github/ISSUE_TEMPLATE/config.yml",
   ".github/ISSUE_TEMPLATE/bug_report.yml",
   ".github/ISSUE_TEMPLATE/feature_request.yml",
-  ".github/ISSUE_TEMPLATE/contact_request.yml",
 ];
 
 /** GitHub's heading anchor: lower case, punctuation dropped, spaces to hyphens. */
@@ -52,50 +53,64 @@ function links(source: string): string[] {
   return targets.filter((t) => !/^[a-z]+:/i.test(t));
 }
 
+/** The MIT License as published (opensource.org/license/mit), with the year and holder filled in. */
+const MIT_TEXT = `MIT License
+
+Copyright (c) <year> chatpop contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+`;
+
 describe("license (I-29)", () => {
-  it("is the MIT License for chatpop contributors, also in package.json", () => {
-    const license = read("LICENSE");
-    expect(license.startsWith("MIT License\n")).toBe(true);
-    expect(license).toMatch(/^Copyright \(c\) \d{4} chatpop contributors$/m);
-    expect(license).toContain('THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND');
+  it("is the standard MIT License for chatpop contributors, also in package.json", () => {
+    const license = read("LICENSE").replace(/^Copyright \(c\) \d{4} /m, "Copyright (c) <year> ");
+    expect(license).toBe(MIT_TEXT);
     expect(pkg.license).toBe("MIT");
   });
 
-  it("lists every bundled package with its installed version and license", () => {
+  it("lists exactly the production dependency closure, with installed versions and licenses", () => {
     const rows = [
-      ...read("docs/licenses.md").matchAll(
-        /^\| ([@\w/.-]+) \| ([\d.]+) \| ([\w.-]+) \| ([^|]*)\|/gm,
-      ),
+      ...read("docs/licenses.md").matchAll(/^\| ([@\w/.-]+) \| ([\d.]+) \| ([\w.-]+) \|/gm),
     ]
-      .map((m) => ({
-        name: m[1] as string,
-        version: m[2],
-        license: m[3],
-        via: (m[4] ?? "").trim(),
-      }))
-      .filter((row) => row.name !== "Package");
-    expect(rows.map((row) => row.name)).toEqual(
+      .map((m) => ({ name: m[1] as string, version: m[2] as string, license: m[3] as string }))
+      .filter((row) => row.name !== "Package")
+      .sort((a, b) => a.name.localeCompare(b.name));
+    const installed = productionPackages(ROOT).map(({ name, version, license }) => ({
+      name,
+      version,
+      license,
+    }));
+    expect(installed.map((p) => p.name)).toEqual(
       expect.arrayContaining(Object.keys(pkg.dependencies)),
     );
-    for (const row of rows) {
-      if (!row.via) expect(pkg.dependencies[row.name], row.name).toBe(row.version);
-      // pnpm layout: a transitive package sits next to the package that depends on it.
-      const base = row.via
-        ? join(
-            realpathSync(join(ROOT, "node_modules", row.via)),
-            ...row.via.split("/").map(() => ".."),
-          )
-        : join(ROOT, "node_modules");
-      const installed = JSON.parse(readFileSync(join(base, row.name, "package.json"), "utf8")) as {
-        version: string;
-        license: string;
-      };
-      expect({ name: row.name, version: installed.version, license: installed.license }).toEqual({
-        name: row.name,
-        version: row.version,
-        license: row.license,
-      });
+    expect(rows).toEqual(installed);
+  });
+
+  it("ships the full license text of every production dependency with the build", () => {
+    const packages = productionPackages(ROOT);
+    const notices = renderThirdPartyNotices(packages);
+    for (const p of packages) {
+      expect(p.licenseText, p.name).not.toBe("");
+      expect(notices).toContain(`${p.name} ${p.version} (${p.license})`);
+      expect(notices).toContain(p.licenseText);
     }
+    expect(read("vite.config.ts")).toContain("THIRD_PARTY_LICENSES.txt");
   });
 });
 
@@ -134,16 +149,44 @@ describe("repository policy files (I-29)", () => {
     expect(read("README.ja.md")).toContain(`Node.js ${minimum} 以上`);
   });
 
-  it("send vulnerabilities to private reporting only, like the security-review skill", () => {
-    const security = read("SECURITY.md");
-    expect(security).toContain("Report a vulnerability");
-    expect(security).toMatch(/never put vulnerability details in a public issue/i);
-    expect(read(".claude/skills/security-review/SKILL.md")).toContain("SECURITY.md");
+  it("send vulnerabilities to private reporting only, as the security-review skill does", () => {
+    const flat = (text: string) => text.replace(/\s+/g, " ");
+    const security = flat(read("SECURITY.md"));
+    const skill = flat(read(".claude/skills/security-review/SKILL.md"));
+    // One channel, named the same way in both.
+    for (const text of [security, skill]) {
+      expect(text).toContain("Private Vulnerability Reporting");
+      expect(text).toContain("Report a vulnerability");
+    }
+    expect(skill).toContain("`SECURITY.md`");
+    // Neither sends anyone to a public channel, not even without details, while private reporting is off.
+    expect(security).toContain("There is no other channel.");
+    expect(security).toContain(
+      "Do not open an issue, pull request or discussion about it, not even one without details",
+    );
+    expect(skill).toContain("Do not open a public issue for it, even a vague one");
+    // Apart from prohibitions ("Do not open …"), no sentence asks anyone to open an issue.
+    const instructions = security
+      .split(/(?<=\.) /)
+      .filter((sentence) => !/^(Do not|Never)\b/.test(sentence));
+    expect(
+      instructions.filter((sentence) => /\bopen an? [^.]*\b(issue|discussion)/i.test(sentence)),
+    ).toEqual([]);
+    expect(security).not.toMatch(/contact request/i);
+    expect(existsSync(join(ROOT, ".github/ISSUE_TEMPLATE/contact_request.yml"))).toBe(false);
+    // Enabling it is a pre-publication gate.
+    expect(security).toContain("pre-publication gate");
+    expect(skill).toContain("pre-publication gate");
+    expect(flat(read("docs/legal-review.md"))).toContain(
+      "the operator enables GitHub Private Vulnerability Reporting",
+    );
+    // The issue chooser points to SECURITY.md (works whether or not private reporting is on), in this repository.
     const config = read(".github/ISSUE_TEMPLATE/config.yml");
     expect(config).toContain("blank_issues_enabled: false");
-    expect(config).toContain("/security/advisories/new");
+    expect(config).not.toContain("/security/advisories");
+    expect(config).toContain(`${BRANDING.repositoryUrl}/blob/main/SECURITY.md`);
     for (const template of TEMPLATES.filter((t) => !t.endsWith("config.yml"))) {
-      expect(read(template), template).toMatch(/SECURITY\.md|private/i);
+      expect(read(template), template).toContain("SECURITY.md");
     }
   });
 });
@@ -161,9 +204,16 @@ describe("what the READMEs must say (I-29)", () => {
   });
 
   it("do not claim a public or deployed service", () => {
-    for (const doc of ["README.md", "README.ja.md"]) {
+    // Only links to these hosts: no deployment URL, workers.dev address or other environment in the docs.
+    const allowedHosts = new Set(["github.com", "localhost"]);
+    for (const doc of [...DOCS, ...TEMPLATES, "LICENSE"]) {
       const text = read(doc);
-      expect(text, doc).not.toMatch(/workers\.dev|https:\/\/chatpop\./);
+      expect(text, doc).not.toMatch(/workers\.dev/);
+      const hosts = [...text.matchAll(/\bhttps?:\/\/([\w.-]+)/g)].map((m) => m[1] as string);
+      expect(
+        hosts.filter((host) => !allowedHosts.has(host)),
+        doc,
+      ).toEqual([]);
     }
     expect(read("README.md")).toContain("There is no public chatpop service yet");
     expect(read("README.ja.md")).toContain("chatpop の公開サービスはまだ存在せず");

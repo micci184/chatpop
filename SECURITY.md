@@ -7,10 +7,13 @@ chatpop handles anonymous conversations between strangers, so we take reports se
 
 **Report privately. Never put vulnerability details in a public issue, pull request, discussion, commit or comment.**
 
-1. Use GitHub Private Vulnerability Reporting: open the repository's **Security** tab and choose
-   **Report a vulnerability**. Only you and the maintainers can read the report.
-2. If that button is not available, do not post details anywhere public. Open a **Private contact request** issue
-   (kind "Security") with no technical details at all, and a maintainer will arrange a private channel.
+Use GitHub Private Vulnerability Reporting: open the repository's **Security** tab and choose
+**Report a vulnerability**. Only you and the maintainers can read the report.
+
+**If there is no "Report a vulnerability" button**, private reporting is not open yet. The operator enables it before
+the project or any chatpop service is made public (a pre-publication gate). Until then, keep the finding to yourself
+and check back later. Do not open an issue, pull request or discussion about it, not even one without details, and do
+not post it anywhere else in public. There is no other channel.
 
 Include what you can: the affected file or endpoint, the impact, the steps or a proof of concept, and the commit you
 tested. Please keep the details private until a fix is released and the maintainers agree to disclosure.

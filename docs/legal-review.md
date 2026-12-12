@@ -96,3 +96,7 @@ When any of these behaviours changes, update the drafts and this table in the sa
 
 The pages must not be published as final while any placeholder remains: the draft notice is visible until then.
 Publishing the final texts, and the go-live decision, belong to the operator (I-35).
+
+Also a pre-publication gate (I-29): the operator enables GitHub Private Vulnerability Reporting on the repository,
+because `SECURITY.md` names it as the only way to report a vulnerability, and publishes the private contact for
+conduct reports that `CODE_OF_CONDUCT.md` announces.

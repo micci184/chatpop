@@ -4,6 +4,7 @@ import { cloudflare } from "@cloudflare/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
+import { productionPackages, renderThirdPartyNotices } from "./scripts/third-party-licenses.ts";
 import { BRANDING } from "./src/config/branding";
 import { injectBrandHead } from "./src/config/document-head";
 import { THEME } from "./src/config/theme";
@@ -30,6 +31,26 @@ function securityHeaders(): Plugin {
     generateBundle() {
       if (this.environment.name !== "client") return;
       this.emitFile({ type: "asset", fileName: "_headers", source: renderHeadersFile() });
+    },
+  };
+}
+
+/**
+ * Third-party license notices (I-29, docs/licenses.md): the build emits `THIRD_PARTY_LICENSES.txt` into the
+ * client output, with the license text of every production dependency, because minification drops the
+ * packages' own notices. It is served with the SPA like any static asset.
+ */
+function thirdPartyNotices(): Plugin {
+  return {
+    name: "chatpop:third-party-notices",
+    generateBundle() {
+      if (this.environment.name !== "client") return;
+      const root = fileURLToPath(new URL(".", import.meta.url));
+      this.emitFile({
+        type: "asset",
+        fileName: "THIRD_PARTY_LICENSES.txt",
+        source: renderThirdPartyNotices(productionPackages(root)),
+      });
     },
   };
 }
@@ -65,5 +86,12 @@ export default defineConfig(({ command }) => ({
   // Only the dev server's Worker may pick the relaxed policy (src/server/index.ts). Keyed on the command,
   // not on the mode or NODE_ENV, so no build can ever ship it.
   define: { __CHATPOP_DEV_SERVER__: JSON.stringify(command === "serve") },
-  plugins: [brandHead(), react(), tailwindcss(), cloudflare(), securityHeaders()],
+  plugins: [
+    brandHead(),
+    react(),
+    tailwindcss(),
+    cloudflare(),
+    securityHeaders(),
+    thirdPartyNotices(),
+  ],
 }));

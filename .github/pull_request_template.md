@@ -15,3 +15,4 @@ Closes #
 - [ ] No message bodies, tokens, cookies, secrets or raw IPs are logged or stored
 - [ ] Docs and Agent Skills (`.claude/skills`) are updated if commands, settings or behaviour changed
 - [ ] New or upgraded dependencies are pinned and recorded with their reason and license in `docs/dependencies.md`
+      (production dependencies also in `docs/licenses.md`)

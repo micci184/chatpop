@@ -96,6 +96,7 @@ rule fires.
   load against a deployed environment; operations and the emergency stop: `docs/operations.md`.
 - This repository is public: no secrets, environment identifiers or vulnerability details in issues, PRs or commits.
   Vulnerabilities are reported privately (`SECURITY.md`).
-- Dependencies are pinned to exact versions; record the reason when adding or upgrading one (`docs/dependencies.md`),
-  and add production dependencies to `docs/licenses.md`.
+- Dependencies are pinned to exact versions. Record the version, reason and license of every new or upgraded one in
+  `docs/dependencies.md`; production dependencies (and the ones they bring) also go in the `docs/licenses.md` table,
+  which `tests/unit/oss-docs.test.ts` keeps equal to the installed production closure.
 - Design: follow plan §8 (Soft Pop). No black outlines, italics, hard shadows or neo-brutalism; colors only via CSS custom properties.

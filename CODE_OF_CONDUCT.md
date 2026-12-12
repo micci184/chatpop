@@ -21,9 +21,10 @@ run by the project.
 
 ## Reporting
 
-If you experience or witness unacceptable behaviour, tell the maintainers privately. Until the project lists a
-dedicated contact here, open a **Private contact request** issue (kind "Code of conduct") with no details (no names,
-no quotes), and a maintainer will arrange a private channel. Reports are handled confidentially.
+If you experience or witness unacceptable behaviour, do not argue it out in public threads. Use GitHub's built-in
+**Report content** on the comment, issue or pull request; it is private and reaches GitHub's moderation. The
+maintainers publish a private contact for conduct reports here before the project opens to contributions. Reports
+are handled confidentially.
 
 ## Enforcement
 

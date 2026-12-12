@@ -49,8 +49,9 @@ These are enforced in review (and partly by tests). The full list is in [AGENTS.
   `wrangler.jsonc` or a commit.
 - **Public repository.** No secrets, environment identifiers (account ids, hostnames, real sitekeys) or vulnerability
   details in issues, pull requests or commits.
-- **Dependencies** are pinned to exact versions; record the reason for adding or upgrading one in
-  [docs/dependencies.md](docs/dependencies.md), including its license.
+- **Dependencies** are pinned to exact versions. Record the version, reason and license of every new or upgraded one
+  in [docs/dependencies.md](docs/dependencies.md); production dependencies (and the production dependencies they
+  bring) also go in the table in [docs/licenses.md](docs/licenses.md), which a test keeps complete.
 - **Design** follows the Soft Pop rules (plan §8, [docs/design-tokens.md](docs/design-tokens.md)): colors only through
   CSS custom properties; no black outlines, italics, hard shadows or neo-brutalism. Do not replace the logo without
   review.
