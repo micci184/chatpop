@@ -37,6 +37,24 @@ export const problemMessage: Localized<Record<DraftProblem, string>> = {
       "It contains characters that can't be sent (such as control characters or text-direction marks).",
     invisible: "Please enter some visible characters.",
   },
+  ko: {
+    too_long: `${LIMITS.messageMaxCodePoints}자 이내로 입력해 주세요.`,
+    too_many_lines: `줄바꿈은 ${LIMITS.messageMaxLineBreaks}번까지 가능합니다.`,
+    forbidden_char: "보낼 수 없는 문자(제어 문자, 글자 방향을 바꾸는 기호 등)가 포함되어 있습니다.",
+    invisible: "화면에 보이는 문자를 입력해 주세요.",
+  },
+  "zh-Hans": {
+    too_long: `请输入 ${LIMITS.messageMaxCodePoints} 个字符以内。`,
+    too_many_lines: `最多可换行 ${LIMITS.messageMaxLineBreaks} 次。`,
+    forbidden_char: "包含无法发送的字符（如控制字符或改变文字方向的符号）。",
+    invisible: "请输入可显示的字符。",
+  },
+  "zh-Hant": {
+    too_long: `請輸入 ${LIMITS.messageMaxCodePoints} 個字元以內。`,
+    too_many_lines: `最多可換行 ${LIMITS.messageMaxLineBreaks} 次。`,
+    forbidden_char: "包含無法傳送的字元（例如控制字元或改變文字方向的符號）。",
+    invisible: "請輸入可顯示的字元。",
+  },
 };
 
 /** Check a draft with the same rules the server applies (`findTextProblem`, docs/protocol.md §3). */

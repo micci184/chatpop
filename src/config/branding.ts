@@ -35,6 +35,10 @@ export const BrandingSchema = z.strictObject({
   tagline: PlainText(80),
   /** Japanese tagline. */
   taglineJa: PlainText(80),
+  /** Korean, Simplified Chinese and Traditional Chinese taglines (I18N-02). */
+  taglineKo: PlainText(80),
+  taglineZhHans: PlainText(80),
+  taglineZhHant: PlainText(80),
   /** `<meta name="description">`. */
   description: PlainText(160),
   /** Public source repository (the "source code" link on the landing page). */
@@ -66,6 +70,9 @@ export const BRANDING = defineBranding({
   name: "chatpop",
   tagline: "No names. Just vibes.",
   taglineJa: "知らない誰かと、ちょっとだけ。",
+  taglineKo: "모르는 누군가와, 잠깐만.",
+  taglineZhHans: "和陌生人，聊一会儿。",
+  taglineZhHant: "和陌生人，聊一下下。",
   description: "知らない誰かと、ちょっとだけ。登録不要・無料・広告なしの匿名ランダムチャット。",
   repositoryUrl: "https://github.com/micci184/chatpop",
   logo: { src: "/assets/logo.svg", width: 1813, height: 488 },

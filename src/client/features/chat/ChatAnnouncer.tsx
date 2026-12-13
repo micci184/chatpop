@@ -26,6 +26,21 @@ export const ANNOUNCER_COPY: Localized<{
     many: (count, latest) => `${count} messages from them. Latest: ${latest}`,
     failed: "Your message couldn't be sent.",
   },
+  ko: {
+    partner: (text) => `상대: ${text}`,
+    many: (count, latest) => `상대에게서 메시지 ${count}개. 최신: ${latest}`,
+    failed: "메시지를 보내지 못했습니다.",
+  },
+  "zh-Hans": {
+    partner: (text) => `对方：${text}`,
+    many: (count, latest) => `对方发来 ${count} 条消息。最新：${latest}`,
+    failed: "消息发送失败。",
+  },
+  "zh-Hant": {
+    partner: (text) => `對方：${text}`,
+    many: (count, latest) => `對方傳來 ${count} 則訊息。最新：${latest}`,
+    failed: "訊息傳送失敗。",
+  },
 };
 
 interface Announcement {

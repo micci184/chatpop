@@ -33,6 +33,27 @@ export const COMPOSER_COPY: Localized<{
     hintEnterSends: "Enter sends; Shift+Enter adds a line break.",
     hintButtonSends: "The return key adds a line break; the send button sends.",
   },
+  ko: {
+    label: "메시지",
+    placeholder: "메시지 입력",
+    send: "보내기",
+    hintEnterSends: "Enter로 보내고, Shift+Enter로 줄을 바꿉니다.",
+    hintButtonSends: "줄바꿈 키로 줄을 바꾸고, 보내기 버튼으로 보냅니다.",
+  },
+  "zh-Hans": {
+    label: "消息",
+    placeholder: "输入消息",
+    send: "发送",
+    hintEnterSends: "按 Enter 发送，Shift+Enter 换行。",
+    hintButtonSends: "换行键换行，点发送按钮发送。",
+  },
+  "zh-Hant": {
+    label: "訊息",
+    placeholder: "輸入訊息",
+    send: "傳送",
+    hintEnterSends: "按 Enter 傳送，Shift+Enter 換行。",
+    hintButtonSends: "換行鍵換行，按傳送按鈕傳送。",
+  },
 };
 
 /** The counter appears once a draft uses this share of the length limit. */

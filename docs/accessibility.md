@@ -112,7 +112,7 @@ Not verified: VoiceOver / TalkBack / NVDA in a real browser, iOS Safari and Andr
 
 ### Screen readers
 
-- [x] `<html lang>` follows the display language (`ja` / `en` today; `ko`, `zh-Hans`, `zh-Hant` once shipped), from a manual switch on the landing page or, on a first visit, the browser's languages; the legal texts, which are Japanese only, keep `lang="ja"`.
+- [x] `<html lang>` follows the display language (`ja`, `en`, `ko`, `zh-Hans`, `zh-Hant`), from a manual switch on the landing page (a native select whose options carry their own `lang`) or, on a first visit, the browser's languages; the legal texts, which are Japanese only, keep `lang="ja"`.
 - [x] One `<h1>` per screen (landing: the logo, alt "chatpop"); `<main>` on every screen; landing and legal pages
   also have a header / footer, the footer links a labelled `<nav>`.
 - [x] Document title per screen: "chatpop" (landing), "<screen> | chatpop" elsewhere; the waiting title follows its

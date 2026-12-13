@@ -27,18 +27,51 @@ export const SUBDIVISION_TYPE_LABELS: Localized<Record<SubdivisionType, string>>
     country: "Nation",
     community: "Autonomous community",
   },
+  ko: {
+    prefecture: "도도부현",
+    state: "주",
+    province: "성·주",
+    region: "지역",
+    county: "현·시",
+    country: "구성국",
+    community: "자치 지방",
+  },
+  "zh-Hans": {
+    prefecture: "都道府县",
+    state: "州",
+    province: "省",
+    region: "地区",
+    county: "县市",
+    country: "构成国",
+    community: "自治区",
+  },
+  "zh-Hant": {
+    prefecture: "都道府縣",
+    state: "州",
+    province: "省",
+    region: "地區",
+    county: "縣市",
+    country: "構成國",
+    community: "自治區",
+  },
 };
 
 /** Where a country's own word fits better than its type's generic one. */
 export const SUBDIVISION_LABEL_OVERRIDES: Localized<Readonly<Record<string, string>>> = {
   ja: { KR: "市・道", CN: "省・自治区・直轄市", US: "州・特別区" },
   en: { KR: "Province / city", CN: "Province / municipality", US: "State" },
+  ko: { KR: "시·도", CN: "성·자치구·직할시", US: "주·특별구" },
+  "zh-Hans": { KR: "道/市", CN: "省/自治区/直辖市", US: "州/特区" },
+  "zh-Hant": { KR: "道/市", CN: "省/自治區/直轄市", US: "州/特區" },
 };
 
 /** The field's label before a country is chosen. */
 export const SUBDIVISION_LABEL_GENERIC: Localized<string> = {
   ja: "都道府県・州など",
   en: "State / province",
+  ko: "시·도·주 등",
+  "zh-Hans": "省/州等",
+  "zh-Hant": "省/州等",
 };
 
 export function subdivisionFieldLabel(country: string, locale: Locale): string {

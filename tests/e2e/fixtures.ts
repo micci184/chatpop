@@ -160,12 +160,15 @@ export class User {
   }
 }
 
-export const test = base.extend<{ newUser: (name: string) => Promise<User> }>({
+export const test = base.extend<{
+  /** A user in its own browser context; `locale` sets the browser's language (default ja-JP). */
+  newUser: (name: string, options?: { locale?: string }) => Promise<User>;
+}>({
   newUser: async ({ browser }: { browser: Browser }, use) => {
     const contexts: BrowserContext[] = [];
     const blocked: string[] = [];
-    await use(async (name) => {
-      const context = await browser.newContext();
+    await use(async (name, options = {}) => {
+      const context = await browser.newContext(options.locale ? { locale: options.locale } : {});
       contexts.push(context);
       await isolate(context, blocked);
       const page = await context.newPage();
