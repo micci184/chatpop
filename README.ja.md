@@ -73,6 +73,7 @@ pnpm dev
 | 型チェック | `pnpm typecheck` |
 | ユニット・コンポーネント・Workers 統合テスト | `pnpm test` |
 | E2E テスト（初回のみ: `pnpm exec playwright install chromium`） | `pnpm test:e2e` |
+| 同じ E2E テストを Safari のエンジン WebKit で（任意。初回のみ: `pnpm exec playwright install webkit`） | `pnpm test:e2e:webkit` |
 | デプロイ設定のチェック（値は表示しない） | `pnpm check:deploy` |
 | ビルド | `pnpm build` |
 
@@ -100,7 +101,11 @@ CI はすべてのプルリクエストでこれらを実行します。各テ�
 | 脅威モデル | [docs/threat-model.md](docs/threat-model.md) |
 | セキュリティヘッダー | [docs/security-headers.md](docs/security-headers.md) |
 | アクセシビリティ | [docs/accessibility.md](docs/accessibility.md) |
-| デザイントークン | [docs/design-tokens.md](docs/design-tokens.md) |
+| デザインガイドラインとトークン | [docs/design-guidelines.md](docs/design-guidelines.md)、[docs/design-tokens.md](docs/design-tokens.md) |
+| 表示言語と翻訳 | [docs/i18n.md](docs/i18n.md) |
+| 国・地域のデータ | [docs/geo-data.md](docs/geo-data.md) |
+| 機能の計画: プロフィール・地域・言語・オンライン人数・次の相手、POP Reactions（日本語） | [docs/feature-expansion-plan.md](docs/feature-expansion-plan.md)、[docs/pop-reactions-plan.md](docs/pop-reactions-plan.md) |
+| 時間制限つきチャット（保留中、初回リリースには含めない） | [docs/timed-chat.md](docs/timed-chat.md) |
 | 依存関係と固定の理由 | [docs/dependencies.md](docs/dependencies.md) |
 | サードパーティのライセンス | [docs/licenses.md](docs/licenses.md) |
 | 計画とロードマップ（日本語） | [docs/implementation-plan.md](docs/implementation-plan.md) |
