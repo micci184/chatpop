@@ -17,8 +17,8 @@ import type { ServerEvent } from "../../../src/shared/types";
 // leak from one test into another. The Worker route in front of it is covered by websocket.test.ts.
 
 const TEST_SECRET = "integration-test-session-secret-0123456789";
-const JOIN = '{"v":7,"type":"queue.join"}';
-const CANCEL = '{"v":7,"type":"queue.cancel"}';
+const JOIN = '{"v":8,"type":"queue.join"}';
+const CANCEL = '{"v":8,"type":"queue.cancel"}';
 
 type Stub = DurableObjectStub<MatchingCoordinator>;
 
@@ -194,7 +194,7 @@ describe("matchmaking over real sockets", () => {
     await expectWaiting(a);
     a.send(JOIN);
     expect(await a.next()).toEqual({
-      v: 7,
+      v: 8,
       type: "error",
       code: "invalid_state",
       fatal: false,
@@ -210,7 +210,7 @@ describe("matchmaking over real sockets", () => {
     a.send(JOIN);
     await expectWaiting(a);
     a.send(CANCEL);
-    expect(await a.next()).toEqual({ v: 7, type: "queue.left", reason: "cancelled" });
+    expect(await a.next()).toEqual({ v: 8, type: "queue.left", reason: "cancelled" });
     expect(await attachment(stub, a)).toMatchObject({
       state: "IDLE",
       waitingSince: null,
@@ -230,7 +230,7 @@ describe("matchmaking over real sockets", () => {
     await pair(a, b);
     a.send(CANCEL);
     expect(await a.next()).toEqual({
-      v: 7,
+      v: 8,
       type: "error",
       code: "invalid_state",
       fatal: false,
@@ -268,7 +268,7 @@ describe("matchmaking over real sockets", () => {
     await a.close();
 
     expect(await b.next()).toEqual({
-      v: 7,
+      v: 8,
       type: "chat.ended",
       matchId,
       reason: "partner_disconnected",
@@ -283,9 +283,9 @@ describe("matchmaking over real sockets", () => {
     });
 
     // The dead match id is stale for chat events; the partner may search again.
-    b.send(JSON.stringify({ v: 7, type: "chat.send", matchId, clientMsgId: "m1", text: "hi" }));
+    b.send(JSON.stringify({ v: 8, type: "chat.send", matchId, clientMsgId: "m1", text: "hi" }));
     expect(await b.next()).toEqual({
-      v: 7,
+      v: 8,
       type: "error",
       code: "stale_match",
       fatal: false,
@@ -307,9 +307,9 @@ describe("matchmaking over real sockets", () => {
     const b = await connect(stub);
     await pair(a, b);
     const other = "6f1c1e4e-8f0e-4b8e-9a51-1f2d3c4b5a69";
-    a.send(JSON.stringify({ v: 7, type: "chat.leave", matchId: other }));
+    a.send(JSON.stringify({ v: 8, type: "chat.leave", matchId: other }));
     expect(await a.next()).toEqual({
-      v: 7,
+      v: 8,
       type: "error",
       code: "stale_match",
       fatal: false,
@@ -328,7 +328,7 @@ describe("matchmaking over real sockets", () => {
     const a2 = await connect(stub, a.session);
     expect(await a.next()).toMatchObject({ type: "error", code: "session_replaced" });
     expect(await b.next()).toEqual({
-      v: 7,
+      v: 8,
       type: "chat.ended",
       matchId,
       reason: "partner_disconnected",
@@ -451,7 +451,7 @@ describe("hibernation restore", () => {
     // The restored pair: closing a still ends b's chat.
     await a.close();
     expect(await b.next()).toEqual({
-      v: 7,
+      v: 8,
       type: "chat.ended",
       matchId,
       reason: "partner_disconnected",
@@ -472,7 +472,7 @@ describe("hibernation restore", () => {
     });
 
     expect(await b.next()).toEqual({
-      v: 7,
+      v: 8,
       type: "chat.ended",
       matchId,
       reason: "partner_disconnected",
@@ -499,7 +499,7 @@ describe("hibernation restore", () => {
 
     for (const client of [a, b]) {
       expect(await client.next()).toEqual({
-        v: 7,
+        v: 8,
         type: "chat.ended",
         matchId,
         reason: "partner_disconnected",
@@ -521,7 +521,7 @@ describe("hibernation restore", () => {
       instance.restoreConnections();
     });
     expect(await b.next()).toEqual({
-      v: 7,
+      v: 8,
       type: "chat.ended",
       matchId,
       reason: "partner_disconnected",
@@ -548,7 +548,7 @@ describe("hibernation restore", () => {
       new MatchingCoordinator(state, env);
     });
     expect(await b.next()).toEqual({
-      v: 7,
+      v: 8,
       type: "chat.ended",
       matchId,
       reason: "partner_disconnected",

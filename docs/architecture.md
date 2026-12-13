@@ -162,7 +162,6 @@ Every end of a chat is one pure transition, `endChat(state, key, { self, partner
 | Close, error, `session_replaced`, `session_expired` (alarm or frame), invalid attachment | `removeConnection` (DO `endConnection`) | — (connection gone) | `chat.ended{partner_disconnected}` |
 | Broken pair found at restore | `restore` | each remaining side: `chat.ended{partner_disconnected}` | |
 | `chat.block` during a chat (I-21) | `endChat` | `chat.ended{blocked}`, then `chat.blocked` | `chat.ended{partner_left}` |
-| `endsAt` reached (TIMER-02; alarm or any frame) | `expireChats` | `chat.ended{expired}` | `chat.ended{expired}` |
 
 - **No half-commits.** `apply` writes every changed attachment before it adopts the new state and sends. A socket
   whose attachment cannot be read or written gets none of the transition's events and is ended at once (`4500`), so
@@ -223,32 +222,29 @@ requests. Client controls and animations: #83; design: [pop-reactions-plan.md](p
 A Durable Object has exactly one alarm, so every deadline is multiplexed into it. `src/server/matching/expiry.ts`
 holds the pure parts, with the clock passed in: `expireWaiters(state, now)` (every `WAITING` connection with
 `queueExpiresAt <= now` → `IDLE` + `queue.left{expired}`) and `nextDeadline(sessionExpiries, state)` (the earliest
-session expiry of the live connections, `queueExpiresAt` of the waiters or `endsAt` of the chats in `state`);
-`expireChats(state, now)` in `engine.ts` ends every pair with `endsAt <= now` (TIMER-02).
+session expiry of the live connections or `queueExpiresAt` of the waiters in `state`).
 
 - **One alarm, always the earliest deadline.** The DO re-arms the alarm after every accept, close, error, alarm run
   and every frame that changed matching state (relaying changes none, so `chat.send` does not touch storage). Each
   deadline comes from the source its expiry step reads: session expiries from the live attachments (which the alarm
-  walks), queue deadlines from the in-memory queue (which `expireWaiters` walks) and chat ends from the in-memory
-  pairs (which `expireChats` walks), so a run always clears what armed it. Memory is rebuilt from the attachments
-  after hibernation, so a restored waiter keeps its `queueExpiresAt`, a restored pair its `endsAt` (both sides must
-  hold the same value, or the pair is ended as broken), and the stored alarm stays valid. A deadline still due right after a run can only be a broken invariant: it is pushed
+  walks), queue deadlines from the in-memory queue (which `expireWaiters` walks), so a run always clears what armed
+  it. Memory is rebuilt from the attachments after hibernation, so a restored waiter keeps its `queueExpiresAt` and
+  the stored alarm stays valid. A deadline still due right after a run can only be a broken invariant: it is pushed
   back by `OVERDUE_RETRY_MS` (1 s) and logged by category, never re-armed in the past (no busy loop).
 - **An alarm run** handles what is due at that moment, in order: (1) sessions past `sessionExpiresAt` are ended in
   every state with `error{session_expired, fatal}` + close `4401` (a waiter leaves the queue without `queue.left`; a
   chat ends with the partner's `chat.ended{partner_disconnected}`; an `ENDED` side's `lastMatchId` /
   `lastPartnerSessionId` go with its record, and the socket's attachment becomes the ended marker); (2) records memory
   still holds for a socket that is not live (not `OPEN`, ended or unreadable) are swept like a lost connection, so a
-  missed close event cannot leave an orphaned queue entry or half pair; (3) chats past `endsAt` end with
-  `chat.ended{expired}` on both sides; (4) expired waiters get `queue.left{expired}`; (5) saved limit state past
-  `purge_at` and blocks and reports past `expires_at` are deleted.
+  missed close event cannot leave an orphaned queue entry or half pair; (3) expired waiters get `queue.left{expired}`;
+  (4) saved limit state past `purge_at` and blocks and reports past `expires_at` are deleted.
   A late, early or repeated alarm is harmless: what is not due stays, what was handled is no longer due.
-- **Frames check too.** Every frame first ends its own connection if its session expired, expires every due waiter and
-  ends every chat past `endsAt`, so answers never depend on alarm timing: nothing is relayed at or after `endsAt`, an expired waiter is never matched (selection also skips it) or counted
+- **Frames check too.** Every frame first ends its own connection if its session expired and expires every due waiter,
+  so answers never depend on alarm timing: an expired waiter is never matched (selection also skips it) or counted
   toward `queue_full`, and a `queue.cancel` crossing the timeout gets `queue.left{expired}` then `invalid_state`.
 - **Nothing else grows.** All server state is per connection (memory + attachment) and goes with the connection,
   except saved per-session limit state (`session_limits`, I-20) and the `blocks` / `reports` tables (I-21), all
-  bounded. Their deadlines (`purge_at`, `expires_at`) are multiplexed into the same alarm and purged by it (step 5).
+  bounded. Their deadlines (`purge_at`, `expires_at`) are multiplexed into the same alarm and purged by it (step 4).
   A queue expiry counts as leaving the queue for the requeue cooldown (`apply`).
 - **Not detected:** a client that vanished without the edge ever closing its socket. Heartbeats are auto-responded, so
   such a socket stays until the edge closes it or its session expires (24 h). Heartbeat-based sweeping

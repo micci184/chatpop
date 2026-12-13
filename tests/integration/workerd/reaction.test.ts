@@ -65,7 +65,7 @@ class TestClient {
   }
 
   chat(matchId: string, clientMsgId: string, text: string): void {
-    this.send(JSON.stringify({ v: 7, type: "chat.send", matchId, clientMsgId, text }));
+    this.send(JSON.stringify({ v: 8, type: "chat.send", matchId, clientMsgId, text }));
   }
 
   async close(): Promise<void> {
@@ -105,12 +105,12 @@ async function connect(stub: Stub, session?: Session): Promise<TestClient> {
 /** Give the DO a moment to deliver anything it might (wrongly) still send. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
 
-const JOIN = '{"v":7,"type":"queue.join"}';
+const JOIN = '{"v":8,"type":"queue.join"}';
 
 let reactions = 0;
 function react(client: TestClient, matchId: string, reaction = "pop"): string {
   const clientReactionId = `r-${++reactions}`;
-  client.send(JSON.stringify({ v: 7, type: "chat.react", matchId, clientReactionId, reaction }));
+  client.send(JSON.stringify({ v: 8, type: "chat.react", matchId, clientReactionId, reaction }));
   return clientReactionId;
 }
 
@@ -150,7 +150,7 @@ describe("POP reactions", () => {
     for (const reaction of REACTIONS) {
       const clientReactionId = react(a, matchId, reaction);
       const toB = await b.next();
-      expect(toB).toMatchObject({ v: 7, type: "chat.reaction", matchId, reaction });
+      expect(toB).toMatchObject({ v: 8, type: "chat.reaction", matchId, reaction });
       const { reactionId } = toB as { reactionId: string };
       expect(seen.has(reactionId)).toBe(false);
       seen.add(reactionId);
@@ -188,7 +188,7 @@ describe("POP reactions", () => {
     react(a, matchCD);
     expect(await a.next()).toMatchObject({ code: "stale_match", rejected: "chat.react" });
 
-    a.send(JSON.stringify({ v: 7, type: "chat.leave", matchId: matchAB }));
+    a.send(JSON.stringify({ v: 8, type: "chat.leave", matchId: matchAB }));
     expect(await a.next()).toMatchObject({ type: "chat.ended", reason: "left" });
     expect(await b.next()).toMatchObject({ type: "chat.ended", reason: "partner_left" });
     react(a, matchAB);
@@ -203,7 +203,7 @@ describe("POP reactions", () => {
     const stub = freshCoordinator();
     const [a, b] = [await connect(stub), await connect(stub)];
     const matchId = await pair(a, b);
-    a.send(JSON.stringify({ v: 7, type: "chat.block", matchId }));
+    a.send(JSON.stringify({ v: 8, type: "chat.block", matchId }));
     expect(await a.next()).toMatchObject({ type: "chat.ended", reason: "blocked" });
     expect(await a.next()).toMatchObject({ type: "chat.blocked" });
     expect(await b.next()).toMatchObject({ type: "chat.ended", reason: "partner_left" });
@@ -272,7 +272,7 @@ describe("POP reactions", () => {
     await settle();
     expect(b.frames).toEqual([]);
     // Messages keep their own limit.
-    a.send(JSON.stringify({ v: 7, type: "chat.send", matchId, clientMsgId: "m-1", text: "hi" }));
+    a.send(JSON.stringify({ v: 8, type: "chat.send", matchId, clientMsgId: "m-1", text: "hi" }));
     expect(await b.next()).toMatchObject({ type: "chat.message", text: "hi" });
     expect(await a.next()).toMatchObject({ type: "chat.ack", clientMsgId: "m-1" });
   });

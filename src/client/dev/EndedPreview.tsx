@@ -18,7 +18,7 @@ const REQUEUE: readonly RequeueStatus[] = ["ready", "cooldown", "joining"];
 /**
  * Dev-only preview of the end screen with mock acks (no network; I-18 / I-21 wire the real ones).
  * Open `/?gallery=ended` while running `pnpm dev`. Query options:
- * - `reason=left|partner_left|partner_disconnected|blocked|expired|connection_lost` (default `partner_left`),
+ * - `reason=left|partner_left|partner_disconnected|blocked|connection_lost` (default `partner_left`),
  * - `requeue=ready|cooldown|joining` pins "search again"; by default it cools down for
  *   `LIMITS.requeueCooldownMs` after load, like I-18 will do from the end time,
  * - `controls=0` hides the mock panel (for screenshots).

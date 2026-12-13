@@ -12,7 +12,7 @@ the block / report flows I-21.
 | View model | `src/client/features/chat/chatState.ts` | Pure reducer over protocol events (`chat.message`, `chat.ack`, `chat.typing`, `chat.ended`, `error`) and local intents (`send`, `retry`, `disconnected`, timers). |
 | Controller | `src/client/features/chat/useChatController.ts` | Owns the reducer and timers, builds client events (`chat.send`, `chat.typing`, `chat.leave`) and hands them to an injected `send(event)`. Mount one per match. |
 | Draft rules | `src/client/features/chat/draft.ts` | CRLF/CR → LF, trim, then the shared `findTextProblem` (docs/protocol.md §3) with Japanese error text. |
-| Parts | `ChatHeader`, `MessageList`, `Composer`, `ChatAnnouncer` | Top bar (partner, Next, remaining-time slot, ⋯ menu), conversation + scroll handling, input, screen-reader announcements. |
+| Parts | `ChatHeader`, `MessageList`, `Composer`, `ChatAnnouncer` | Top bar (partner, Next, ⋯ menu), conversation + scroll handling, input, screen-reader announcements. |
 | Dev preview | `src/client/dev/ChatPreview.tsx` | Mock server; open `/?gallery=chat` under `pnpm dev`. Text starting with `/fail` / `/rate` / `/end` is rejected with `internal_error` / `rate_limited` / `stale_match`. |
 
 Wiring (I-18): `src/client/features/session/ChatScreen.tsx` mounts `useChatController({ matchId, send })` with
@@ -35,8 +35,8 @@ transition) and renders `ChatPage`. A lost connection ends the chat: the client 
 
 ### Header (UI-08)
 
-One row, in reading and Tab order: the partner, **Next**, the remaining-time slot (TIMER-03, #103; empty and taking
-no space until then) and the ⋯ menu. Below 480 px it takes two rows: the partner and ⋯, then Next and the time.
+One row at every width, in reading and Tab order: the partner on the left, then **Next** and the ⋯ menu on the right.
+There is no clock or remaining time: timed chat is on hold ([timed-chat.md](timed-chat.md)).
 
 - **Partner:** the nickname (or "匿名の相手" / "Anonymous") as the `h1`, and below it what they shared: age group,
   the flag and the place (the subdivision's name in the viewer's language once its country's names load, otherwise

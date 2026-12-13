@@ -234,7 +234,6 @@ What generates billable usage, per chat (from the protocol):
 | Each message sent | — | 1 incoming WebSocket message (relay to the partner is outgoing) |
 | Typing | — | at most 1 incoming message per 2 s while typing |
 | Heartbeat | — | none: auto-responded without waking the object |
-| Timed chat (planned, docs/protocol.md §11) | — | an alarm re-arm when a chat starts, at each granted extension and at its end; no per-second work. Extension wishes: 1 incoming message each (rate-limited). Abandoned chats end after 5 min, so open connections and active duration go down |
 | Online count (`GET /api/online`, PRESENCE-01) | 1 per visitor request (answered from the edge cache) | at most 1 request per 30 s per location (cache miss); no timer, no storage |
 | Storage | — | a few rows per session (limit state; blocks and reports when used), purged by the alarm |
 

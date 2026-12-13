@@ -7,6 +7,10 @@
 対象: 居住地域（都道府県・州・省など）の選択、会話言語選択の廃止とマッチング改善、多言語UIの拡張、
 オンライン人数表示、時間限定チャット、双方同意による延長、POP Reactionsの5種類への拡張。
 
+**時間限定チャットと延長（§7・§8・§11.1、TIMER-01〜06）は保留（2026-12-13、運営者の判断）。** 初回リリースに含めず、
+Issue（#101〜#105、#120）は `status:on-hold` を付けて Open のまま残す。#102 で入れたサーバー側の期限切れは取り除いた。
+保留の理由・再検討の方針・合意済みの設計は [`docs/timed-chat.md`](timed-chat.md)。以下の該当箇所は当時の計画として残す。
+
 ## 0. 変わらない方針
 
 登録不要・匿名・完全非営利・無料・広告なし・テキストのみ・履歴の永続保存なし・OSS・外部サービス依存の最小化・
@@ -170,7 +174,9 @@
 総数だけ。一覧・ID・プロフィール・年代別・地域別・言語別の内訳は出さない。個人のオンライン状態を追跡する手段を作らない。
 少人数のとき（例: 1）に「誰かが待っている」ことが分かるのは仕様上許容する（§16で確認）。
 
-## 7. 時間限定チャット（TIMER-01〜03）
+## 7. 時間限定チャット（TIMER-01〜03）— 保留
+
+> 保留中（2026-12-13）。初回リリースに含めない。理由と再検討の方針は [`docs/timed-chat.md`](timed-chat.md)。
 
 ### 7.1 設定値（`LIMITS`、すべて検証つき）
 
@@ -205,7 +211,9 @@
 音・振動・モーダルで煽らない。スクリーンリーダーには毎秒読ませず、残り60秒（延長案内の表示時）と延長成立・終了時だけ
 `ChatAnnouncer`（polite）で知らせる。時間切れは既存の終了画面（理由「時間になりました」）で、通報・ブロック導線を維持する。
 
-## 8. 双方同意の延長（TIMER-04・05）
+## 8. 双方同意の延長（TIMER-04・05）— 保留
+
+> 保留中（2026-12-13）。§7 と同じ。
 
 ### 8.1 流れと非公開性
 
@@ -271,8 +279,8 @@ PRごとに `PROTOCOL_VERSION` を1つ上げる（公開前なので費用は小
 | REACT-05 | `reaction` に `laugh`・`celebrate` |
 | MATCH-01 | `profile.language` 削除、`queue.join.locale` 追加 |
 | GEO-02 | `profile.region` を全ISO 3166-1へ、`profile.subdivision` 追加 |
-| TIMER-02 | `match.found.endsAt`・`serverNow`、`chat.ended.reason: "expired"` |
-| TIMER-04 | `chat.extension.request / cancel / ack / granted` |
+| TIMER-02 | `match.found.endsAt`・`serverNow`、`chat.ended.reason: "expired"`（v7。保留に伴い v8 で取り除いた） |
+| TIMER-04 | `chat.extension.request / cancel / ack / granted`（保留、未実装） |
 | PRESENCE-01 | `GET /api/online`（HTTP。WebSocketの版は変えない） |
 
 共通: 厳密なZodスキーマ、セッション・現在のマッチ・送信権限の検証、配送先はサーバーが決める、終了済みマッチへの拒否、
@@ -283,7 +291,9 @@ PRごとに `PROTOCOL_VERSION` を1つ上げる（公開前なので費用は小
 共通: キーボード操作、フォーカス表示、スクリーンリーダー、名前、コントラスト、44pxのタップ領域、文字拡大、Reduced Motion、
 色だけに頼らない状態表示、ソフトウェアキーボード。
 
-### 11.1 時間制限と WCAG 2.2.1 Timing Adjustable
+### 11.1 時間制限と WCAG 2.2.1 Timing Adjustable — 保留
+
+> 時間制限そのものを保留したため、初回リリースのチャットに時間制限はない（2.2.1 の対象外）。以下は再開時の検討材料。
 
 2.2.1 は、利用者が時間制限を「解除」「調整（10倍以上）」「延長（20秒以上前の警告と簡単な操作、10回以上）」のいずれかで
 きることを求める。例外は「リアルタイムの事象」「本質的（essential）」「20時間以上」。
@@ -314,7 +324,7 @@ UI-08 の優先と同じ考え方）。詳細は追加Issue（TIMER-06）で決�
 |---|---|---|
 | プロフィール（ニックネーム・年代・国・区分） | 待機中の記録（メモリ＋アタッチメント） | マッチ成立・取消・待機期限で消える。保存・ログなし |
 | 表示言語（マッチング用） | 待機中の記録のみ | 同上。相手に渡さない |
-| `endsAt`・`extensionRound`・`extensionRequested` | チャット中の記録（アタッチメント） | チャット終了で消える。保存・ログなし |
+| `endsAt`・`extensionRound`・`extensionRequested`（保留、未実装） | チャット中の記録（アタッチメント） | チャット終了で消える。保存・ログなし |
 | オンライン人数 | DOのメモリ（数値1つ）、Workerのキャッシュ（30秒） | 揮発 |
 | リアクションの受理時刻 | 既存の `SessionLimitState` | 既存どおり |
 
@@ -324,7 +334,7 @@ UI-08 の優先と同じ考え方）。詳細は追加Issue（TIMER-06）で決�
 ## 13. コストと運用への影響
 
 - **追加インフラなし**（外部DB・KV・Queues・外部APIなし）。
-- 時間制限: チャット1件につきアラームの付け替えが成立時・延長時・終了時に数回。会話中の毎秒処理はない。
+- 時間制限（保留）: チャット1件につきアラームの付け替えが成立時・延長時・終了時に数回。会話中の毎秒処理はない。
   むしろ、放置されたチャットが5分で終わるため、接続数とDOの稼働時間は減る方向。
 - オンライン人数: `GET /api/online` はWorkerのキャッシュ（30秒）で吸収され、DOの起動は1データセンターあたり最大30秒に1回。
   Workers のリクエスト数はトップ画面の表示数＋60秒ごとの再取得分だけ増える。
@@ -332,13 +342,14 @@ UI-08 の優先と同じ考え方）。詳細は追加Issue（TIMER-06）で決�
 
 ## 14. Issue分割・依存関係・実装順序
 
-2026-12-13 に登録（Milestone「Chat Experience Expansion」。REACT-05 は「POP Reactions」）。
+2026-12-13 に登録（Milestone「Chat Experience Expansion」。REACT-05 は「POP Reactions」）。TIMER-01〜06 は同日、保留に伴い
+Milestone「Future: Timed Chat」へ移し、ラベル `status:on-hold` を付けた（Open のまま）。
 
 | 計画ID | Issue | タイトル | 依存 | 優先度 |
 |---|---|---|---|---|
 | REACT-05 | #92 | Expand POP reactions to five kinds | #82・#83（Closed） | P1 |
 | REACT-03 | #84 | Implement reaction accessibility and display preferences（5種類へ更新） | REACT-05 | P1 |
-| REACT-04 | #85 | Validate POP reactions and update documentation（5種類・期限切れ・延長との共存へ更新） | REACT-05、#84、TIMER-02、TIMER-04 | P1 |
+| REACT-04 | #85 | Validate POP reactions and update documentation（5種類へ更新。期限切れ・延長との共存は時間制限の保留に伴い対象外） | REACT-05、#84 | P1 |
 | MATCH-01 | #93 | Remove chat language selection and simplify matchmaking | #80（Closed） | P0 |
 | I18N-01 | #95 | Expand internationalization infrastructure | MATCH-01 | P0 |
 | GEO-01 | #94 | Add international country and subdivision dataset | — | P0 |
@@ -347,22 +358,22 @@ UI-08 の優先と同じ考え方）。詳細は追加Issue（TIMER-06）で決�
 | I18N-03 | #98 | Expand additional language support | I18N-02 | P2 |
 | PRESENCE-01 | #99 | Implement privacy-preserving online session aggregation | — | P0 |
 | PRESENCE-02 | #100 | Display online count on landing screen | PRESENCE-01、I18N-01 | P0 |
-| TIMER-01 | #101 | Design time-limited chat lifecycle and accessibility | — | P0 |
-| TIMER-02 | #102 | Implement server-authoritative chat expiration | TIMER-01 | P0 |
-| TIMER-03 | #103 | Implement countdown UI and expiration experience | TIMER-02、I18N-01 | P0 |
-| TIMER-04 | #104 | Implement mutual-consent chat time extension | TIMER-02 | P0 |
-| TIMER-05 | #105 | Implement extension controls and confirmation animation | TIMER-03、TIMER-04、REACT-05 | P0 |
-| TIMER-06 | #120 | Optional time limit on the top screen (WCAG 2.2.1)（2026-12-13 追加、#101 の判断） | TIMER-02、TIMER-03、TIMER-04 | P0 |
+| TIMER-01 | #101 | Design time-limited chat lifecycle and accessibility | — | P2（保留） |
+| TIMER-02 | #102 | Implement server-authoritative chat expiration | TIMER-01 | P2（保留） |
+| TIMER-03 | #103 | Implement countdown UI and expiration experience | TIMER-02、I18N-01 | P2（保留） |
+| TIMER-04 | #104 | Implement mutual-consent chat time extension | TIMER-02 | P2（保留） |
+| TIMER-05 | #105 | Implement extension controls and confirmation animation | TIMER-03、TIMER-04、REACT-05 | P2（保留） |
+| TIMER-06 | #120 | Optional time limit on the top screen (WCAG 2.2.1)（2026-12-13 追加、#101 の判断） | TIMER-02、TIMER-03、TIMER-04 | P2（保留） |
 | UI-08 | #113 | Redesign the chat header and add a Next-partner button（2026-12-13 追加） | GEO-02 | P0 |
-| QA-01 | #106 | Validate extended chat experience and update documentation | 上記すべて（I18N-03を除く）、#85 | P0 |
+| QA-01 | #106 | Validate extended chat experience and update documentation | 上記すべて（I18N-03 と保留中の TIMER-01〜06 を除く）、#85 | P0 |
 
 推奨順序（手戻りの少なさで並べた。依存のないものは並行可）:
 
 1. **REACT-05 → #84**（直前のPOP Reactions作業の続き。小さく閉じられる）
 2. **MATCH-01**（プロフィールとプロトコルの土台。後続の多言語・地域が依存）
-3. **I18N-01**、**GEO-01**（並行可） → **GEO-02** → **UI-08** → **I18N-02**（文言が出そろってから翻訳する。UI-08 のヘッダーに TIMER-03 の残り時間が入る）
+3. **I18N-01**、**GEO-01**（並行可） → **GEO-02** → **UI-08** → **I18N-02**（文言が出そろってから翻訳する）
 4. **PRESENCE-01 → PRESENCE-02**（独立しているので 2〜3 と並行可）
-5. **TIMER-01**（運営者判断を含む） → **TIMER-02** → **TIMER-03**・**TIMER-04**（並行可） → **TIMER-05** → **TIMER-06**（公開前に必須）
+5. ~~TIMER-01 → TIMER-02 → TIMER-03・TIMER-04 → TIMER-05 → TIMER-06~~（保留。再開する場合はこの順。[`docs/timed-chat.md`](timed-chat.md)）
 6. **#85**、**QA-01**
 7. #29〜#36（OSS・公開準備）。法務（#31）と本番準備（#32〜#34）は機能開発と並行して進められる。
 
@@ -372,20 +383,21 @@ UI-08 の優先と同じ考え方）。詳細は追加Issue（TIMER-06）で決�
 
 | 区分 | Issue |
 |---|---|
-| 初回リリースに必須（推奨） | REACT-05、#84、#85、MATCH-01、I18N-01、GEO-01、GEO-02、I18N-02、PRESENCE-01、PRESENCE-02、TIMER-01〜06、QA-01 |
+| 初回リリースに必須（推奨） | REACT-05、#84、#85、MATCH-01、I18N-01、GEO-01、GEO-02、I18N-02、PRESENCE-01、PRESENCE-02、UI-08、QA-01 |
 | リリース後でよい | I18N-03 |
+| 保留（初回リリースに含めない、2026-12-13） | TIMER-01〜06（#101〜#105、#120） |
 
 デモGIF（#30）は初回リリースに含めるUIの完成後（QA-01の後）に撮影する。#29・#35・#36 は QA-01 に依存させる。
-法務（#31）はプライバシーポリシーへの追記（地域の詳細、オンライン人数、時間制限、延長希望の扱い）を含める。
+法務（#31）はプライバシーポリシーへの追記（地域の詳細、オンライン人数）を含める。時間制限・延長希望の扱いは再開時に追加する。
 
 ## 16. 運営者の判断が必要な事項
 
 | 事項 | 推奨 | 代替 |
 |---|---|---|
-| 時間制限と WCAG 2.2.1（§11.1） | **決定（2026-12-13、#101）: 当面Cで実装し既知の制約として記録、公開前にBを追加（TIMER-06）** | A、またはCのまま公開 |
-| 延長回数の上限 | **決定（2026-12-13、#101）: 設けない**（セッション24時間で自然に上限） | 例: 合計60分まで |
+| 時間制限と WCAG 2.2.1（§11.1） | 当初の決定（#101）: 当面Cで実装し、公開前にBを追加（TIMER-06）。**時間制限の保留により未適用（2026-12-13）** | 再開時に改めて判断 |
+| 延長回数の上限 | 当初の決定（#101）: 設けない。**時間制限の保留により未適用** | 再開時に改めて判断 |
 | 未対応ブラウザ言語の既定 | 日本語（現状維持） | 英語 |
 | 韓国語・中国語の翻訳レビュー | ネイティブ話者のレビューを運営者が手配。未レビューの間はIssueに明記 | 未レビューのまま「β」と表示して公開 |
 | オンライン人数が少ないときの表示 | 実数を表示（0は0） | 例: 5未満は「少数」と表示 |
-| 初回リリースの範囲（§15） | 表のとおり。**時間制限・延長は v0.1.0 に含める（2026-12-13、#101 で決定）** | 時間制限・延長を次のリリースに回す |
-| プライバシーポリシー（#31） | 地域の詳細・人数・時間制限・延長の追記を法務レビューに含める | — |
+| 初回リリースの範囲（§15） | 表のとおり。**時間制限・延長は v0.1.0 に含めず保留（2026-12-13、運営者の判断。#101 の「含める」を変更）** | — |
+| プライバシーポリシー（#31） | 地域の詳細・人数の追記を法務レビューに含める（時間制限・延長は再開時） | — |

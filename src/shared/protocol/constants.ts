@@ -6,7 +6,7 @@
  * Protocol version carried as `v` in every frame and as `?v=` on the WebSocket URL.
  * Any change to the wire format (new event, new field, changed meaning) bumps it.
  */
-export const PROTOCOL_VERSION = 7 as const;
+export const PROTOCOL_VERSION = 8 as const;
 export type ProtocolVersion = typeof PROTOCOL_VERSION;
 
 /** Same-origin API paths. */

@@ -1,11 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  formatClock,
-  formatCount,
-  pluralCategory,
-  turnstileLanguage,
-} from "../../../src/client/i18n/format";
+import { formatCount, pluralCategory, turnstileLanguage } from "../../../src/client/i18n/format";
 import {
   DEFAULT_LOCALE,
   detectLocale,
@@ -151,18 +146,6 @@ describe("format helpers", () => {
     expect(pluralCategory(1, "en")).toBe("one");
     expect(pluralCategory(2, "en")).toBe("other");
     expect(pluralCategory(1, "ja")).toBe("other");
-  });
-
-  it("formats remaining time as m:ss, rounding up", () => {
-    expect(formatClock(300_000)).toBe("5:00");
-    expect(formatClock(272_000)).toBe("4:32");
-    expect(formatClock(271_001)).toBe("4:32");
-    expect(formatClock(5_000)).toBe("0:05");
-    expect(formatClock(1)).toBe("0:01");
-    expect(formatClock(0)).toBe("0:00");
-    expect(formatClock(-5)).toBe("0:00");
-    expect(formatClock(Number.NaN)).toBe("0:00");
-    expect(formatClock(720_000)).toBe("12:00");
   });
 
   it("maps display languages to Turnstile's codes", () => {

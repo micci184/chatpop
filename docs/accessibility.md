@@ -155,15 +155,9 @@ Not verified: VoiceOver / TalkBack / NVDA in a real browser, iOS Safari and Andr
 
 ## Known limits / not yet done
 
-- **Timed chat and WCAG 2.2.1 Timing Adjustable (decided in #101, not implemented yet):** chats will end after 5
-  minutes and can be extended by 5 minutes only when **both** people ask (docs/protocol.md §11). Because one person
-  cannot extend or turn off the limit alone, this does **not** meet 2.2.1, and no exception (real-time, essential,
-  over 20 hours) is claimed. Until the optional time limit (operator decision: option B, a separate issue, required
-  before the public launch) ships, this is a known limitation. What the design does meanwhile: the extension prompt
-  appears 60 s before the end (more than the 20 s 2.2.1 asks for a warning), one button, no limit on the number of
-  extensions; the remaining time is announced politely only when the prompt appears, when an extension is granted and
-  when the chat ends, never every second; nothing relies on color, flashing, sound or vibration. Conformance is not
-  claimed.
+- **Timed chat is on hold** (2026-12-13, [timed-chat.md](timed-chat.md)): chats have no time limit, so WCAG 2.2.1
+  Timing Adjustable does not apply to them. The analysis of a limit against 2.2.1 (#101, #120) is kept in
+  `docs/feature-expansion-plan.md` §11.1 for when the feature is reconsidered.
 
 - **Real devices and screen readers are not tested yet**: VoiceOver (iOS / macOS), TalkBack and NVDA need a manual
   pass, as do the iOS Safari soft-keyboard path (`visualViewport`) and landscape notch insets on a real iPhone. The

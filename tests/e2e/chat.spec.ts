@@ -86,6 +86,20 @@ test("a country and its subdivision reach the partner, named in the partner's la
   expect(await b.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
     true,
   );
+  // One row even at 320 px: the partner on the left, Next and ⋯ on the right of the same row.
+  const box = async (name: string) =>
+    (await b.page.getByRole("button", { name }).boundingBox()) ?? {
+      x: 0,
+      y: 0,
+      width: 0,
+      height: 0,
+    };
+  const partner = (await b.heading().boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
+  for (const name of ["次の相手をさがす", "メニュー"]) {
+    const button = await box(name);
+    expect(button.x).toBeGreaterThan(partner.x + partner.width - 1);
+    expect(button.y).toBeLessThan(partner.y + partner.height);
+  }
 });
 
 test("Next ends the chat for both and the Next side finds a new partner, by keyboard", async ({
@@ -185,7 +199,7 @@ test("opening chatpop in another tab of the same browser takes the session over"
   const ready = await tab.evaluate(
     () =>
       new Promise<string>((resolve, reject) => {
-        const ws = new WebSocket(`${location.origin.replace(/^http/, "ws")}/api/ws?v=7`);
+        const ws = new WebSocket(`${location.origin.replace(/^http/, "ws")}/api/ws?v=8`);
         ws.onmessage = (event) => resolve(JSON.parse(event.data as string).type as string);
         ws.onclose = (event) => reject(new Error(`closed ${event.code}`));
       }),

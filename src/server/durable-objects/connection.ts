@@ -57,7 +57,7 @@ export function parseConnectRequest(request: Request): Session | null {
 }
 
 /** Attachment format version; bump it when the shape changes so old sockets are recognised on restore. */
-export const ATTACHMENT_VERSION = 6;
+export const ATTACHMENT_VERSION = 7;
 
 /**
  * Everything the DO knows about one connection, stored with `serializeAttachment` on every change so it
@@ -92,8 +92,6 @@ export const ConnectionAttachmentSchema = z.strictObject({
    * else is eligible (UI-08).
    */
   previousPartnerSessionId: SessionIdSchema.nullable(),
-  /** When the chat ends, while `MATCHED` only; equal on both sides of a pair (TIMER-02). */
-  endsAt: TimestampSchema.nullable(),
   /** The session's rate-limit counters and requeue cooldown (I-20). */
   limits: SessionLimitStateSchema,
 });
@@ -105,21 +103,26 @@ export type ConnectionAttachment = z.infer<typeof ConnectionAttachmentSchema>;
  * are read as the current format instead of being closed with `4500`, so they end the normal way (their
  * old client gets `unsupported_version` and reloads).
  *
- * - v5: no `endsAt` (TIMER-02). A chat restored from it gets `endsAt: 0` on both sides (the same value,
- *   so the pair is kept), which has passed: it ends at once with `chat.ended{expired}`.
+ * - v6: the current fields plus `endsAt`, the end of a timed chat (TIMER-02, since deferred), which is
+ *   dropped: a chat restored from it simply goes on.
+ * - v5: the current fields.
  * - v4: no `previousPartnerSessionId` (UI-08).
  * - v3: no `locale`, and the profile may still hold the removed conversation `language` (MATCH-01),
  *   which is dropped.
  * - v2: no `profile` and no `locale`.
  */
-const AttachmentV5Schema = ConnectionAttachmentSchema.omit({ av: true, endsAt: true }).extend({
+const AttachmentV6Schema = ConnectionAttachmentSchema.omit({ av: true }).extend({
+  av: z.literal(6),
+  endsAt: TimestampSchema.nullable(),
+});
+
+const AttachmentV5Schema = ConnectionAttachmentSchema.omit({ av: true }).extend({
   av: z.literal(5),
 });
 
 const AttachmentV4Schema = ConnectionAttachmentSchema.omit({
   av: true,
   previousPartnerSessionId: true,
-  endsAt: true,
 }).extend({
   av: z.literal(4),
 });
@@ -129,7 +132,6 @@ const AttachmentV3Schema = ConnectionAttachmentSchema.omit({
   profile: true,
   locale: true,
   previousPartnerSessionId: true,
-  endsAt: true,
 }).extend({
   av: z.literal(3),
   profile: ProfileObjectSchema.extend({ language: z.string().optional() }).nullable(),
@@ -140,7 +142,6 @@ const AttachmentV2Schema = ConnectionAttachmentSchema.omit({
   profile: true,
   locale: true,
   previousPartnerSessionId: true,
-  endsAt: true,
 }).extend({
   av: z.literal(2),
 });
@@ -148,33 +149,24 @@ const AttachmentV2Schema = ConnectionAttachmentSchema.omit({
 function isEndedLegacy(raw: unknown): boolean {
   return z
     .strictObject({
-      av: z.union([z.literal(2), z.literal(3), z.literal(4), z.literal(5)]),
+      av: z.union([z.literal(2), z.literal(3), z.literal(4), z.literal(5), z.literal(6)]),
       ended: z.literal(true),
     })
     .safeParse(raw).success;
 }
 
-/** `endsAt` for a record from a format without it: `0` (long past) while `MATCHED`, else none. */
-function legacyEndsAt(state: ConnectionAttachment["state"]): number | null {
-  return state === "MATCHED" ? 0 : null;
-}
-
 function upgradeAttachment(raw: unknown): ConnectionAttachment | null {
   const current = ConnectionAttachmentSchema.safeParse(raw);
   if (current.success) return current.data;
+  const v6 = AttachmentV6Schema.safeParse(raw);
+  if (v6.success) {
+    const { endsAt: _dropped, ...rest } = v6.data;
+    return { ...rest, av: ATTACHMENT_VERSION };
+  }
   const v5 = AttachmentV5Schema.safeParse(raw);
-  if (v5.success) {
-    return { ...v5.data, av: ATTACHMENT_VERSION, endsAt: legacyEndsAt(v5.data.state) };
-  }
+  if (v5.success) return { ...v5.data, av: ATTACHMENT_VERSION };
   const v4 = AttachmentV4Schema.safeParse(raw);
-  if (v4.success) {
-    return {
-      ...v4.data,
-      av: ATTACHMENT_VERSION,
-      previousPartnerSessionId: null,
-      endsAt: legacyEndsAt(v4.data.state),
-    };
-  }
+  if (v4.success) return { ...v4.data, av: ATTACHMENT_VERSION, previousPartnerSessionId: null };
   const v3 = AttachmentV3Schema.safeParse(raw);
   if (v3.success) {
     const { profile, ...rest } = v3.data;
@@ -189,7 +181,6 @@ function upgradeAttachment(raw: unknown): ConnectionAttachment | null {
       profile: kept,
       locale: null,
       previousPartnerSessionId: null,
-      endsAt: legacyEndsAt(rest.state),
     };
   }
   const v2 = AttachmentV2Schema.safeParse(raw);
@@ -200,7 +191,6 @@ function upgradeAttachment(raw: unknown): ConnectionAttachment | null {
         profile: null,
         locale: null,
         previousPartnerSessionId: null,
-        endsAt: legacyEndsAt(v2.data.state),
       }
     : null;
 }
@@ -224,7 +214,6 @@ export function newAttachment(session: Session, limits = emptyLimitState()): Con
     profile: null,
     locale: null,
     previousPartnerSessionId: null,
-    endsAt: null,
     limits,
   };
 }

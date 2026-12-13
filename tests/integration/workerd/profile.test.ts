@@ -66,7 +66,7 @@ class TestClient {
   }
 
   chat(matchId: string, clientMsgId: string, text: string): void {
-    this.send(JSON.stringify({ v: 7, type: "chat.send", matchId, clientMsgId, text }));
+    this.send(JSON.stringify({ v: 8, type: "chat.send", matchId, clientMsgId, text }));
   }
 
   async close(): Promise<void> {
@@ -108,7 +108,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
 
 const join = (profile?: object, locale?: string) =>
   JSON.stringify({
-    v: 7,
+    v: 8,
     type: "queue.join",
     ...(profile && { profile }),
     ...(locale && { locale }),
@@ -295,7 +295,6 @@ describe("profile", () => {
           profile: null,
           locale: null,
           previousPartnerSessionId: null,
-          endsAt: null,
         });
       }
       server.serializeAttachment({ av: 2, ended: true });
@@ -334,7 +333,6 @@ describe("profile", () => {
           profile: { nickname: "そら" },
           locale: null,
           previousPartnerSessionId: null,
-          endsAt: null,
         });
       }
       server.serializeAttachment({ av: 3, ended: true });
@@ -372,7 +370,6 @@ describe("profile", () => {
           ...v4,
           av: ATTACHMENT_VERSION,
           previousPartnerSessionId: null,
-          endsAt: null,
         });
       }
       server.serializeAttachment({ av: 4, ended: true });
@@ -381,11 +378,11 @@ describe("profile", () => {
     });
   });
 
-  it("reads a v5 attachment after a deploy; a chat from it has an end time already past", async () => {
+  it("reads v5 and v6 attachments after a deploy; v6's chat end time is dropped and the chat goes on", async () => {
     const stub = freshCoordinator();
     await runInDurableObject(stub, (_instance, state) => {
       const [, server] = Object.values(new WebSocketPair()) as [WebSocket, WebSocket];
-      state.acceptWebSocket(server, ["v5-probe"]);
+      state.acceptWebSocket(server, ["v6-probe"]);
       const now = Date.now();
       const v5 = {
         av: 5,
@@ -403,17 +400,18 @@ describe("profile", () => {
         previousPartnerSessionId: null,
         limits: emptyLimitState(),
       };
-      server.serializeAttachment(v5);
-      const record = readSocket(server);
-      expect(record.kind).toBe("live");
-      if (record.kind === "live") {
-        expect(record.attachment).toEqual({ ...v5, av: ATTACHMENT_VERSION, endsAt: 0 });
+      for (const raw of [v5, { ...v5, av: 6, endsAt: now + 300_000 }]) {
+        server.serializeAttachment(raw);
+        const record = readSocket(server);
+        expect(record.kind).toBe("live");
+        if (record.kind === "live") {
+          expect(record.attachment).toEqual({ ...v5, av: ATTACHMENT_VERSION });
+        }
       }
-      server.serializeAttachment({ ...v5, state: "IDLE", matchId: null, partnerSessionId: null });
-      const idle = readSocket(server);
-      expect(idle.kind === "live" && idle.attachment.endsAt).toBeNull();
-      server.serializeAttachment({ av: 5, ended: true });
-      expect(readSocket(server).kind).toBe("ended");
+      for (const av of [5, 6]) {
+        server.serializeAttachment({ av, ended: true });
+        expect(readSocket(server).kind).toBe("ended");
+      }
       server.close(1000, "done");
     });
   });

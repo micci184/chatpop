@@ -17,10 +17,10 @@ import type { ServerEvent } from "../../../src/shared/types";
 // waits for a real window; the pure logic is unit-tested in tests/unit/rate-limit.test.ts.
 
 const TEST_SECRET = "integration-test-session-secret-0123456789";
-const JOIN = '{"v":7,"type":"queue.join"}';
-const CANCEL = '{"v":7,"type":"queue.cancel"}';
+const JOIN = '{"v":8,"type":"queue.join"}';
+const CANCEL = '{"v":8,"type":"queue.cancel"}';
 // Not byte-identical to PING_FRAME, so it reaches the object (and is answered with a pong).
-const OBJECT_PING = '{"type":"ping","v":7}';
+const OBJECT_PING = '{"type":"ping","v":8}';
 
 type Stub = DurableObjectStub<MatchingCoordinator>;
 
@@ -73,7 +73,7 @@ class TestClient {
   }
 
   chat(matchId: string, clientMsgId: string, text = "hello"): void {
-    this.send(JSON.stringify({ v: 7, type: "chat.send", matchId, clientMsgId, text }));
+    this.send(JSON.stringify({ v: 8, type: "chat.send", matchId, clientMsgId, text }));
   }
 
   async close(): Promise<void> {
@@ -131,14 +131,7 @@ async function pair(a: TestClient, b: TestClient): Promise<string> {
   const found = await b.next();
   expect(found.type).toBe("match.found");
   const { matchId } = found as { matchId: string };
-  expect(await a.next()).toEqual({
-    v: 7,
-    type: "match.found",
-    matchId,
-    partner: {},
-    endsAt: expect.any(Number),
-    serverNow: expect.any(Number),
-  });
+  expect(await a.next()).toEqual({ v: 8, type: "match.found", matchId, partner: {} });
   return matchId;
 }
 
@@ -225,7 +218,7 @@ describe("requeue cooldown (LIMITS.requeueCooldownMs)", () => {
     a.send(JOIN);
     expect((await a.next()).type).toBe("queue.waiting");
     a.send(CANCEL);
-    expect(await a.next()).toEqual({ v: 7, type: "queue.left", reason: "cancelled" });
+    expect(await a.next()).toEqual({ v: 8, type: "queue.left", reason: "cancelled" });
     a.send(JOIN);
     expectRateLimited(await a.next(), "queue.join", LIMITS.requeueCooldownMs);
     expect((await attachment(stub, a))?.state).toBe("IDLE");
@@ -235,7 +228,7 @@ describe("requeue cooldown (LIMITS.requeueCooldownMs)", () => {
     const stub = freshCoordinator();
     const [a, b] = [await connect(stub), await connect(stub)];
     const matchId = await pair(a, b);
-    a.send(JSON.stringify({ v: 7, type: "chat.leave", matchId }));
+    a.send(JSON.stringify({ v: 8, type: "chat.leave", matchId }));
     expect((await a.next()).type).toBe("chat.ended");
     expect((await b.next()).type).toBe("chat.ended");
     for (const side of [a, b]) {
@@ -356,7 +349,7 @@ describe("error replies (LIMITS.errorReplyRate)", () => {
     await pair(a, b);
     const stale = "6f1c1e4e-8f0e-4b8e-9a51-1f2d3c4b5a69";
     for (let i = 0; i < 3; i++) {
-      a.send(JSON.stringify({ v: 7, type: "chat.typing", matchId: stale, typing: true }));
+      a.send(JSON.stringify({ v: 8, type: "chat.typing", matchId: stale, typing: true }));
       a.chat(stale, `rl-stale-${i}`);
     }
     expect(await a.next()).toMatchObject({ code: "stale_match", rejected: "chat.typing" });
@@ -374,10 +367,10 @@ describe("policy violations (LIMITS.violationRate)", () => {
     const a = await connect(stub);
     a.send("not json");
     expect(await a.next()).toMatchObject({ code: "invalid_frame" });
-    a.send('{"v":7,"type":"no.such.event"}');
+    a.send('{"v":8,"type":"no.such.event"}');
     expect(await a.next()).toMatchObject({ code: "unknown_event" });
     a.send(CANCEL); // invalid_state in IDLE
-    expect(await a.next()).toEqual({ v: 7, type: "error", code: "policy_violation", fatal: true });
+    expect(await a.next()).toEqual({ v: 8, type: "error", code: "policy_violation", fatal: true });
     expect(await a.closed).toEqual({
       code: CloseCode.policyViolation,
       reason: "policy_violation",
@@ -478,7 +471,7 @@ describe("emergency stop", () => {
     a.send(OBJECT_PING);
     for (const client of [a, b, waiter]) {
       expect(await client.next()).toEqual({
-        v: 7,
+        v: 8,
         type: "error",
         code: "service_unavailable",
         fatal: true,
