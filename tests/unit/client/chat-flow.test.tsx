@@ -270,6 +270,61 @@ describe("ending a chat", () => {
     expect(screen.queryByText("old-convo-r8t")).toBeNull();
   });
 
+  it("Next leaves once, shows the waiting screen at once and joins after the cooldown (UI-08)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { user, socket } = await startChatFlow();
+    await matchInto(socket, MATCH_A);
+    await user.type(composer(), "unsent-draft-n3x");
+    const joinsBefore = socket.types().filter((type) => type === "queue.join").length;
+
+    const next = screen.getByRole("button", { name: "次の相手をさがす" });
+    await user.click(next);
+    // Straight to the waiting screen: no confirmation, no end screen, the draft is gone.
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByText("相手が会話を終了しました")).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "メッセージ" })).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(heading()));
+    expect(socket.types().filter((type) => type === "chat.leave")).toHaveLength(1);
+
+    // The server confirms the leave; nothing joins before the cooldown has passed.
+    server(socket, { v, type: "chat.ended", matchId: MATCH_A, reason: "left" });
+    expect(screen.queryByText("相手が会話を終了しました")).toBeNull();
+    await act(async () => {
+      vi.advanceTimersByTime(LIMITS.requeueCooldownMs - 100);
+    });
+    expect(socket.types().filter((type) => type === "queue.join")).toHaveLength(joinsBefore);
+    await act(async () => {
+      vi.advanceTimersByTime(200);
+    });
+    expect(socket.types().filter((type) => type === "queue.join")).toHaveLength(joinsBefore + 1);
+    expect(socket.types().filter((type) => type === "chat.leave")).toHaveLength(1);
+    expect(FakeWebSocket.instances).toHaveLength(1);
+
+    await matchInto(socket, MATCH_B);
+    expect(composer().value).toBe("");
+  });
+
+  it("Next waits for the cooldown from chat.ended when it arrives late", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { user, socket } = await startChatFlow();
+    await matchInto(socket, MATCH_A);
+    const joinsBefore = socket.types().filter((type) => type === "queue.join").length;
+    await user.click(screen.getByRole("button", { name: "次の相手をさがす" }));
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+    server(socket, { v, type: "chat.ended", matchId: MATCH_A, reason: "left" });
+    await act(async () => {
+      vi.advanceTimersByTime(LIMITS.requeueCooldownMs - 100);
+    });
+    // Still within the cooldown counted from the server's chat.ended.
+    expect(socket.types().filter((type) => type === "queue.join")).toHaveLength(joinsBefore);
+    await act(async () => {
+      vi.advanceTimersByTime(200);
+    });
+    expect(socket.types().filter((type) => type === "queue.join")).toHaveLength(joinsBefore + 1);
+  });
+
   it("goes back to cooldown when the server rate-limits the requeue", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { user, socket } = await startChatFlow();

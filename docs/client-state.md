@@ -25,6 +25,7 @@ stateDiagram-v2
     waiting --> chat: match.found → transition played
     waiting --> ended: chat.ended during the transition
     chat --> ended: chat.ended, or connection lost (connection_lost)
+    chat --> waiting: Next (chat.leave, then queue.join after the requeue cooldown)
     chat --> error: fatal error
     ended --> waiting: search again (queue.join on the open socket, or preflight + new socket)
     ended --> error: fatal error
@@ -82,6 +83,23 @@ the user was typing is **discarded on purpose**:
 - **Leave / block / report dialogs:** closed with the chat screen, and a reason chosen in the report form is
   dropped. The end screen focuses its heading (the end reason is read first) and still offers report and block for
   the same match; a report or block already sent carries its progress over, so the match is not reported twice.
+
+### Next (UI-08)
+
+"Next" in the chat header ends the chat and searches again in one tap, without a confirmation or the end screen:
+
+1. `chat.leave` for the current match goes out on the open socket; the partner gets the usual `chat.ended{partner_left}`
+   and end screen. The chat's late events are dropped, and the composer draft and dialogs go with the chat screen
+   (as above).
+2. The waiting screen shows at once and focuses its heading. Its `chat.ended{left}`, arriving there, changes nothing
+   on screen.
+3. `queue.join` (with the same profile and display language) goes out when `LIMITS.requeueCooldownMs` has passed,
+   counted from the later of the tap and the server's `chat.ended`, so the server's cooldown is never hit. No
+   countdown is shown. A rejection or a lost connection is shown by the waiting screen as for any search.
+
+Next skips the end screen, which is where a partner can be reported or blocked after a chat: both stay in the ⋯ menu
+during the chat, and nothing is offered for that partner after Next (operator decision, #113). The server prefers
+someone other than the previous partner for the next match (architecture.md "Matching").
 
 ### Cancel crossing `match.found`
 

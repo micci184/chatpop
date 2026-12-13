@@ -609,6 +609,7 @@ describe("hibernation restore", () => {
         subdivision: "SI-212",
       },
       locale: "zh-Hant",
+      previousPartnerSessionId: id,
       limits: {
         frames: { start: Number.MAX_SAFE_INTEGER, count: Number.MAX_SAFE_INTEGER },
         sends: Array.from({ length: LIMITS.messageRate.count }, () => Number.MAX_SAFE_INTEGER),

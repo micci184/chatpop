@@ -56,8 +56,12 @@ Vulnerabilities are reported privately (SECURITY.md / GitHub Private Vulnerabili
 - A user can copy or screenshot a conversation; "not stored" refers to chatpop's servers only.
 - Reports reflect what the reporter submits; their authenticity is not overstated, and since no conversation text is
   stored the operator cannot verify a report's content.
-- The previous partner is not avoided by matching (only blocked partners are); two sessions that both search again
-  right after a chat may meet again (architecture.md "Matching").
+- The previous partner is only a soft preference in matching (UI-08), not an exclusion: two sessions that both
+  search again right after a chat meet again when nobody else is eligible. Only a block excludes a pair
+  (architecture.md "Matching").
+- "Next" (UI-08) skips the end screen, the post-chat path to report or block: both stay in the ⋯ menu during the
+  chat, and a partner left with Next can no longer be reported or blocked (the next `queue.join` clears
+  `lastMatchId`). Accepted by the operator (#113).
 - A block is evaded by the blocked person starting a new session (new Turnstile pass, cleared cookies); a blocker
   with more than `LIMITS.blockMaxPerSession` blocks loses the oldest one.
 - A single Coordinator DO is a throughput limit and a single point of failure (ADR-001).

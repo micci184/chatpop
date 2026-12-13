@@ -38,6 +38,12 @@ export interface ChatFlow {
   retry: (intent: RetryIntent) => void;
   /** End screen: search again (never called automatically). */
   searchAgain: () => void;
+  /**
+   * Chat: "Next" (UI-08). Leaves the current chat (`chat.leave`, the partner sees the usual end
+   * screen) and searches again at once: the waiting screen shows immediately and `queue.join` goes out
+   * when the server's requeue cooldown has passed. The end screen is skipped; the draft is discarded.
+   */
+  next: () => void;
   /** Waiting / end / error screen: back to the landing page; the connection is closed. */
   home: () => void;
   /** Waiting: the match-found transition played. */
@@ -250,6 +256,12 @@ export function useChatFlow({
     const run = async () => {
       delayTimer.current = null;
       if (current !== attempt.current) return;
+      // A later event may have pushed the cooldown out (e.g. `chat.ended` after "Next"): wait again.
+      const remaining = joinNotBefore.current - Date.now();
+      if (remaining > 0) {
+        delayTimer.current = setTimeout(() => void run(), remaining);
+        return;
+      }
       if (connection.current?.isOpen) {
         send(joinEvent());
         return;
@@ -349,6 +361,17 @@ export function useChatFlow({
     search();
   }, [apply, search, send, joinEvent]);
 
+  const next = useCallback(() => {
+    const s = stateRef.current;
+    if (s.screen !== "chat") return;
+    send({ v: PROTOCOL_VERSION, type: "chat.leave", matchId: s.matchId });
+    // The chat is over for this client: its late events are not delivered to anyone.
+    channel.current = null;
+    // The server starts the cooldown when it handles the leave; its `chat.ended` moves this later.
+    joinNotBefore.current = Math.max(joinNotBefore.current, Date.now() + LIMITS.requeueCooldownMs);
+    search();
+  }, [search, send]);
+
   const matchShown = useCallback(
     (matchId: MatchId) => apply({ type: "match_shown", matchId }),
     [apply],
@@ -424,6 +447,7 @@ export function useChatFlow({
     cancel,
     retry,
     searchAgain,
+    next,
     home,
     matchShown,
     sendChat,

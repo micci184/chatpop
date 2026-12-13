@@ -8,6 +8,7 @@ import {
   isConsistentRecord,
   type JoinContext,
   join,
+  leave,
   type MatchingState,
   type MatchRecord,
   newMatchId,
@@ -139,6 +140,7 @@ describe("connections", () => {
       "locale",
       "matchId",
       "partnerSessionId",
+      "previousPartnerSessionId",
       "profile",
       "queueExpiresAt",
       "sessionId",
@@ -915,5 +917,73 @@ describe("secureRandomIndex", () => {
 
   it.each([0, -1, 1.5, Number.NaN, 2 ** 32 + 1])("rejects the range %s", (n) => {
     expect(() => secureRandomIndex(n)).toThrow(RangeError);
+  });
+});
+
+describe("previous partner after a chat (UI-08)", () => {
+  /** a and b chat, then a leaves ("Next"): both are ENDED with each other as last partner. */
+  function afterChat(...others: Key[]): MatchingState<Key> {
+    const start = withConnections("a", "b", ...others);
+    const chatting = joinAll(start, ["a", "b"]);
+    const matchId = record(chatting, "a").matchId as string;
+    const left = leave(chatting, "a", matchId);
+    if (!("state" in left)) throw new Error("stale match");
+    return left.state;
+  }
+
+  it("pairs a re-search with someone new when anyone else is eligible", () => {
+    // c waits; b (the partner who was left) searches again and meets c, someone new.
+    const state = joinAll(afterChat("c"), ["c"]);
+    const withB = ok(join(state, "b", context())).state;
+    expect(record(withB, "b").partnerSessionId).toBe(sid("c"));
+  });
+
+  it("avoids the previous partner in both directions while others wait", () => {
+    // The waiting side remembers its previous partner too; a newcomer is not affected.
+    const waiting = joinAll(afterChat("c"), ["b"]);
+    expect(record(waiting, "b").previousPartnerSessionId).toBe(sid("a"));
+    const withC = ok(join(waiting, "c", context())).state;
+    expect(record(withC, "c").partnerSessionId).toBe(sid("b"));
+  });
+
+  it("prefers the new waiter for the one who pressed Next", () => {
+    const state = afterChat("c");
+    const both = joinAll(state, ["b"], context());
+    // c waits too (kept apart from b here only to build the state); a must draw c, never b.
+    const queued = ok(join(both, "c", context({ isExcluded: () => true }))).state;
+    expect(queued.queue).toEqual(["b", "c"]);
+    const sizes: number[] = [];
+    const result = ok(join(queued, "a", context({ randomIndex: (n) => drawn(sizes, n, 0) })));
+    expect(sizes).toEqual([1]);
+    expect(record(result.state, "a").partnerSessionId).toBe(sid("c"));
+    expect(result.state.queue).toEqual(["b"]);
+    expectConsistent(result.state);
+  });
+
+  it("still pairs the two again when nobody else is eligible", () => {
+    const waiting = joinAll(afterChat(), ["b"]);
+    const result = ok(join(waiting, "a", context()));
+    expect(record(result.state, "a").partnerSessionId).toBe(sid("b"));
+    expect(record(result.state, "a").previousPartnerSessionId).toBeNull();
+    expectConsistent(result.state);
+  });
+
+  it("keeps the avoidance when a window ends (pairOverdue)", () => {
+    const waiting = joinAll(afterChat("c"), ["b"]);
+    const queued = ok(join(waiting, "c", context({ isExcluded: () => true }), {}, "ja")).state;
+    const withA = ok(join(queued, "a", context({ isExcluded: () => true }))).state;
+    expect(withA.queue).toEqual(["b", "c", "a"]);
+    const paired = pairOverdue(withA, NOW + 10_000, () => context({ now: NOW + 10_000 }));
+    // b (oldest, overdue) skips a and takes c; a is left waiting.
+    expect(paired?.state.queue).toEqual(["a"]);
+    expect(record(paired?.state as MatchingState<Key>, "b").partnerSessionId).toBe(sid("c"));
+  });
+
+  it("forgets the previous partner once matched or cancelled", () => {
+    const waiting = joinAll(afterChat(), ["a"]);
+    expect(record(waiting, "a").previousPartnerSessionId).toBe(sid("b"));
+    const cancelled = ok(cancel(waiting, "a")).state;
+    expect(record(cancelled, "a").previousPartnerSessionId).toBeNull();
+    expectConsistent(cancelled);
   });
 });

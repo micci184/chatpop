@@ -162,6 +162,7 @@ function ChatDemo() {
       onRetry={chat.retry}
       onTyping={chat.setTyping}
       onLeave={chat.leave}
+      onNext={() => {}}
       onBlock={() => {}}
       onReport={() => {}}
     />

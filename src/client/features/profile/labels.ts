@@ -51,19 +51,14 @@ export function regionOptions(locale: Locale): readonly Region[] {
 }
 
 /**
- * The partner's profile as one short line ("20代・日本・沖縄県", "30s · United States · California"), or
- * null when nothing was shared. `subdivisionName` is the subdivision's name in the display language, once
- * loaded; until then the line shows the country alone.
+ * The place shown next to the partner's flag (UI-08): the subdivision's name once loaded, otherwise the
+ * country name ("Other" for `other`); null when no region was shared.
  */
-export function profileSummary(
+export function placeName(
   profile: Profile,
   locale: Locale,
   subdivisionName?: string | undefined,
 ): string | null {
-  const parts = [
-    profile.ageGroup && ageGroupLabel(profile.ageGroup, locale),
-    profile.region && regionLabel(profile.region, locale),
-    profile.region && profile.subdivision && subdivisionName,
-  ].filter((part): part is string => Boolean(part));
-  return parts.length > 0 ? parts.join(locale === "ja" ? "・" : " · ") : null;
+  if (!profile.region) return null;
+  return (profile.subdivision && subdivisionName) || regionLabel(profile.region, locale);
 }

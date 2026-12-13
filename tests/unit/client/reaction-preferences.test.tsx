@@ -79,6 +79,7 @@ function page(store: ReactionStore, messages: readonly ChatMessage[] = []) {
       onRetry={() => {}}
       onTyping={() => {}}
       onLeave={() => {}}
+      onNext={() => {}}
       onBlock={() => {}}
       onReport={() => {}}
       reactions={store}
