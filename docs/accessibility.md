@@ -110,6 +110,23 @@ Not verified: VoiceOver / TalkBack / NVDA in a real browser, iOS Safari and Andr
 Not verified: VoiceOver / TalkBack / NVDA, real devices with a soft keyboard (the list's height follows
 `visualViewport`, only approximated by short viewports), Chinese and Korean IMEs in a real browser.
 
+## Extended chat experience check (QA-01, #106, 2026-12-13)
+
+Everything added by the Chat Experience Expansion milestone, checked together:
+
+- Automated: axe (component tests, every screen and state) and in Chromium and WebKit (`tests/e2e/a11y.spec.ts`,
+  including color contrast) on the landing page in all five display languages at 320 / 390 / 768 / 1440 px, with the
+  country list open, filtered and empty; waiting, chat (header with flag, place and Next), menu, dialogs and end
+  screens; no horizontal scroll at those widths and at 200% text; a visible focus ring on every Tab stop of landing and
+  end screens; Reduced Motion on the waiting screen and for reactions.
+- Keyboard only: landing (language, profile, comboboxes, start), Next from the chat header, report / block from the
+  chat menu and from the end screen, the reaction bar (focus stays in the composer).
+- Screenshots of landing and chat at 320 / 375 / 390 / 768 / 1440 px in ja, en, ko, zh-Hans and zh-Hant (PR #106).
+
+Not verified, and not counted as done: VoiceOver (iOS / macOS), TalkBack and NVDA; real iOS Safari and Android Chrome
+devices with a soft keyboard; Chinese and Korean IMEs in a real browser; Windows forced colors. WCAG 2.2 AA remains the
+target; conformance is not claimed.
+
 ## Checklist
 
 ### Layout (plan §8.3)

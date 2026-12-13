@@ -396,6 +396,21 @@ describe("Coordinator DO transport", () => {
     expect(await client.nextRaw()).toBe(PONG_FRAME);
   });
 
+  it("closes with 4000 on a frame of the never-released timed-chat version 7 (QA-01)", async () => {
+    const client = await connect((await newSession()).cookie);
+    client.send('{"v":7,"type":"queue.join"}');
+    expect(await client.next()).toEqual({
+      v: 8,
+      type: "error",
+      code: "unsupported_version",
+      fatal: true,
+    });
+    expect(await client.closed).toEqual({
+      code: CloseCode.protocolError,
+      reason: "unsupported_version",
+    });
+  });
+
   it("closes with 4000 on a frame of another protocol version", async () => {
     const client = await connect((await newSession()).cookie);
     client.send('{"v":9,"type":"queue.join"}');

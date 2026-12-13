@@ -261,6 +261,23 @@ messages, with the current free-tier allowances (Worker requests, Durable Object
 rows), and sets the dashboard usage notifications (I-34). The application limits bound traffic per session; they are
 not a cap on the bill (threat model).
 
+**Measured locally (QA-01, #106, 2026-12-13).** `tests/integration/workerd/cost.test.ts` counts, in workerd, what one
+chat costs the Coordinator (two sessions, join and match, 8 messages each, 3 reactions each, leave, disconnect),
+printed as `[QA-01]`:
+
+| Phase | Incoming WebSocket messages (DO requests) | Alarm writes | Storage writes |
+|---|---|---|---|
+| Join and match (both sides) | 2 | 2 | 0 |
+| 16 messages | 16 | 0 | 0 |
+| 6 reactions | 6 | 0 | 0 |
+| Leave | 1 | 0 | 0 |
+| Both disconnect | 0 | 1 | 2 (each session's limit state, once) |
+
+Relaying never touches storage or the alarm; the single alarm is re-armed only when a deadline changes (join,
+match, end of the last connection). The test fails if a message or reaction ever writes storage or the alarm.
+`GET /api/online` asks the Coordinator at most once per cache window however many visitors ask
+(`tests/integration/workerd/online.test.ts`); the edge cache hit rate itself only exists on Cloudflare (§7).
+
 ## 6. Running the checks
 
 | What | Command |
