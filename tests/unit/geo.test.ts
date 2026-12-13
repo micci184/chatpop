@@ -143,12 +143,26 @@ describe("subdivisions", () => {
 });
 
 describe("names", () => {
-  // Wikidata has no Traditional Chinese label for these; they show the English name (docs/geo-data.md).
-  const KNOWN_GAPS = new Set(
-    ["ID-KS", "ID-KU", "ID-NB", "ID-PS", "ID-SN", "ID-SR", "ID-SS", "ID-ST", "ID-YO", "ES-NC"].map(
-      (code) => `${code} zh-Hant`,
-    ),
-  );
+  // Wikidata has no label in that locale for these; they show the English name (docs/geo-data.md).
+  const KNOWN_GAPS = new Set([
+    ...[
+      "ID-KS",
+      "ID-KU",
+      "ID-NB",
+      "ID-PS",
+      "ID-SN",
+      "ID-SR",
+      "ID-SS",
+      "ID-ST",
+      "ID-YO",
+      "ES-NC",
+    ].map((code) => `${code} zh-Hant`),
+    "US-AZ es",
+    "TW-LIE es",
+    "US-AZ fr",
+    "ID-AC fr",
+    "TW-LIE th",
+  ]);
 
   it("exist for every subdivision in every locale, as plain single-line text", () => {
     for (const country of COUNTRY_CODES) {
@@ -186,7 +200,7 @@ describe("names", () => {
       "ES",
     ]) {
       for (const code of subdivisionsOf(country)) {
-        for (const locale of ["ja", "ko", "zh-Hans", "zh-Hant"]) {
+        for (const locale of ["ja", "ko", "zh-Hans", "zh-Hant", "es", "fr", "th"]) {
           if (!snapshot.entries[code]?.[locale]) gaps.push(`${code} ${locale}`);
         }
       }
@@ -195,7 +209,22 @@ describe("names", () => {
   });
 
   it("are right for spot checks", () => {
-    expect(names("JP")["JP-13"]).toEqual(["東京都", "Tokyo", "도쿄도", "东京都", "東京都"]);
+    expect(names("JP")["JP-13"]).toEqual([
+      "東京都",
+      "Tokyo",
+      "도쿄도",
+      "东京都",
+      "東京都",
+      "Tokio",
+      "Tokyo",
+      "โตเกียว",
+    ]);
+    // Spanish and French list items start with a capital, even where Wikidata's label does not.
+    expect(names("JP")["JP-27"]?.slice(5, 7)).toEqual([
+      "Prefectura de Osaka",
+      "Préfecture d'Osaka",
+    ]);
+    expect(names("TH")["TH-10"]?.[7]).toBe("กรุงเทพมหานคร");
     expect(names("KR")["KR-11"]?.[2]).toBe("서울특별시");
     expect(names("TW")["TW-TPE"]?.[4]).toBe("臺北市");
     expect(names("US")["US-DC"]?.[0]).toBe("ワシントンD.C.");

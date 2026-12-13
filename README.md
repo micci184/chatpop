@@ -26,7 +26,7 @@ deploy to your own Cloudflare account, with Agent Skills that guide each step.
 - POP Reactions: five one-tap reactions (Good, Heart, Laugh, Celebrate, POP) that float up briefly on both screens; rate-limited per session, never stored, can be hidden, and reduced to a fade under Reduced Motion.
 - Block (the pair is not matched again) and report (an explicit, time-limited record for the operator).
 - Anonymous sessions: no account. An optional nickname, age group, country / region (searchable, with flags) and state / province are shown to the partner and never stored. Matching is random, with a light preference for someone using the same display language that never makes anyone wait more than 10 s longer. A Cloudflare Turnstile check starts each session.
-- Display language: Japanese, English, Korean, Simplified Chinese or Traditional Chinese, switchable on the top screen (translations other than Japanese are not yet reviewed by native speakers, see [docs/i18n.md](docs/i18n.md)).
+- Display language: Japanese, English, Korean, Simplified Chinese, Traditional Chinese, Spanish, French or Thai, switchable on the top screen (translations other than Japanese are not yet reviewed by native speakers, see [docs/i18n.md](docs/i18n.md)).
 - Message bodies are relayed, never stored, and never written to logs.
 - Rate limits, connection caps and an emergency stop for the operator.
 - Acid Green UI: off-white and charcoal with one lime accent; mobile first, keyboard and screen-reader accessible, reduced-motion aware, checked against WCAG 2.2 AA in a real browser.

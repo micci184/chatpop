@@ -31,6 +31,9 @@ export const CHAT_SAFETY_NOTE_I18N: Localized<string> = {
   ko: "이름이나 연락처는 보내지 마세요. 만남 목적, 괴롭힘, 권유는 금지입니다.",
   "zh-Hans": "请勿发送姓名或联系方式。禁止交友约会、骚扰和招揽。",
   "zh-Hant": "請勿傳送姓名或聯絡方式。禁止交友約會、騷擾和招攬。",
+  es: "No compartas tu nombre ni tus datos de contacto. No se permiten citas, acoso ni captación.",
+  fr: "Ne partagez ni votre nom ni vos coordonnées. Les rencontres, le harcèlement et le démarchage sont interdits.",
+  th: "อย่าเปิดเผยชื่อหรือช่องทางติดต่อของคุณ ห้ามหาคู่เดท ห้ามคุกคาม และห้ามชักชวน",
 };
 
 /** Within this distance of the bottom the list counts as "at the bottom" and follows new messages. */
@@ -128,6 +131,55 @@ export const MESSAGE_LIST_COPY: Localized<MessageListCopy> = {
     empty: "配對成功。打個招呼吧。",
     typing: "對方正在輸入…",
     newMessages: (count) => `${count} 則新訊息`,
+  },
+  es: {
+    failure: {
+      rate_limited: "No enviado: enviaste demasiados seguidos. Podrás reenviarlo en un momento.",
+      ended: "No enviado: el chat ha terminado.",
+      invalid: "No enviado: este mensaje no se puede enviar.",
+      error: "No se pudo enviar.",
+      disconnected: "No enviado: se perdió la conexión.",
+    },
+    sending: "Enviando…",
+    sent: "Enviado",
+    retry: "Reenviar",
+    region: "Conversación",
+    empty: "Ya tienes pareja de chat. Anímate a saludar.",
+    typing: "Está escribiendo…",
+    newMessages: (count) => (count === 1 ? "1 mensaje nuevo" : `${count} mensajes nuevos`),
+  },
+  fr: {
+    failure: {
+      rate_limited:
+        "Non envoyé : trop de messages d’affilée. Vous pourrez le renvoyer dans un instant.",
+      ended: "Non envoyé : la discussion est terminée.",
+      invalid: "Non envoyé : ce message ne peut pas être envoyé.",
+      error: "Envoi impossible.",
+      disconnected: "Non envoyé : la connexion a été perdue.",
+    },
+    sending: "Envoi…",
+    sent: "Envoyé",
+    retry: "Renvoyer",
+    region: "Conversation",
+    empty: "C’est parti ! N’hésitez pas à dire bonjour.",
+    typing: "L’autre personne écrit…",
+    newMessages: (count) => (count === 1 ? "1 nouveau message" : `${count} nouveaux messages`),
+  },
+  th: {
+    failure: {
+      rate_limited: "ส่งไม่สำเร็จ: ส่งติดต่อกันมากเกินไป รอสักครู่แล้วส่งใหม่ได้",
+      ended: "ส่งไม่สำเร็จ: การสนทนาจบแล้ว",
+      invalid: "ส่งไม่สำเร็จ: ข้อความนี้ส่งไม่ได้",
+      error: "ส่งไม่สำเร็จ",
+      disconnected: "ส่งไม่สำเร็จ: การเชื่อมต่อขาดหาย",
+    },
+    sending: "กำลังส่ง…",
+    sent: "ส่งแล้ว",
+    retry: "ส่งอีกครั้ง",
+    region: "การสนทนา",
+    empty: "จับคู่แล้ว ลองทักทายดูสิ",
+    typing: "คู่สนทนากำลังพิมพ์…",
+    newMessages: (count) => `ข้อความใหม่ ${count} ข้อความ`,
   },
 };
 

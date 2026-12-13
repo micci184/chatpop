@@ -54,6 +54,27 @@ export const COMPOSER_COPY: Localized<{
     hintEnterSends: "按 Enter 傳送，Shift+Enter 換行。",
     hintButtonSends: "換行鍵換行，按傳送按鈕傳送。",
   },
+  es: {
+    label: "Mensaje",
+    placeholder: "Escribe un mensaje",
+    send: "Enviar",
+    hintEnterSends: "Intro envía; Mayús+Intro añade un salto de línea.",
+    hintButtonSends: "La tecla de retorno añade un salto de línea; el botón de enviar envía.",
+  },
+  fr: {
+    label: "Message",
+    placeholder: "Écrire un message",
+    send: "Envoyer",
+    hintEnterSends: "Entrée envoie ; Maj+Entrée ajoute un saut de ligne.",
+    hintButtonSends: "La touche retour ajoute un saut de ligne ; le bouton d’envoi envoie.",
+  },
+  th: {
+    label: "ข้อความ",
+    placeholder: "พิมพ์ข้อความ",
+    send: "ส่ง",
+    hintEnterSends: "กด Enter เพื่อส่ง กด Shift+Enter เพื่อขึ้นบรรทัดใหม่",
+    hintButtonSends: "ปุ่ม Return ใช้ขึ้นบรรทัดใหม่ ปุ่มส่งใช้ส่งข้อความ",
+  },
 };
 
 /** The counter appears once a draft uses this share of the length limit. */

@@ -1,10 +1,10 @@
 {
-  "AG-03": ["セント・ジョージ教区","Saint George","세인트조지구","圣乔治区","聖喬治區"],
-  "AG-04": ["セント・ジョン教区","Saint John","세인트존구","圣约翰区","Saint John"],
-  "AG-05": ["セント・メアリー教区","Saint Mary","세인트메리구","圣玛丽区","聖瑪麗區"],
-  "AG-06": ["セント・ポール教区","Saint Paul","세인트폴구","圣保罗区","Saint Paul"],
-  "AG-07": ["セント・ピーター教区","Saint Peter","세인트피터구","圣彼得区","Saint Peter"],
-  "AG-08": ["サンフィリップ教区","Saint Philip","세인트필립구","圣菲利普区","聖菲利普區"],
-  "AG-10": ["バーブーダ島","Barbuda","바부다섬","巴布达岛","巴布達島"],
-  "AG-11": ["レドンダ島","Redonda","레돈다섬","雷东达岛","雷東達島"]
+  "AG-03": ["セント・ジョージ教区","Saint George","세인트조지구","圣乔治区","聖喬治區","Parroquia de Saint George","Saint-George","เซนต์จอนส์"],
+  "AG-04": ["セント・ジョン教区","Saint John","세인트존구","圣约翰区","Saint John","Parroquia de Saint John","Paroisse de Saint-John","เขตการปกครองเซนต์จอนส์"],
+  "AG-05": ["セント・メアリー教区","Saint Mary","세인트메리구","圣玛丽区","聖瑪麗區","Parroquia de Saint Mary","Saint-Mary","ตำบลเซนต์ แมรี่"],
+  "AG-06": ["セント・ポール教区","Saint Paul","세인트폴구","圣保罗区","Saint Paul","Parroquia de Saint Paul","Saint-Paul","เซนต์พอล"],
+  "AG-07": ["セント・ピーター教区","Saint Peter","세인트피터구","圣彼得区","Saint Peter","Parroquia de Saint Peter","Saint-Peter","ตำบลเซนต์ปีเตอร์"],
+  "AG-08": ["サンフィリップ教区","Saint Philip","세인트필립구","圣菲利普区","聖菲利普區","Parroquia de Saint Philip","Saint-Philip","ตำบลเซนต์ ฟิลิป"],
+  "AG-10": ["バーブーダ島","Barbuda","바부다섬","巴布达岛","巴布達島","Barbuda","Barbuda","บาร์บิวดา"],
+  "AG-11": ["レドンダ島","Redonda","레돈다섬","雷东达岛","雷東達島","Isla Redonda","Redonda","เรดอนดา"]
 }

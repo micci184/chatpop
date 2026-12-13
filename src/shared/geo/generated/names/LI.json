@@ -1,13 +1,13 @@
 {
-  "LI-01": ["バルザース","Balzers","발처스","巴尔策斯","Balzers"],
-  "LI-02": ["エッシェン","Eschen","에셴","埃申","埃申"],
-  "LI-03": ["ガンプリン","Gamprin","감프린","甘普林","Gamprin"],
-  "LI-04": ["マウレン","Mauren","마우렌","毛伦","Mauren"],
-  "LI-05": ["プランケン","Planken","플랑켄","普兰肯","Planken"],
-  "LI-06": ["ルッゲル","Ruggell","루겔","鲁格尔","Ruggell"],
-  "LI-07": ["シャーン","Schaan","샨","沙恩","Schaan"],
-  "LI-08": ["シェレンベルク","Schellenberg","셸렌베르크","施伦贝格","Schellenberg"],
-  "LI-09": ["トリーゼン","Triesen","트리젠","特里森","Triesen"],
-  "LI-10": ["トリーゼンベルク","Triesenberg","트리젠베르크","特里森貝格","特里森貝格"],
-  "LI-11": ["ファドゥーツ","Vaduz","파두츠","瓦杜兹","華杜茲"]
+  "LI-01": ["バルザース","Balzers","발처스","巴尔策斯","Balzers","Balzers","Balzers","บัลท์เซิร์ส"],
+  "LI-02": ["エッシェン","Eschen","에셴","埃申","埃申","Eschen","Eschen","เอ็ชเชิน"],
+  "LI-03": ["ガンプリン","Gamprin","감프린","甘普林","Gamprin","Gamprin","Gamprin","กัมพรีน"],
+  "LI-04": ["マウレン","Mauren","마우렌","毛伦","Mauren","Mauren","Mauren","เมาเริน"],
+  "LI-05": ["プランケン","Planken","플랑켄","普兰肯","Planken","Planken","Planken","พลังเคิน"],
+  "LI-06": ["ルッゲル","Ruggell","루겔","鲁格尔","Ruggell","Ruggell","Ruggell","รุกเก็ล"],
+  "LI-07": ["シャーン","Schaan","샨","沙恩","Schaan","Schaan","Schaan","ชาน"],
+  "LI-08": ["シェレンベルク","Schellenberg","셸렌베르크","施伦贝格","Schellenberg","Schellenberg","Schellenberg","เช็ลเลินแบร์ค"],
+  "LI-09": ["トリーゼン","Triesen","트리젠","特里森","Triesen","Triesen","Triesen","ทรีเซิน"],
+  "LI-10": ["トリーゼンベルク","Triesenberg","트리젠베르크","特里森貝格","特里森貝格","Triesenberg","Triesenberg","ทรีเซินแบร์ค"],
+  "LI-11": ["ファドゥーツ","Vaduz","파두츠","瓦杜兹","華杜茲","Vaduz","Vaduz","วาดุซ"]
 }

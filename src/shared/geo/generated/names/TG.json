@@ -1,7 +1,7 @@
 {
-  "TG-C": ["中央州","Centrale","중앙주","中部区","中部區"],
-  "TG-K": ["カラ州","Kara","카라주","卡拉区","卡拉區"],
-  "TG-M": ["沿岸州","Maritime","마리팀주","滨海区","濱海區"],
-  "TG-P": ["高原州","Plateaux","플라토주","高原区","高原區"],
-  "TG-S": ["サバナ州","Savanes","사반주","草原区","草原區"]
+  "TG-C": ["中央州","Centrale","중앙주","中部区","中部區","Central","Région Centrale","เขตซ็องทราล"],
+  "TG-K": ["カラ州","Kara","카라주","卡拉区","卡拉區","Kara","Région de la Kara","เขตการา"],
+  "TG-M": ["沿岸州","Maritime","마리팀주","滨海区","濱海區","Marítima","Région Maritime","เขตมารีตีม"],
+  "TG-P": ["高原州","Plateaux","플라토주","高原区","高原區","Altiplano","Région des Plateaux","เขตปลาโต"],
+  "TG-S": ["サバナ州","Savanes","사반주","草原区","草原區","Región de las Sabanas","Région des Savanes","เขตซาวาน"]
 }

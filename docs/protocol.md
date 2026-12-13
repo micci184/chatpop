@@ -30,7 +30,7 @@ sequenceDiagram
     W-->>C: 201 {v, sessionExpiresAt} + Set-Cookie (HttpOnly)
     C->>W: GET /api/session  (preflight)
     W-->>C: 200 {v, sessionExpiresAt}
-    C->>W: GET /api/ws?v=8  Upgrade: websocket  (Origin + cookie)
+    C->>W: GET /api/ws?v=9  Upgrade: websocket  (Origin + cookie)
     W->>W: validate Origin, version, session, capacity, stop switch
     W->>D: forward upgrade with the internal sessionId
     D-->>C: 101, then session.ready (state IDLE)
@@ -62,7 +62,7 @@ Every `/api` response carries `Cache-Control: no-store` and the security headers
 |---|---|
 | Request headers | `Content-Type: application/json`; `Origin` must equal the app's own origin (see Rules) |
 | Request body | `CreateSessionRequestSchema`: `{"turnstileToken": string(1..2048)}`, no other fields |
-| Success | `201` `SessionInfoResponseSchema`: `{"v": 8, "sessionExpiresAt": <epoch ms>}` and `Set-Cookie` |
+| Success | `201` `SessionInfoResponseSchema`: `{"v": 9, "sessionExpiresAt": <epoch ms>}` and `Set-Cookie` |
 | Cookie | `__Host-chatpop_session`. Opaque, unguessable (256-bit CSPRNG id, HMAC-signed; architecture.md ADR-007), `Path=/; Secure; HttpOnly; SameSite=Strict`, `Max-Age` = `LIMITS.sessionTtlMs / 1000` (seconds). `Path=/` is required by the `__Host-` prefix, which stops other subdomains from planting the cookie. Chromium and Firefox accept `Secure` / `__Host-` cookies on `http://localhost`, so local dev keeps them; Safari may not (see ADR-007). |
 
 Rules:
@@ -102,7 +102,7 @@ Rules:
 
 ### `GET /api/session` — check the current session
 
-`200` `{"v": 8, "sessionExpiresAt": …}` if the cookie holds a valid session, otherwise `401 session_invalid`;
+`200` `{"v": 9, "sessionExpiresAt": …}` if the cookie holds a valid session, otherwise `401 session_invalid`;
 `503 service_unavailable` during an emergency stop (checked first). This is the connection preflight (§1): it lets
 the client skip Turnstile while the session is still valid (plan §6: re-search needs a verified session; an expired
 one must re-verify) and learn about an emergency stop with a readable status.
@@ -128,10 +128,10 @@ already updates and a hibernation wake-up rebuilds once from `getWebSockets()`; 
 whose close event has not run yet is not counted. A client shows nothing (not `0`) when the request fails or `at` is
 older than 2 minutes (landing UI: #100).
 
-### `GET /api/ws?v=8` — WebSocket upgrade
+### `GET /api/ws?v=9` — WebSocket upgrade
 
 Clients build the URL with `websocketUrl(location)` (`src/shared/protocol`, `WEBSOCKET_QUERY`): exactly
-`wss://<host>/api/ws?v=8`, never with extra query parameters, which are rejected (`unsupported_version`, below).
+`wss://<host>/api/ws?v=9`, never with extra query parameters, which are rejected (`unsupported_version`, below).
 
 Plain HTTP errors are used only where no legitimate browser client needs to react:
 
@@ -215,9 +215,9 @@ Violations produce `error{code:"message_invalid", rejected:"chat.send", clientMs
 
 ### Heartbeat
 
-The client sends `PING_FRAME` (exactly `{"v":8,"type":"ping"}`) every `LIMITS.pingIntervalMs`.
+The client sends `PING_FRAME` (exactly `{"v":9,"type":"ping"}`) every `LIMITS.pingIntervalMs`.
 The DO registers `ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING_FRAME, PONG_FRAME))`,
-so the runtime answers `{"v":8,"type":"pong"}` **without waking a hibernated object** and without counting
+so the runtime answers `{"v":9,"type":"pong"}` **without waking a hibernated object** and without counting
 toward event limits. Auto-response matches byte-for-byte; a differently formatted `ping` still validates and wakes
 the DO, which answers `PONG_FRAME` itself. If no pong arrives within `LIMITS.pongTimeoutMs` the client treats the
 connection as lost. The server does not sweep sockets by heartbeat in the MVP (it would need periodic wake-ups);
@@ -296,7 +296,7 @@ The conversation-language field (`language`, protocol v2–v4) was removed in v5
 GEO-02). No profile field decides who meets whom. Names are never sent: the client shows each code's name in the
 viewer's display language.
 
-`queue.join` may also carry `locale`, the client's display language (`ja`, `en`, `ko`, `zh-Hans`, `zh-Hant`; anything
+`queue.join` may also carry `locale`, the client's display language (`ja`, `en`, `ko`, `zh-Hans`, `zh-Hant`, `es`, `fr`, `th`; anything
 else → `invalid_event`). It is a matching hint only. A joiner is paired with a random eligible waiter chosen in this
 order: anyone who has already waited `LIMITS.matchLocalePreferenceMs` (10 s), whatever the language; else someone with
 the same `locale`; else someone without a `locale` (or anyone, if the joiner sent none). Two connections whose reported
@@ -493,3 +493,4 @@ or on its next frame and must reload.
 | `6` | Profile: `region` accepts every current ISO 3166-1 code; `subdivision` (ISO 3166-2, checked against `region`) added (§5 "Profile"). |
 | `7` | Timed chat: `match.found{endsAt, serverNow}`, `chat.ended{reason: expired}` (#102). Never released. |
 | `8` | Timed chat removed again (on hold, [timed-chat.md](timed-chat.md)): `match.found` without `endsAt` / `serverNow`, `chat.ended` without `expired`; the wire is that of `6` under a new number, so tabs of `7` reload. |
+| `9` | Display languages: `queue.join{locale}` also accepts `es`, `fr` and `th` (I18N-03). |

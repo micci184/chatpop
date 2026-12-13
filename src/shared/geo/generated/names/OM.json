@@ -1,13 +1,13 @@
 {
-  "OM-BJ": ["南バーティナ地方","Janub al Batinah","남바티나주","南巴提奈省","Janub al Batinah"],
-  "OM-BS": ["北バーティナ地方","Shamal al Batinah","북바티나주","北巴提奈省","Shamal al Batinah"],
-  "OM-BU": ["ブライミ特別行政区","Al Buraimi","부라이미주","布赖米省","Al Buraimi"],
-  "OM-DA": ["ダーヒリーヤ行政区","Ad Dakhiliyah","다킬리야주","内地省","Ad Dakhiliyah"],
-  "OM-MA": ["マスカット特別行政区","Muscat","무스카트주","马斯喀特省","Muscat"],
-  "OM-MU": ["ムサンダム特別行政区","Musandam","무산담주","穆桑代姆省","Musandam"],
-  "OM-SJ": ["南シャルキーヤ地方","Janub ash Sharqiyah","남동부주","东南省","東南省"],
-  "OM-SS": ["北シャルキーヤ地方","Shamal ash Sharqiyah","북동부주","东北省","東北省"],
-  "OM-WU": ["ウスタ行政区","Al Wusta","중부주","中部省","Al Wusta"],
-  "OM-ZA": ["ザーヒラ行政区","Ad Dhahirah","다히라주","扎希拉省","Ad Dhahirah"],
-  "OM-ZU": ["ドファール特別行政区","Dhofar","도파르주","佐法尔省","Dhofar"]
+  "OM-BJ": ["南バーティナ地方","Janub al Batinah","남바티나주","南巴提奈省","Janub al Batinah","Al Batinah Sur gobernación","Al-Batina du Sud","เขตผู้ว่าราชการอัลบาฏินะฮ์ใต้"],
+  "OM-BS": ["北バーティナ地方","Shamal al Batinah","북바티나주","北巴提奈省","Shamal al Batinah","Al Batinah Norte gobernación","Al-Batina du Nord","เขตผู้ว่าราชการอัลบาฏินะฮ์เหนือ"],
+  "OM-BU": ["ブライミ特別行政区","Al Buraimi","부라이미주","布赖米省","Al Buraimi","Buraimi","Al Buraymi","เขตผู้ว่าราชการอัลบุร็อยมี"],
+  "OM-DA": ["ダーヒリーヤ行政区","Ad Dakhiliyah","다킬리야주","内地省","Ad Dakhiliyah","Gobernación de Ad Dajilía","Ad-Dākhilīyah","เขตผู้ว่าราชการอัดดาคิลียะฮ์"],
+  "OM-MA": ["マスカット特別行政区","Muscat","무스카트주","马斯喀特省","Muscat","Gobernación Muscat","Mascate","เขตผู้ว่าราชการมัสกัต"],
+  "OM-MU": ["ムサンダム特別行政区","Musandam","무산담주","穆桑代姆省","Musandam","Musandam","Musandam","เขตผู้ว่าราชการมุซันดัม"],
+  "OM-SJ": ["南シャルキーヤ地方","Janub ash Sharqiyah","남동부주","东南省","東南省","Ash Sharqiyah Sur Gobernación","Ach-Charqiya du Sud","เขตผู้ว่าราชการอัชชัรกียะฮ์ใต้"],
+  "OM-SS": ["北シャルキーヤ地方","Shamal ash Sharqiyah","북동부주","东北省","東北省","Gobernación Norte del Ash Sharqiyah","Ach-Charqiya du Nord","เขตผู้ว่าราชการอัชชัรกียะฮ์เหนือ"],
+  "OM-WU": ["ウスタ行政区","Al Wusta","중부주","中部省","Al Wusta","Central","Al Wusta","เขตผู้ว่าราชการอัลวุสฏอ"],
+  "OM-ZA": ["ザーヒラ行政区","Ad Dhahirah","다히라주","扎希拉省","Ad Dhahirah","Ad Dhahirah","Ad Dhahirah","เขตผู้ว่าราชการอัซซอฮิเราะฮ์"],
+  "OM-ZU": ["ドファール特別行政区","Dhofar","도파르주","佐法尔省","Dhofar","Dhofar","Dhofar","เขตผู้ว่าราชการซุฟาร"]
 }

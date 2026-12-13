@@ -141,9 +141,9 @@ describe("cost of one chat (QA-01)", () => {
     const phase = await meter(stub);
     const rows: Record<string, Counts> = {};
 
-    a.send({ v: 8, type: "queue.join", locale: "ja" });
+    a.send({ v: 9, type: "queue.join", locale: "ja" });
     await a.take("queue.waiting");
-    b.send({ v: 8, type: "queue.join", locale: "ja" });
+    b.send({ v: 9, type: "queue.join", locale: "ja" });
     const found = await b.take("match.found");
     await a.take("match.found");
     const { matchId } = found;
@@ -153,7 +153,7 @@ describe("cost of one chat (QA-01)", () => {
     for (let n = 0; n < MESSAGES; n++) {
       for (const [side, client] of [a, b].entries()) {
         client.send({
-          v: 8,
+          v: 9,
           type: "chat.send",
           matchId,
           clientMsgId: `m-${side}-${n}`,
@@ -169,7 +169,7 @@ describe("cost of one chat (QA-01)", () => {
       if (n > 0) await new Promise((resolve) => setTimeout(resolve, LIMITS.reactionMinIntervalMs));
       for (const client of [a, b]) {
         client.send({
-          v: 8,
+          v: 9,
           type: "chat.react",
           matchId,
           clientReactionId: `r-${n}`,
@@ -180,7 +180,7 @@ describe("cost of one chat (QA-01)", () => {
     }
     rows.reactions = await phase();
 
-    a.send({ v: 8, type: "chat.leave", matchId });
+    a.send({ v: 9, type: "chat.leave", matchId });
     await a.take("chat.ended");
     await b.take("chat.ended");
     rows.leave = await phase();

@@ -86,6 +86,52 @@ export const LEGAL_CHROME_COPY: Localized<LegalChromeCopy> = {
     footerNav: "網站資訊",
     titles: { "/terms": "使用條款", "/privacy": "隱私權政策", "/contact": "聯絡我們" },
   },
+  es: {
+    todoLabel: "Lo decide el operador",
+    draftNoticeTranslated:
+      "Este documento es un borrador. Las partes marcadas “Lo decide el operador” se fijarán tras la revisión legal. Hasta entonces, el contenido puede cambiar.",
+    draftNotice:
+      "Este documento es un borrador. Las partes marcadas “運営者が決定” (lo decide el operador) se fijarán tras la revisión legal. Hasta entonces, el contenido puede cambiar.",
+    japaneseOnly:
+      "Este documento solo está disponible en japonés. La versión japonesa es la que prevalece.",
+    backToTop: "Volver al inicio",
+    footerNav: "Información del sitio",
+    titles: {
+      "/terms": "Términos de uso",
+      "/privacy": "Política de privacidad",
+      "/contact": "Contacto",
+    },
+  },
+  fr: {
+    todoLabel: "À décider par l’opérateur",
+    draftNoticeTranslated:
+      "Ce document est un brouillon. Les parties marquées « À décider par l’opérateur » seront arrêtées après examen juridique. D’ici là, le contenu peut changer.",
+    draftNotice:
+      "Ce document est un brouillon. Les parties marquées « 運営者が決定 » (à décider par l’opérateur) seront arrêtées après examen juridique. D’ici là, le contenu peut changer.",
+    japaneseOnly: "Ce document n’existe qu’en japonais. La version japonaise fait foi.",
+    backToTop: "Retour à l’accueil",
+    footerNav: "Informations du site",
+    titles: {
+      "/terms": "Conditions d’utilisation",
+      "/privacy": "Politique de confidentialité",
+      "/contact": "Contact",
+    },
+  },
+  th: {
+    todoLabel: "ผู้ให้บริการเป็นผู้กำหนด",
+    draftNoticeTranslated:
+      "เอกสารนี้เป็นฉบับร่าง ส่วนที่มีเครื่องหมาย “ผู้ให้บริการเป็นผู้กำหนด” จะสรุปหลังการตรวจสอบทางกฎหมาย จนกว่าจะถึงตอนนั้น เนื้อหาอาจเปลี่ยนแปลงได้",
+    draftNotice:
+      "เอกสารนี้เป็นฉบับร่าง ส่วนที่มีเครื่องหมาย “運営者が決定” (ผู้ให้บริการเป็นผู้กำหนด) จะสรุปหลังการตรวจสอบทางกฎหมาย จนกว่าจะถึงตอนนั้น เนื้อหาอาจเปลี่ยนแปลงได้",
+    japaneseOnly: "เอกสารนี้มีเฉพาะภาษาญี่ปุ่น โดยถือฉบับภาษาญี่ปุ่นเป็นหลัก",
+    backToTop: "กลับไปหน้าแรก",
+    footerNav: "ข้อมูลเว็บไซต์",
+    titles: {
+      "/terms": "ข้อกำหนดการใช้งาน",
+      "/privacy": "นโยบายความเป็นส่วนตัว",
+      "/contact": "ติดต่อเรา",
+    },
+  },
 };
 
 const linkClass = cx(

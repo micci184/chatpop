@@ -271,12 +271,168 @@ export const ERROR_COPY_ZH_HANT: Record<MatchingErrorKind, ErrorCopy> = {
   },
 };
 
+export const ERROR_COPY_ES: Record<MatchingErrorKind, ErrorCopy> = {
+  busy: {
+    title: "Hay mucha gente ahora",
+    body: "Espera un poco y vuelve a intentarlo.",
+    retry: { label: "Buscar de nuevo", intent: "search" },
+    home: true,
+  },
+  rate_limited: {
+    title: "Un momento",
+    body: "No puedes buscar tantas veces en poco tiempo. Espera un poco y vuelve a intentarlo.",
+    retry: { label: "Buscar de nuevo", intent: "search" },
+    home: true,
+  },
+  session: {
+    title: "Empieza de nuevo",
+    body: "Tu conexión ha caducado. Lo sentimos: vuelve a empezar.",
+    retry: { label: "Empezar de nuevo", intent: "verify" },
+    home: true,
+  },
+  replaced: {
+    title: "Abierto en otra pestaña",
+    body: `${BRANDING.name} funciona en una sola pestaña a la vez. Para usarlo en esta, empieza de nuevo.`,
+    retry: { label: "Usar esta pestaña", intent: "takeover" },
+    home: true,
+  },
+  outdated: {
+    title: `${BRANDING.name} se ha actualizado`,
+    body: "Vuelve a cargar la página para usar la nueva versión.",
+    retry: { label: "Volver a cargar", intent: "reload" },
+    home: false,
+  },
+  unavailable: {
+    title: "Estamos en pausa",
+    body: "El servicio no está disponible ahora mismo, por ejemplo por mantenimiento. Vuelve más tarde.",
+    retry: null,
+    home: true,
+  },
+  connection: {
+    title: "Se perdió la conexión",
+    body: "Tu conexión parece inestable. Vuelve a buscar.",
+    retry: { label: "Buscar de nuevo", intent: "search" },
+    home: true,
+  },
+  failed: {
+    title: "Algo salió mal",
+    body: "No pudimos encontrar a nadie. Espera un poco y vuelve a intentarlo.",
+    retry: { label: "Buscar de nuevo", intent: "search" },
+    home: true,
+  },
+};
+
+export const ERROR_COPY_FR: Record<MatchingErrorKind, ErrorCopy> = {
+  busy: {
+    title: "Il y a beaucoup de monde",
+    body: "Patientez un peu et réessayez.",
+    retry: { label: "Chercher à nouveau", intent: "search" },
+    home: true,
+  },
+  rate_limited: {
+    title: "Un instant",
+    body: "Vous ne pouvez pas chercher aussi souvent en peu de temps. Patientez un peu, puis réessayez.",
+    retry: { label: "Chercher à nouveau", intent: "search" },
+    home: true,
+  },
+  session: {
+    title: "Veuillez recommencer",
+    body: "Votre connexion a expiré. Désolé, veuillez recommencer.",
+    retry: { label: "Recommencer", intent: "verify" },
+    home: true,
+  },
+  replaced: {
+    title: "Ouvert dans un autre onglet",
+    body: `${BRANDING.name} fonctionne dans un seul onglet à la fois. Pour l’utiliser dans celui-ci, recommencez.`,
+    retry: { label: "Utiliser cet onglet", intent: "takeover" },
+    home: true,
+  },
+  outdated: {
+    title: `${BRANDING.name} a été mis à jour`,
+    body: "Rechargez la page pour utiliser la nouvelle version.",
+    retry: { label: "Recharger", intent: "reload" },
+    home: false,
+  },
+  unavailable: {
+    title: "Petite pause",
+    body: "Le service est indisponible pour le moment, par exemple pour maintenance. Revenez plus tard.",
+    retry: null,
+    home: true,
+  },
+  connection: {
+    title: "Connexion perdue",
+    body: "Votre connexion semble instable. Relancez la recherche.",
+    retry: { label: "Chercher à nouveau", intent: "search" },
+    home: true,
+  },
+  failed: {
+    title: "Un problème est survenu",
+    body: "Nous n’avons trouvé personne. Patientez un peu et réessayez.",
+    retry: { label: "Chercher à nouveau", intent: "search" },
+    home: true,
+  },
+};
+
+export const ERROR_COPY_TH: Record<MatchingErrorKind, ErrorCopy> = {
+  busy: {
+    title: "ขณะนี้มีผู้ใช้จำนวนมาก",
+    body: "กรุณารอสักครู่แล้วลองอีกครั้ง",
+    retry: { label: "หาอีกครั้ง", intent: "search" },
+    home: true,
+  },
+  rate_limited: {
+    title: "รอสักครู่",
+    body: "หาบ่อยเกินไปในเวลาสั้น ๆ กรุณารอสักครู่แล้วลองอีกครั้ง",
+    retry: { label: "หาอีกครั้ง", intent: "search" },
+    home: true,
+  },
+  session: {
+    title: "กรุณาเริ่มใหม่",
+    body: "การเชื่อมต่อของคุณหมดอายุแล้ว ขออภัย กรุณาเริ่มใหม่",
+    retry: { label: "เริ่มใหม่", intent: "verify" },
+    home: true,
+  },
+  replaced: {
+    title: "เปิดอยู่ในแท็บอื่น",
+    body: `${BRANDING.name} ใช้ได้ทีละแท็บ หากต้องการใช้ในแท็บนี้ กรุณาเริ่มใหม่`,
+    retry: { label: "ใช้แท็บนี้", intent: "takeover" },
+    home: true,
+  },
+  outdated: {
+    title: `${BRANDING.name} อัปเดตแล้ว`,
+    body: "กรุณาโหลดหน้านี้ใหม่เพื่อใช้เวอร์ชันล่าสุด",
+    retry: { label: "โหลดใหม่", intent: "reload" },
+    home: false,
+  },
+  unavailable: {
+    title: "พักชั่วคราว",
+    body: "ขณะนี้บริการไม่พร้อมใช้งาน เช่น อยู่ระหว่างการปรับปรุง กรุณากลับมาใหม่ภายหลัง",
+    retry: null,
+    home: true,
+  },
+  connection: {
+    title: "การเชื่อมต่อขาดหาย",
+    body: "การเชื่อมต่อของคุณดูไม่เสถียร ลองหาอีกครั้ง",
+    retry: { label: "หาอีกครั้ง", intent: "search" },
+    home: true,
+  },
+  failed: {
+    title: "เกิดข้อผิดพลาด",
+    body: "หาคู่สนทนาไม่พบ กรุณารอสักครู่แล้วลองอีกครั้ง",
+    retry: { label: "หาอีกครั้ง", intent: "search" },
+    home: true,
+  },
+};
+
 export const ERROR_COPY_I18N: Localized<Record<MatchingErrorKind, ErrorCopy>> = {
   ja: ERROR_COPY,
   en: ERROR_COPY_EN,
   ko: ERROR_COPY_KO,
   "zh-Hans": ERROR_COPY_ZH_HANS,
   "zh-Hant": ERROR_COPY_ZH_HANT,
+  es: ERROR_COPY_ES,
+  fr: ERROR_COPY_FR,
+  th: ERROR_COPY_TH,
 };
 
 export const WAITING_COPY = {
@@ -332,6 +488,24 @@ export const WAITING_COPY_I18N: Localized<Record<keyof typeof WAITING_COPY, stri
     cancel: "取消",
     cancelling: "正在取消…",
   },
+  es: {
+    title: "Buscando a alguien…",
+    body: "En cuanto aparezca alguien, el chat empezará.",
+    cancel: "Cancelar",
+    cancelling: "Cancelando…",
+  },
+  fr: {
+    title: "Recherche de quelqu’un…",
+    body: "Dès que quelqu’un est trouvé, la discussion commence.",
+    cancel: "Annuler",
+    cancelling: "Annulation…",
+  },
+  th: {
+    title: "กำลังหาคู่สนทนา…",
+    body: "เมื่อพบแล้ว การแชตจะเริ่มทันที",
+    cancel: "ยกเลิก",
+    cancelling: "กำลังยกเลิก…",
+  },
 };
 
 export const CANCELLED_COPY_I18N: Localized<TitleBody> = {
@@ -340,6 +514,9 @@ export const CANCELLED_COPY_I18N: Localized<TitleBody> = {
   ko: { title: "찾기를 그만두었습니다", body: "또 이야기하고 싶을 때 언제든지 오세요." },
   "zh-Hans": { title: "已停止寻找", body: "想聊天的时候随时再来。" },
   "zh-Hant": { title: "已停止尋找", body: "想聊天的時候隨時再來。" },
+  es: { title: "Búsqueda detenida", body: "Vuelve cuando te apetezca hablar." },
+  fr: { title: "Recherche arrêtée", body: "Revenez quand vous voulez." },
+  th: { title: "หยุดหาแล้ว", body: "อยากคุยเมื่อไรก็กลับมาได้เสมอ" },
 };
 
 export const EXPIRED_COPY_I18N: Localized<TitleBody> = {
@@ -348,6 +525,9 @@ export const EXPIRED_COPY_I18N: Localized<TitleBody> = {
   ko: { title: "이번에는 상대를 찾지 못했습니다", body: "잠시 후 다시 찾아보세요." },
   "zh-Hans": { title: "这次没有找到聊天对象", body: "请稍后再找一次。" },
   "zh-Hant": { title: "這次沒有找到聊天對象", body: "請稍後再找一次。" },
+  es: { title: "Esta vez no encontramos a nadie", body: "Vuelve a buscar un poco más tarde." },
+  fr: { title: "Personne n’a été trouvé cette fois", body: "Réessayez un peu plus tard." },
+  th: { title: "ครั้งนี้หาคู่สนทนาไม่พบ", body: "ลองหาใหม่อีกครั้งในภายหลัง" },
 };
 
 export const MATCHED_COPY_I18N: Localized<TitleBody> = {
@@ -356,6 +536,9 @@ export const MATCHED_COPY_I18N: Localized<TitleBody> = {
   ko: { title: "상대를 찾았습니다", body: "채팅을 시작합니다." },
   "zh-Hans": { title: "找到聊天对象了", body: "即将开始聊天。" },
   "zh-Hant": { title: "找到聊天對象了", body: "即將開始聊天。" },
+  es: { title: "Encontramos a alguien", body: "Empezando el chat." },
+  fr: { title: "Quelqu’un a été trouvé", body: "La discussion commence." },
+  th: { title: "พบคู่สนทนาแล้ว", body: "กำลังเริ่มแชต" },
 };
 
 export const RETRY_LABEL_I18N: Localized<string> = {
@@ -364,6 +547,9 @@ export const RETRY_LABEL_I18N: Localized<string> = {
   ko: "다시 찾기",
   "zh-Hans": "再找一次",
   "zh-Hant": "再找一次",
+  es: "Buscar de nuevo",
+  fr: "Chercher à nouveau",
+  th: "หาอีกครั้ง",
 };
 export const HOME_LABEL_I18N: Localized<string> = {
   ja: HOME_LABEL,
@@ -371,6 +557,9 @@ export const HOME_LABEL_I18N: Localized<string> = {
   ko: "홈으로",
   "zh-Hans": "返回首页",
   "zh-Hant": "回到首頁",
+  es: "Inicio",
+  fr: "Accueil",
+  th: "หน้าแรก",
 };
 
 /** Text announced through the live region when the state changes. */
@@ -386,10 +575,12 @@ export function statusAnnouncement(state: MatchingViewState, locale: Locale = "j
       return EXPIRED_COPY_I18N[locale].title;
     case "matched": {
       const copy = MATCHED_COPY_I18N[locale];
-      // Japanese and Chinese join sentences with a full-width full stop, without a space.
-      return locale === "ja" || locale === "zh-Hans" || locale === "zh-Hant"
-        ? `${copy.title}。${copy.body}`
-        : `${copy.title}. ${copy.body}`;
+      // Japanese and Chinese join sentences with a full-width full stop, without a space; Thai with a
+      // space and no full stop.
+      if (locale === "ja" || locale === "zh-Hans" || locale === "zh-Hant") {
+        return `${copy.title}。${copy.body}`;
+      }
+      return locale === "th" ? `${copy.title} ${copy.body}` : `${copy.title}. ${copy.body}`;
     }
     case "error":
       return ERROR_COPY_I18N[locale][state.kind].title;

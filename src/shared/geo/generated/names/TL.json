@@ -1,15 +1,15 @@
 {
-  "TL-AL": ["アイレウ県","Aileu","아일레우현","阿伊莱乌县","Aileu"],
-  "TL-AN": ["アイナロ県","Ainaro","아이나루현","阿伊纳罗县","Ainaro"],
-  "TL-BA": ["バウカウ県","Baucau","바우카우현","包考县","Baucau"],
-  "TL-BO": ["ボボナロ県","Bobonaro","보보나루현","博博纳罗县","博博納羅縣"],
-  "TL-CO": ["コヴァ・リマ県","Cova Lima","코바리마현","科瓦利马县","Cova Lima"],
-  "TL-DI": ["ディリ県","Dili","딜리현","帝力县","帝力縣"],
-  "TL-ER": ["エルメラ県","Ermera","에르메라현","埃尔梅拉县","Ermera"],
-  "TL-LA": ["ラウテン県","Lautém","라우텡현","劳滕县","Lautém"],
-  "TL-LI": ["リキシャ県","Liquiçá","리키사현","利逵萨县","利逵薩縣"],
-  "TL-MF": ["マヌファヒ県","Manufahi","마누파이현","马努法伊县","Manufahi"],
-  "TL-MT": ["マナトゥト県","Manatuto","마나투투현","马纳图托县","馬納圖托縣"],
-  "TL-OE": ["オエクシ＝アンベノ","Oecusse","오에쿠시현","欧库西-安贝诺县","歐庫西-安貝諾縣"],
-  "TL-VI": ["ヴィケケ県","Viqueque","비케크현","维克克县","Viqueque"]
+  "TL-AL": ["アイレウ県","Aileu","아일레우현","阿伊莱乌县","Aileu","Municipio de Aileu","Aileu","เมืองอาลัวร์"],
+  "TL-AN": ["アイナロ県","Ainaro","아이나루현","阿伊纳罗县","Ainaro","Municipio de Ainaro","Ainaro","ไอนาโร มูนิซิพัลลิตี้"],
+  "TL-BA": ["バウカウ県","Baucau","바우카우현","包考县","Baucau","Municipio de Baucau","Baucau (municipalité","เขตเบาเกา"],
+  "TL-BO": ["ボボナロ県","Bobonaro","보보나루현","博博纳罗县","博博納羅縣","Municipio de Bobonaro","Bobonaro","โบโบนารู"],
+  "TL-CO": ["コヴァ・リマ県","Cova Lima","코바리마현","科瓦利马县","Cova Lima","Municipio de Cova Lima","Cova Lima","โควา ลิมา"],
+  "TL-DI": ["ディリ県","Dili","딜리현","帝力县","帝力縣","Municipio de Díli","Dili","เทศบาลดิลี"],
+  "TL-ER": ["エルメラ県","Ermera","에르메라현","埃尔梅拉县","Ermera","Municipio de Ermera","Ermera","เขตเออเมร่า"],
+  "TL-LA": ["ラウテン県","Lautém","라우텡현","劳滕县","Lautém","Municipio de Lautém","Lautém","เมืองลัวเทม"],
+  "TL-LI": ["リキシャ県","Liquiçá","리키사현","利逵萨县","利逵薩縣","Municipio de Liquiçá","Liquiçá","เมืองลิคัวค่า"],
+  "TL-MF": ["マヌファヒ県","Manufahi","마누파이현","马努法伊县","Manufahi","Municipio de Manufahi","Manufahi","มานูฟาฮี"],
+  "TL-MT": ["マナトゥト県","Manatuto","마나투투현","马纳图托县","馬納圖托縣","Municipio de Manatuto","Manatuto","เขตมานาตูตู"],
+  "TL-OE": ["オエクシ＝アンベノ","Oecusse","오에쿠시현","欧库西-安贝诺县","歐庫西-安貝諾縣","Región administrativa especial de Oe-Cusse Ambeno","Oe-Cusse Ambeno","เทศบาลโอเอกูซี"],
+  "TL-VI": ["ヴィケケ県","Viqueque","비케크현","维克克县","Viqueque","Municipio de Viqueque","Viqueque","เขตวีเกเก"]
 }

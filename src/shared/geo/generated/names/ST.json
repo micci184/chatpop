@@ -1,9 +1,9 @@
 {
-  "ST-01": ["アグア・グランデ県","Água Grande","아구아그란드현","阿瓜格兰德区","阿瓜格蘭德區"],
-  "ST-02": ["カンタガロ県","Cantagalo","칸타갈루현","坎塔加卢区","坎塔加盧區"],
-  "ST-03": ["カウエ県","Caué","카우에현","考埃区","考埃區"],
-  "ST-04": ["レンバ県","Lembá","렘바현","伦巴区","倫巴區"],
-  "ST-05": ["ロバタ県","Lobata","로바타현","洛巴塔区","洛巴塔區"],
-  "ST-06": ["メ＝ゾシ県","Mé-Zóchi","메조시현","梅佐希区","梅佐希區"],
-  "ST-P": ["プリンシペ州","Príncipe","Príncipe","普林西比自治区","Príncipe"]
+  "ST-01": ["アグア・グランデ県","Água Grande","아구아그란드현","阿瓜格兰德区","阿瓜格蘭德區","Distrito de Água Grande","District d'Água Grande","เขตอากวากรังดึ"],
+  "ST-02": ["カンタガロ県","Cantagalo","칸타갈루현","坎塔加卢区","坎塔加盧區","Distrito de Cantagalo","District de Cantagalo","เขตกังตากาลู"],
+  "ST-03": ["カウエ県","Caué","카우에현","考埃区","考埃區","Distrito de Caué","District de Caué","เขตเกาแว"],
+  "ST-04": ["レンバ県","Lembá","렘바현","伦巴区","倫巴區","Distrito de Lembá","District de Lembá","เขตเล็งบา"],
+  "ST-05": ["ロバタ県","Lobata","로바타현","洛巴塔区","洛巴塔區","Distrito de Lobata","District de Lobata","เขตลูบาตา"],
+  "ST-06": ["メ＝ゾシ県","Mé-Zóchi","메조시현","梅佐希区","梅佐希區","Distrito de Mé-Zóchi","District de Mé-Zóchi","เขตแม-ซอชี"],
+  "ST-P": ["プリンシペ州","Príncipe","Príncipe","普林西比自治区","Príncipe","Príncipe","Principe","ภูมิภาคปกครองตนเองปริงซีป"]
 }

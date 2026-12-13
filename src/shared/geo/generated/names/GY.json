@@ -1,12 +1,12 @@
 {
-  "GY-BA": ["バリマ・ワイニ州","Barima-Waini","바리마와이니주","巴里马-瓦伊尼","Barima-Waini"],
-  "GY-CU": ["クユニ＝マザルニ州","Cuyuni-Mazaruni","쿠유니마자루니주","库尤尼-马扎鲁尼区","Cuyuni-Mazaruni"],
-  "GY-DE": ["デメララ・マハイカ州","Demerara-Mahaica","데메라라마하이카주","德梅拉拉-马海卡区","Demerara-Mahaica"],
-  "GY-EB": ["東ベルビセ＝コレンティネ州","East Berbice-Corentyne","이스트버비스코렌타인주","东伯比斯-科兰太因","East Berbice-Corentyne"],
-  "GY-ES": ["エセキボ諸島＝西デメララ州","Essequibo Islands-West Demerara","에세키보아일랜즈웨스트데메라라주","埃塞奎博群岛-西德梅拉拉区","Essequibo Islands-West Demerara"],
-  "GY-MA": ["マハイカ＝ベルビセ州","Mahaica-Berbice","마하이카버비스주","马海卡-伯比斯区","馬海卡-伯比斯區"],
-  "GY-PM": ["ポメローン＝スペナーム州","Pomeroon-Supenaam","포메룬수페남주","波默伦-苏佩纳姆区","Pomeroon-Supenaam"],
-  "GY-PT": ["ポタ＝シパルニ州","Potaro-Siparuni","포타로시파루니주","波塔罗-锡帕鲁尼区","Potaro-Siparuni"],
-  "GY-UD": ["アッパー・デメララ＝ベルビセ州","Upper Demerara-Berbice","어퍼데메라라버비스주","上德梅拉拉-伯比斯区","Upper Demerara-Berbice"],
-  "GY-UT": ["アッパー・タクトゥ＝アッパー・エセキボ州","Upper Takutu-Upper Essequibo","어퍼타쿠투어퍼에세키보주","上塔库图-上埃塞奎博","上塔庫圖-上埃塞奎博"]
+  "GY-BA": ["バリマ・ワイニ州","Barima-Waini","바리마와이니주","巴里马-瓦伊尼","Barima-Waini","Barima-Guainí","Barima-Waini","บาริมา-วาอินิ"],
+  "GY-CU": ["クユニ＝マザルニ州","Cuyuni-Mazaruni","쿠유니마자루니주","库尤尼-马扎鲁尼区","Cuyuni-Mazaruni","Cuyuni-Mazaruni","Cuyuni-Mazaruni","คูยูนี-มาซารูนี"],
+  "GY-DE": ["デメララ・マハイカ州","Demerara-Mahaica","데메라라마하이카주","德梅拉拉-马海卡区","Demerara-Mahaica","Demerara-Mahaica","Demerara-Mahaica","เดเมอรารา-มาเฮคา"],
+  "GY-EB": ["東ベルビセ＝コレンティネ州","East Berbice-Corentyne","이스트버비스코렌타인주","东伯比斯-科兰太因","East Berbice-Corentyne","Berbice Oriental-Corentyne","Berbice oriental-Courantyne","อีส เบอไบซ์ โคเร็นไทร์"],
+  "GY-ES": ["エセキボ諸島＝西デメララ州","Essequibo Islands-West Demerara","에세키보아일랜즈웨스트데메라라주","埃塞奎博群岛-西德梅拉拉区","Essequibo Islands-West Demerara","Islas Esequibo-Demerara Occidental","Îles d'Essequibo-Demerara Occidental","หมู่เกาะเอสสิคิวโบเดเมราร่าตะวันตก"],
+  "GY-MA": ["マハイカ＝ベルビセ州","Mahaica-Berbice","마하이카버비스주","马海卡-伯比斯区","馬海卡-伯比斯區","Mahaica-Berbice","Mahaica-Berbice","Mahaica-Berbice"],
+  "GY-PM": ["ポメローン＝スペナーム州","Pomeroon-Supenaam","포메룬수페남주","波默伦-苏佩纳姆区","Pomeroon-Supenaam","Pomeroon-Supenaam","Pomeroon-Supenaam","เมืองดิงลี"],
+  "GY-PT": ["ポタ＝シパルニ州","Potaro-Siparuni","포타로시파루니주","波塔罗-锡帕鲁尼区","Potaro-Siparuni","Potaro-Siparuni","Potaro-Siparuni","โปตาโร สิปารูนิ"],
+  "GY-UD": ["アッパー・デメララ＝ベルビセ州","Upper Demerara-Berbice","어퍼데메라라버비스주","上德梅拉拉-伯比斯区","Upper Demerara-Berbice","Alto Demerara-Berbice","Haut-Demerara-Berbice","เดเมอร์อราเบอร์บิสตอนบน"],
+  "GY-UT": ["アッパー・タクトゥ＝アッパー・エセキボ州","Upper Takutu-Upper Essequibo","어퍼타쿠투어퍼에세키보주","上塔库图-上埃塞奎博","上塔庫圖-上埃塞奎博","Alto Tacutu-Alto Esequibo","Haut-Takutu-Haut-Essequibo","ทาคูตูตอนบน-สคิวโบตอนบน"]
 }

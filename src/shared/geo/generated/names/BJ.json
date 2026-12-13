@@ -1,14 +1,14 @@
 {
-  "BJ-AK": ["アタコラ県","Atakora","아타코라주","阿塔科拉省","Atakora"],
-  "BJ-AL": ["アリボリ県","Alibori","알리보리주","阿黎博里省","Alibori"],
-  "BJ-AQ": ["アトランティック県","Atlantique","아틀랑티크주","大西洋省","Atlantique"],
-  "BJ-BO": ["ボルグー県","Borgou","보르구주","博尔古省","博爾古省"],
-  "BJ-CO": ["コリネス県","Collines","콜린주","丘陵省","Collines"],
-  "BJ-DO": ["ドンガ県","Donga","동가주","峡谷省","Donga"],
-  "BJ-KO": ["クッフォ県","Kouffo","쿠포주","库福省","Kouffo"],
-  "BJ-LI": ["リトラル県","Littoral","리토랄주","滨海省","濱海省"],
-  "BJ-MO": ["モノ県","Mono","모노주","莫诺省","Mono"],
-  "BJ-OU": ["ウェメ県","Ouémé","우에메주","韦梅省","Ouémé"],
-  "BJ-PL": ["プラトー県","Plateau","플라토주","高原省","Plateau"],
-  "BJ-ZO": ["ズー県","Zou","주주","祖省","Zou"]
+  "BJ-AK": ["アタコラ県","Atakora","아타코라주","阿塔科拉省","Atakora","Atakora","Atacora","อะตาโกรา"],
+  "BJ-AL": ["アリボリ県","Alibori","알리보리주","阿黎博里省","Alibori","Alibori","Alibori","เขตอาลีโบรี"],
+  "BJ-AQ": ["アトランティック県","Atlantique","아틀랑티크주","大西洋省","Atlantique","Atlantique","Atlantique","อาต์ลองตีก"],
+  "BJ-BO": ["ボルグー県","Borgou","보르구주","博尔古省","博爾古省","Borgou","Borgou","บอร์กู"],
+  "BJ-CO": ["コリネス県","Collines","콜린주","丘陵省","Collines","Collines","Collines","โกลลีน"],
+  "BJ-DO": ["ドンガ県","Donga","동가주","峡谷省","Donga","Donga","Donga","ดองกา"],
+  "BJ-KO": ["クッフォ県","Kouffo","쿠포주","库福省","Kouffo","Kouffo","Couffo","กูฟโฟ"],
+  "BJ-LI": ["リトラル県","Littoral","리토랄주","滨海省","濱海省","Littoral","Littoral","ลิทโทลอล ดีพาทเม้น"],
+  "BJ-MO": ["モノ県","Mono","모노주","莫诺省","Mono","Mono","Mono","กรมโมโน"],
+  "BJ-OU": ["ウェメ県","Ouémé","우에메주","韦梅省","Ouémé","Ouémé","Ouémé","เขตอูเอเม"],
+  "BJ-PL": ["プラトー県","Plateau","플라토주","高原省","Plateau","Plateau","Plateau","เมืองปลาโต"],
+  "BJ-ZO": ["ズー県","Zou","주주","祖省","Zou","Zou","Zou","ซูว ดีพาทเม้น"]
 }

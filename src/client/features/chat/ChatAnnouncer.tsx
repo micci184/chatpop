@@ -41,6 +41,21 @@ export const ANNOUNCER_COPY: Localized<{
     many: (count, latest) => `對方傳來 ${count} 則訊息。最新：${latest}`,
     failed: "訊息傳送失敗。",
   },
+  es: {
+    partner: (text) => `La otra persona: ${text}`,
+    many: (count, latest) => `${count} mensajes de la otra persona. Último: ${latest}`,
+    failed: "No se pudo enviar tu mensaje.",
+  },
+  fr: {
+    partner: (text) => `L’autre personne : ${text}`,
+    many: (count, latest) => `${count} messages de l’autre personne. Dernier : ${latest}`,
+    failed: "Votre message n’a pas pu être envoyé.",
+  },
+  th: {
+    partner: (text) => `คู่สนทนา: ${text}`,
+    many: (count, latest) => `ข้อความจากคู่สนทนา ${count} ข้อความ ล่าสุด: ${latest}`,
+    failed: "ส่งข้อความไม่สำเร็จ",
+  },
 };
 
 interface Announcement {

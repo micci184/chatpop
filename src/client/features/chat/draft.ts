@@ -55,6 +55,26 @@ export const problemMessage: Localized<Record<DraftProblem, string>> = {
     forbidden_char: "包含無法傳送的字元（例如控制字元或改變文字方向的符號）。",
     invisible: "請輸入可顯示的字元。",
   },
+  es: {
+    too_long: `Escribe como máximo ${LIMITS.messageMaxCodePoints} caracteres.`,
+    too_many_lines: `Puedes usar hasta ${LIMITS.messageMaxLineBreaks} saltos de línea.`,
+    forbidden_char:
+      "Contiene caracteres que no se pueden enviar (como caracteres de control o marcas de dirección del texto).",
+    invisible: "Escribe algún carácter visible.",
+  },
+  fr: {
+    too_long: `Limitez-vous à ${LIMITS.messageMaxCodePoints} caractères.`,
+    too_many_lines: `Vous pouvez utiliser jusqu’à ${LIMITS.messageMaxLineBreaks} sauts de ligne.`,
+    forbidden_char:
+      "Le message contient des caractères qui ne peuvent pas être envoyés (caractères de contrôle ou marques de direction du texte, par exemple).",
+    invisible: "Saisissez au moins un caractère visible.",
+  },
+  th: {
+    too_long: `พิมพ์ได้ไม่เกิน ${LIMITS.messageMaxCodePoints} ตัวอักษร`,
+    too_many_lines: `ขึ้นบรรทัดใหม่ได้ไม่เกิน ${LIMITS.messageMaxLineBreaks} ครั้ง`,
+    forbidden_char: "มีอักขระที่ส่งไม่ได้ (เช่น อักขระควบคุมหรือเครื่องหมายกำหนดทิศทางข้อความ)",
+    invisible: "กรุณาพิมพ์ตัวอักษรที่มองเห็นได้",
+  },
 };
 
 /** Check a draft with the same rules the server applies (`findTextProblem`, docs/protocol.md §3). */

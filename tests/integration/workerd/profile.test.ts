@@ -66,7 +66,7 @@ class TestClient {
   }
 
   chat(matchId: string, clientMsgId: string, text: string): void {
-    this.send(JSON.stringify({ v: 8, type: "chat.send", matchId, clientMsgId, text }));
+    this.send(JSON.stringify({ v: 9, type: "chat.send", matchId, clientMsgId, text }));
   }
 
   async close(): Promise<void> {
@@ -108,7 +108,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
 
 const join = (profile?: object, locale?: string) =>
   JSON.stringify({
-    v: 8,
+    v: 9,
     type: "queue.join",
     ...(profile && { profile }),
     ...(locale && { locale }),
@@ -246,7 +246,7 @@ describe("profile", () => {
   it("refuses a display language outside the list", async () => {
     const stub = freshCoordinator();
     const a = await connect(stub);
-    a.send(join(undefined, "fr"));
+    a.send(join(undefined, "de"));
     expect(await a.next()).toMatchObject({ type: "error", code: "invalid_event" });
   });
 

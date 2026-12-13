@@ -4,6 +4,7 @@ import { LIMITS } from "../../../src/config/limits";
 import type { AppBindings } from "../../../src/server/env";
 import worker from "../../../src/server/index";
 import { createSessionToken, SESSION_COOKIE_NAME } from "../../../src/server/session";
+import { PROTOCOL_VERSION } from "../../../src/shared/protocol";
 import { HttpErrorBodySchema, SessionInfoResponseSchema } from "../../../src/shared/schemas";
 import { TURNSTILE_ACTION, TURNSTILE_TEST_SECRET_KEYS } from "../../../src/shared/turnstile";
 
@@ -122,7 +123,7 @@ describe("POST /api/session", () => {
     expect(res.headers.get("Cache-Control")).toBe("no-store");
 
     const body = SessionInfoResponseSchema.parse(await res.json());
-    expect(body.v).toBe(8);
+    expect(body.v).toBe(PROTOCOL_VERSION);
     expect(body.sessionExpiresAt).toBeGreaterThanOrEqual(before + LIMITS.sessionTtlMs);
     expect(body.sessionExpiresAt).toBeLessThanOrEqual(Date.now() + LIMITS.sessionTtlMs);
 
@@ -276,7 +277,7 @@ describe("GET /api/session", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("Cache-Control")).toBe("no-store");
     expect(res.headers.get("Set-Cookie")).toBeNull();
-    expect(SessionInfoResponseSchema.parse(await res.json())).toEqual({ v: 8, sessionExpiresAt });
+    expect(SessionInfoResponseSchema.parse(await res.json())).toEqual({ v: 9, sessionExpiresAt });
   });
 
   it("rejects a request without a cookie", async () => {

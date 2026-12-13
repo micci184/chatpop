@@ -14,7 +14,7 @@ const require = createRequire(import.meta.url);
 const root = resolve(import.meta.dirname, "../..");
 
 /** The app's display languages, in the order the name tuples use. */
-export const NAME_LOCALES = ["ja", "en", "ko", "zh-Hans", "zh-Hant"] as const;
+export const NAME_LOCALES = ["ja", "en", "ko", "zh-Hans", "zh-Hant", "es", "fr", "th"] as const;
 type NameLocale = (typeof NAME_LOCALES)[number];
 
 type SnapshotEntry = { qid: string } & Partial<Record<NameLocale, string>>;
@@ -26,7 +26,22 @@ const FALLBACK: Readonly<Record<NameLocale, readonly ("cldr-en" | NameLocale)[]>
   ko: ["ko", "cldr-en", "en"],
   "zh-Hans": ["zh-Hans", "cldr-en", "en"],
   "zh-Hant": ["zh-Hant", "cldr-en", "en"],
+  es: ["es", "cldr-en", "en"],
+  fr: ["fr", "cldr-en", "en"],
+  th: ["th", "cldr-en", "en"],
 };
+
+/**
+ * Spanish and French Wikidata labels often start with a lowercase type word ("provincia de Ankara",
+ * "gouvernorat d'Alep"), which is right inside a sentence but not as a list item: capitalize the first
+ * letter there. Other scripts have no case, and English comes from CLDR.
+ */
+const CAPITALIZED_LOCALES: ReadonlySet<NameLocale> = new Set(["es", "fr"]);
+function asListItem(locale: NameLocale, name: string): string {
+  if (!CAPITALIZED_LOCALES.has(locale)) return name;
+  const first = name.charAt(0);
+  return first.toLocaleUpperCase(locale) + name.slice(1);
+}
 
 export interface Generated {
   files: Record<string, string>;
@@ -57,7 +72,7 @@ export function generate(): Generated {
       if (value?.trim()) {
         const own = locale === "en" || source === locale;
         coverage[locale][own ? "own" : "english"]++;
-        return value.trim();
+        return asListItem(locale, value.trim());
       }
     }
     coverage[locale].code++;

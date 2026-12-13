@@ -37,6 +37,9 @@ export const TAGLINES: Localized<string> = {
   ko: BRANDING.taglineKo,
   "zh-Hans": BRANDING.taglineZhHans,
   "zh-Hant": BRANDING.taglineZhHant,
+  es: BRANDING.taglineEs,
+  fr: BRANDING.taglineFr,
+  th: BRANDING.taglineTh,
 };
 
 export interface LandingPageProps {

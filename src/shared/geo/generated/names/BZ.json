@@ -1,8 +1,8 @@
 {
-  "BZ-BZ": ["ベリーズ州","Belize","벨리즈구","伯利兹区","伯利茲區"],
-  "BZ-CY": ["カヨ州","Cayo","카요구","卡约区","卡約區"],
-  "BZ-CZL": ["コロザル州","Corozal","코로살구","科罗萨尔区","科羅薩爾區"],
-  "BZ-OW": ["オレンジウォーク州","Orange Walk","오렌지워크구","橘园区","橘園區"],
-  "BZ-SC": ["スタンクリーク州","Stann Creek","스탠크리크구","斯坦克里克区","斯坦克里克區"],
-  "BZ-TOL": ["トレド州","Toledo","털리도구","托莱多区","托萊多區"]
+  "BZ-BZ": ["ベリーズ州","Belize","벨리즈구","伯利兹区","伯利茲區","Distrito de Belice","Belize","เขตเบลีซ"],
+  "BZ-CY": ["カヨ州","Cayo","카요구","卡约区","卡約區","Distrito de Cayo","Cayo","คาโย"],
+  "BZ-CZL": ["コロザル州","Corozal","코로살구","科罗萨尔区","科羅薩爾區","Distrito de Corozal","Corozal","โคโรซาล"],
+  "BZ-OW": ["オレンジウォーク州","Orange Walk","오렌지워크구","橘园区","橘園區","Distrito de Orange Walk","Orange Walk","เมืองออเรนจ์ วอล์ค"],
+  "BZ-SC": ["スタンクリーク州","Stann Creek","스탠크리크구","斯坦克里克区","斯坦克里克區","Distrito de Stann Creek","Stann Creek","สตันน์ครีก"],
+  "BZ-TOL": ["トレド州","Toledo","털리도구","托莱多区","托萊多區","Distrito de Toledo","Toledo","อำเภอโตเลโด"]
 }

@@ -1,10 +1,10 @@
 {
-  "QA-DA": ["ドーハ","Doha","도하","多哈","杜哈"],
-  "QA-KH": ["アル＝ハウル","Al Khor","알코르","艾科尔","Al Khor"],
-  "QA-MS": ["アッ＝シャマール","Madinat ash Shamal","아시샤말","北部区","Madinat ash Shamal"],
-  "QA-RA": ["ライヤーン","Al Rayyan","알라이얀","赖扬","Al Rayyan"],
-  "QA-SH": ["シャハーニーヤ","Ash Shīḩānīyah","Ash Shīḩānīyah","沙哈尼亚","Ash Shīḩānīyah"],
-  "QA-US": ["ウンム・サラール","Umm Salal","움살랄","烏姆錫拉勒","Umm Salal"],
-  "QA-WA": ["アル＝ワクラ市","Al Wakrah","알와크라","沃克拉","沃克拉"],
-  "QA-ZA": ["アッ＝ザアーイン","Al Daayen","알다옌","宰阿因","Al Daayen"]
+  "QA-DA": ["ドーハ","Doha","도하","多哈","杜哈","Doha","Doha","โดฮา"],
+  "QA-KH": ["アル＝ハウル","Al Khor","알코르","艾科尔","Al Khor","Jor","Al Khawr","อัล คอร์"],
+  "QA-MS": ["アッ＝シャマール","Madinat ash Shamal","아시샤말","北部区","Madinat ash Shamal","Madinat ash Shamal","Ash Shamal","มาดิเนท แอช ชาร์มาล"],
+  "QA-RA": ["ライヤーン","Al Rayyan","알라이얀","赖扬","Al Rayyan","Rayán","Al Rayyan","อัล ระห์ยัน"],
+  "QA-SH": ["シャハーニーヤ","Ash Shīḩānīyah","Ash Shīḩānīyah","沙哈尼亚","Ash Shīḩānīyah","Municipio de Al Shahaniya","Al-Shahaniya","Ash Shīḩānīyah"],
+  "QA-US": ["ウンム・サラール","Umm Salal","움살랄","烏姆錫拉勒","Umm Salal","Umm Salal","Umm Salal","อัม สาลาล มูนิพิซิพัลลิตี้"],
+  "QA-WA": ["アル＝ワクラ市","Al Wakrah","알와크라","沃克拉","沃克拉","Al Wakrah","Al Wakrah","อัล วาครา"],
+  "QA-ZA": ["アッ＝ザアーイン","Al Daayen","알다옌","宰阿因","Al Daayen","Al Daayen","Al Daayen","ออล์ไดอเยน"]
 }

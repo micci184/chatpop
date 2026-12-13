@@ -47,7 +47,12 @@ describe("knownLocaleOf", () => {
     ["zh-Hant", "zh-Hant"],
     ["zh-Hant-CN", "zh-Hant"],
     ["zh_TW", "zh-Hant"],
-    ["fr-FR", null],
+    ["fr-FR", "fr"],
+    ["fr-CA", "fr"],
+    ["es-MX", "es"],
+    ["ES", "es"],
+    ["th-TH", "th"],
+    ["de-DE", null],
     ["", null],
     ["*", null],
     ["x-klingon", null],
@@ -58,7 +63,10 @@ describe("knownLocaleOf", () => {
 
 describe("detectLocale", () => {
   it("takes the first preferred language that ships", () => {
-    expect(detectLocale(["fr", "en-US", "ja"])).toBe("en");
+    expect(detectLocale(["de", "en-US", "ja"])).toBe("en");
+    expect(detectLocale(["de", "fr-BE", "en"])).toBe("fr");
+    expect(detectLocale(["es-419", "en"])).toBe("es");
+    expect(detectLocale(["th"])).toBe("th");
     expect(detectLocale(["ja-JP", "en"])).toBe("ja");
   });
 
@@ -71,7 +79,7 @@ describe("detectLocale", () => {
       }
     }
     expect(detectLocale([])).toBeNull();
-    expect(detectLocale(["de", "fr"])).toBeNull();
+    expect(detectLocale(["de", "pt-BR"])).toBeNull();
   });
 });
 
@@ -130,6 +138,9 @@ describe("locale list", () => {
       ko: "한국어",
       "zh-Hans": "简体中文",
       "zh-Hant": "繁體中文",
+      es: "Español",
+      fr: "Français",
+      th: "ไทย",
     });
   });
 });
@@ -149,7 +160,16 @@ describe("format helpers", () => {
   });
 
   it("maps display languages to Turnstile's codes", () => {
-    expect(KNOWN_LOCALES.map(turnstileLanguage)).toEqual(["ja", "en", "ko", "zh-cn", "zh-tw"]);
+    expect(KNOWN_LOCALES.map(turnstileLanguage)).toEqual([
+      "ja",
+      "en",
+      "ko",
+      "zh-cn",
+      "zh-tw",
+      "es",
+      "fr",
+      "th",
+    ]);
   });
 });
 

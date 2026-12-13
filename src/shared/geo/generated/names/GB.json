@@ -1,6 +1,6 @@
 {
-  "GB-ENG": ["イングランド","England","잉글랜드","英格兰","英格蘭"],
-  "GB-NIR": ["北アイルランド","Northern Ireland","북아일랜드","北爱尔兰","北愛爾蘭"],
-  "GB-SCT": ["スコットランド","Scotland","스코틀랜드","苏格兰","蘇格蘭"],
-  "GB-WLS": ["ウェールズ","Wales","웨일스","威尔士","威爾斯"]
+  "GB-ENG": ["イングランド","England","잉글랜드","英格兰","英格蘭","Inglaterra","Angleterre","ประเทศอังกฤษ"],
+  "GB-NIR": ["北アイルランド","Northern Ireland","북아일랜드","北爱尔兰","北愛爾蘭","Irlanda del Norte","Irlande du Nord","นอร์เทิร์นไอร์แลนด์"],
+  "GB-SCT": ["スコットランド","Scotland","스코틀랜드","苏格兰","蘇格蘭","Escocia","Écosse","ประเทศสกอตแลนด์"],
+  "GB-WLS": ["ウェールズ","Wales","웨일스","威尔士","威爾斯","Gales","Pays de Galles","ประเทศเวลส์"]
 }

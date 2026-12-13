@@ -1,8 +1,8 @@
 {
-  "KW-AH": ["アハマディ県","Al Ahmadi","알아마디주","艾哈迈迪省","Al Ahmadi"],
-  "KW-FA": ["ファルワーニーヤ県","Al Farwaniyah","알파르와니야주","费尔瓦尼耶省","費爾瓦尼耶省"],
-  "KW-HA": ["ハワリ県","Hawalli","하왈리주","哈瓦利省","哈瓦利省"],
-  "KW-JA": ["ジャハラー県","Al Jahra","알자라주","杰赫拉省","傑赫拉省"],
-  "KW-KU": ["アースィマ県","Al Asimah","수도주","科威特省","科威特省"],
-  "KW-MU": ["ムバーラク・アル＝カビール県","Mubarak Al-Kabeer","무바라크알카비르주","大穆巴拉克省","大穆巴拉克省"]
+  "KW-AH": ["アハマディ県","Al Ahmadi","알아마디주","艾哈迈迪省","Al Ahmadi","Ahmadí","Al Ahmadi","อัลอาห์มาดี"],
+  "KW-FA": ["ファルワーニーヤ県","Al Farwaniyah","알파르와니야주","费尔瓦尼耶省","費爾瓦尼耶省","Al Farwaniyah","Al Farwaniyah","เขตอัลฟาร์วะนียะห์"],
+  "KW-HA": ["ハワリ県","Hawalli","하왈리주","哈瓦利省","哈瓦利省","Hawalli","Hawalli","เขตฮะวัลลี"],
+  "KW-JA": ["ジャハラー県","Al Jahra","알자라주","杰赫拉省","傑赫拉省","Yahra","Al Jahra","Al Jahra"],
+  "KW-KU": ["アースィマ県","Al Asimah","수도주","科威特省","科威特省","Gobernación Capital","Al Asimah","Al Asimah"],
+  "KW-MU": ["ムバーラク・アル＝カビール県","Mubarak Al-Kabeer","무바라크알카비르주","大穆巴拉克省","大穆巴拉克省","Gobernación de Mubarak el Grande","Mubarak Al-Kabeer","มูบารัค อัล คาเบีย"]
 }

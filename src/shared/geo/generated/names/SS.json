@@ -1,12 +1,12 @@
 {
-  "SS-BN": ["北バハル・アル・ガザール州","Northern Bahr el Ghazal","북바르알가잘주","北加扎勒河州","北加扎勒河州"],
-  "SS-BW": ["西バハル・アル・ガザール州","Western Bahr el Ghazal","서바르알가잘주","西加扎勒河州","西加扎勒河州"],
-  "SS-EC": ["中央エクアトリア州","Central Equatoria","중앙에콰토리아주","中赤道州","中赤道州"],
-  "SS-EE": ["東エクアトリア州","Eastern Equatoria","동에콰토리아주","东赤道州","东赤道州"],
-  "SS-EW": ["西エクアトリア州","Western Equatoria","서에콰토리아주","西赤道州","西赤道州"],
-  "SS-JG": ["ジョングレイ州","Jonglei","종글레이주","琼莱州","瓊萊州"],
-  "SS-LK": ["レイク州","Lakes","레이크스주","湖泊州","湖泊州"],
-  "SS-NU": ["上ナイル州","Upper Nile","상나일주","上尼罗州","上尼羅州"],
-  "SS-UY": ["ユニティ州","Unity","유니티주","团结州","團結州"],
-  "SS-WR": ["ワラブ州","Warrap","와랍주","瓦拉卜州","瓦拉卜州"]
+  "SS-BN": ["北バハル・アル・ガザール州","Northern Bahr el Ghazal","북바르알가잘주","北加扎勒河州","北加扎勒河州","Bahr al-Gazal del Norte","État de Bahr el Ghazal du Nord","นอทเทิร์น บาฮ์ เอล กาฮ์เซล"],
+  "SS-BW": ["西バハル・アル・ガザール州","Western Bahr el Ghazal","서바르알가잘주","西加扎勒河州","西加扎勒河州","Bahr al-Gazal Occidental","Bahr el Ghazal occidental","เวสเทิร์น บาฮ์ เอล การ์เซล"],
+  "SS-EC": ["中央エクアトリア州","Central Equatoria","중앙에콰토리아주","中赤道州","中赤道州","Ecuatoria Central","Équatoria-Central","เซ็นทรัล อิเควทอเรียล"],
+  "SS-EE": ["東エクアトリア州","Eastern Equatoria","동에콰토리아주","东赤道州","东赤道州","Ecuatoria Oriental","Équatoria-Oriental","อีสเทิร์น อีควอโทเรีย"],
+  "SS-EW": ["西エクアトリア州","Western Equatoria","서에콰토리아주","西赤道州","西赤道州","Ecuatoria Occidental","Équatoria-Occidental","เวสเทิร์น อีกัวโทเรีย"],
+  "SS-JG": ["ジョングレイ州","Jonglei","종글레이주","琼莱州","瓊萊州","Junqali","Jonglei","จงเหลย"],
+  "SS-LK": ["レイク州","Lakes","레이크스주","湖泊州","湖泊州","Lagos","Lacs","เลคส์"],
+  "SS-NU": ["上ナイル州","Upper Nile","상나일주","上尼罗州","上尼羅州","Alto Nilo","Nil Supérieur","ไนล์ตอนบน"],
+  "SS-UY": ["ユニティ州","Unity","유니티주","团结州","團結州","Unidad","Unité","ยูนิตี้"],
+  "SS-WR": ["ワラブ州","Warrap","와랍주","瓦拉卜州","瓦拉卜州","Warab","Warab","วาร์รัป"]
 }

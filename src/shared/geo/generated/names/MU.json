@@ -1,14 +1,14 @@
 {
-  "MU-AG": ["アガレガ諸島","Agaléga","아갈레가 제도","阿加莱加群岛","阿加萊加群島"],
-  "MU-BL": ["ブラックリバー県","Rivière Noire","블랙리버 구","黑河区","黑河區"],
-  "MU-CC": ["カルガドス・カラホス諸島","Cargados Carajos","카르가도스 카라호스 제도","圣布兰登群岛","Cargados Carajos"],
-  "MU-FL": ["フラック県","Flacq","플라크구","弗拉克区","弗拉克區"],
-  "MU-GP": ["グラン・ポール県","Grand Port","그랑포르구","大港区","大港區"],
-  "MU-MO": ["モカ県","Moka","모카구","莫卡区","莫卡區"],
-  "MU-PA": ["パンプルムース県","Pamplemousses","팜플레무스구","庞普勒穆斯区","Pamplemousses"],
-  "MU-PL": ["ポートルイス県","Port Louis District","포트루이스구","路易港區","Port Louis District"],
-  "MU-PW": ["プレーン・ウィルヘルム県","Plaines Wilhems","플랭윌렐름구","威廉平原区","威廉平原區"],
-  "MU-RO": ["ロドリゲス島","Rodrigues","로드리게스섬","罗德里格岛","羅德里格島"],
-  "MU-RR": ["リヴィエール・デュ・ランパール県","Rivière du Rempart","리비에르뒤랑파르구","朗帕河区","朗帕河區"],
-  "MU-SA": ["サバンナ県","Savanne","사반구","萨凡纳区","薩凡納區"]
+  "MU-AG": ["アガレガ諸島","Agaléga","아갈레가 제도","阿加莱加群岛","阿加萊加群島","Islas Agalega","Agaléga","อกาเลก้า"],
+  "MU-BL": ["ブラックリバー県","Rivière Noire","블랙리버 구","黑河区","黑河區","Distrito de Black River","District de Rivière Noire","เขตรีเวียร์นัวร์"],
+  "MU-CC": ["カルガドス・カラホス諸島","Cargados Carajos","카르가도스 카라호스 제도","圣布兰登群岛","Cargados Carajos","Cargados Carajos","Saint-Brandon","คาร์กาดอส คาราจอส"],
+  "MU-FL": ["フラック県","Flacq","플라크구","弗拉克区","弗拉克區","Distrito de Flacq","Flacq","เขตฟลัก"],
+  "MU-GP": ["グラン・ポール県","Grand Port","그랑포르구","大港区","大港區","Distrito de Grand Port","Grand Port","เขตกร็องปอร์"],
+  "MU-MO": ["モカ県","Moka","모카구","莫卡区","莫卡區","Distrito de Moka","Moka","เขตโมกา"],
+  "MU-PA": ["パンプルムース県","Pamplemousses","팜플레무스구","庞普勒穆斯区","Pamplemousses","Distrito de Pamplemousses","Pamplemousses","เขตป็องเปลอมุส"],
+  "MU-PL": ["ポートルイス県","Port Louis District","포트루이스구","路易港區","Port Louis District","Distrito de Port Louis","Port Louis","เขตพอร์ตลูอิส"],
+  "MU-PW": ["プレーン・ウィルヘルム県","Plaines Wilhems","플랭윌렐름구","威廉平原区","威廉平原區","Distrito de Plaines Wilhems","Plaines Wilhems","เขตแปลนวีแลมซ์"],
+  "MU-RO": ["ロドリゲス島","Rodrigues","로드리게스섬","罗德里格岛","羅德里格島","Rodrigues","Rodrigues","เกาะโรดรีก"],
+  "MU-RR": ["リヴィエール・デュ・ランパール県","Rivière du Rempart","리비에르뒤랑파르구","朗帕河区","朗帕河區","Distrito de Rivière du Rempart","Rivière du Rempart","เขตรีเวียร์ดูว์ร็องปาร์"],
+  "MU-SA": ["サバンナ県","Savanne","사반구","萨凡纳区","薩凡納區","Distrito de Savanne","Savanne","เขตซาวาน"]
 }

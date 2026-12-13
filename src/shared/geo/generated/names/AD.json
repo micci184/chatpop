@@ -1,9 +1,9 @@
 {
-  "AD-02": ["カニーリョ教区","Canillo","카닐료","卡尼略","Canillo"],
-  "AD-03": ["アンカム教区","Encamp","엥캄","恩坎普","Encamp"],
-  "AD-04": ["ラ・マサナ教区","La Massana","라마사나","马萨纳","La Massana"],
-  "AD-05": ["オルディノ教区","Ordino","우르디누","奥尔迪诺","Ordino"],
-  "AD-06": ["サン・ジュリア・デ・ロリア教区","Sant Julià de Lòria","산줄리아데로리아","圣胡利娅-德洛里亚","Sant Julià de Lòria"],
-  "AD-07": ["アンドラ・ラ・ベリャ教区","Andorra la Vella","안도라라벨랴","Andorra la Vella","Andorra la Vella"],
-  "AD-08": ["エスカルデス＝エンゴルダニ教区","Escaldes-Engordany","에스칼데스엔고르단","埃斯卡尔德斯-恩戈尔达尼","Escaldes-Engordany"]
+  "AD-02": ["カニーリョ教区","Canillo","카닐료","卡尼略","Canillo","Canillo","Canillo","เขตกานิลยู"],
+  "AD-03": ["アンカム教区","Encamp","엥캄","恩坎普","Encamp","Encamp","Encamp","เขตอังกัม"],
+  "AD-04": ["ラ・マサナ教区","La Massana","라마사나","马萨纳","La Massana","La Massana","La Massana","เขตลามาซานา"],
+  "AD-05": ["オルディノ教区","Ordino","우르디누","奥尔迪诺","Ordino","Ordino","Ordino","เขตอูร์ดินู"],
+  "AD-06": ["サン・ジュリア・デ・ロリア教区","Sant Julià de Lòria","산줄리아데로리아","圣胡利娅-德洛里亚","Sant Julià de Lòria","San Julián de Loria","Sant Julià de Lòria","เขตซันฌูลิอาดาลอริอา"],
+  "AD-07": ["アンドラ・ラ・ベリャ教区","Andorra la Vella","안도라라벨랴","Andorra la Vella","Andorra la Vella","Parroquia de Andorra la Vella","Andorre-la-Vieille","เขตอันดอร์ราลาเวยา"],
+  "AD-08": ["エスカルデス＝エンゴルダニ教区","Escaldes-Engordany","에스칼데스엔고르단","埃斯卡尔德斯-恩戈尔达尼","Escaldes-Engordany","Escaldes-Engordany","Escaldes-Engordany","เขตอัสกัลดัส–อังกูร์ดัญ"]
 }

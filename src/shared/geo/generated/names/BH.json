@@ -1,6 +1,6 @@
 {
-  "BH-13": ["首都県","Capital","수도주","首都省","Capital"],
-  "BH-14": ["南部県","Southern","남부주","南方省","南方省"],
-  "BH-15": ["ムハッラク県","Muharraq","무하라크주","穆哈拉格省","Muharraq"],
-  "BH-17": ["北部県","Northern","북부주","北方省","北方省"]
+  "BH-13": ["首都県","Capital","수도주","首都省","Capital","Capital","Gouvernorat de la capitale","เขตผู้ว่าราชการเมืองหลวง"],
+  "BH-14": ["南部県","Southern","남부주","南方省","南方省","Sur","Gouvernorat méridional","เขตผู้ว่าราชการใต้"],
+  "BH-15": ["ムハッラク県","Muharraq","무하라크주","穆哈拉格省","Muharraq","Muharraq","Gouvernorat de Muharraq","เขตผู้ว่าราชการมุฮัรร็อก"],
+  "BH-17": ["北部県","Northern","북부주","北方省","北方省","Norte","Gouvernorat septentrional","เขตผู้ว่าราชการเหนือ"]
 }

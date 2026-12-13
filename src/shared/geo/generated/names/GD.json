@@ -1,9 +1,9 @@
 {
-  "GD-01": ["セント・アンドリュー教区","Saint Andrew","세인트앤드루구","圣安德鲁区 (格林纳达)","Saint Andrew"],
-  "GD-02": ["セント・デイヴィッド教区","Saint David","세인트데이비드구","圣戴维区","Saint David"],
-  "GD-03": ["セント・ジョージ教区","Saint George","세인트조지구","圣乔治区 (格林纳达)","Saint George"],
-  "GD-04": ["セント・ジョン教区","Saint John","세인트존구","圣约翰区","Saint John"],
-  "GD-05": ["セント・マーク教区","Saint Mark","세인트마크구","圣马克区","Saint Mark"],
-  "GD-06": ["セント・パトリック教区","Saint Patrick","세인트패트릭구","圣帕特里克区","Saint Patrick"],
-  "GD-10": ["カリアク島","Carriacou and Petite Martinique","카리아쿠 프티마르티니크","卡里亚库和小马提尼克","Carriacou and Petite Martinique"]
+  "GD-01": ["セント・アンドリュー教区","Saint Andrew","세인트앤드루구","圣安德鲁区 (格林纳达)","Saint Andrew","Parroquia de Saint Andrew","Paroisse de Saint Andrew","เซนต์แอนดรูว์"],
+  "GD-02": ["セント・デイヴィッド教区","Saint David","세인트데이비드구","圣戴维区","Saint David","Parroquia de Saint David","Paroisse de Saint David","เซนต์เดวิด"],
+  "GD-03": ["セント・ジョージ教区","Saint George","세인트조지구","圣乔治区 (格林纳达)","Saint George","Parroquia de Saint George","Paroisse de Saint George","เซนต์จอร์จ"],
+  "GD-04": ["セント・ジョン教区","Saint John","세인트존구","圣约翰区","Saint John","Parroquia de Saint John","Paroisse de Saint John","เซนต์ จอน เพลิส"],
+  "GD-05": ["セント・マーク教区","Saint Mark","세인트마크구","圣马克区","Saint Mark","Parroquia de Saint Mark","Paroisse de Saint Mark","ตำบลเซนต์มาร์ค"],
+  "GD-06": ["セント・パトリック教区","Saint Patrick","세인트패트릭구","圣帕特里克区","Saint Patrick","Parroquia de Saint Patrick","Paroisse de Saint Patrick","ตำบลเซนต์แพทริค"],
+  "GD-10": ["カリアク島","Carriacou and Petite Martinique","카리아쿠 프티마르티니크","卡里亚库和小马提尼克","Carriacou and Petite Martinique","Carriacou et Petite Martinique","Dépendance de Carriacou et Petite Martinique","Carriacou and Petite Martinique"]
 }

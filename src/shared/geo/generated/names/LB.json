@@ -1,10 +1,10 @@
 {
-  "LB-AK": ["アッカール県","Akkar","아카르주","阿卡尔省","Akkar"],
-  "LB-AS": ["北レバノン県","North","북부주","北部省","北部省"],
-  "LB-BA": ["ベイルート県","Beirut","베이루트주","贝鲁特省","貝魯特省"],
-  "LB-BH": ["バールベック＝ヘルメル県","Baalbek-Hermel","바알베크헤르멜주","巴勒貝克-希爾米勒省","Baalbek-Hermel"],
-  "LB-BI": ["ベッカー県","Beqaa","베카주","贝卡省","貝卡省"],
-  "LB-JA": ["南レバノン県","South","남부주","南部省","South"],
-  "LB-JL": ["山岳レバノン県","Mount Lebanon","레바논산주","黎巴嫩山省","黎巴嫩山省"],
-  "LB-NA": ["ナバティーエ県","Nabatieh","나바티예주","奈拜提耶省","奈拜提耶省"]
+  "LB-AK": ["アッカール県","Akkar","아카르주","阿卡尔省","Akkar","Gobernación de Akkar","Gouvernorat de l'Akkar","Akkar"],
+  "LB-AS": ["北レバノン県","North","북부주","北部省","北部省","Líbano-Norte","Liban-Nord","เขตผู้ว่าเลบานอนเหนือ"],
+  "LB-BA": ["ベイルート県","Beirut","베이루트주","贝鲁特省","貝魯特省","Gobernación de Beirut","Gouvernorat de Beyrouth","เบรุต"],
+  "LB-BH": ["バールベック＝ヘルメル県","Baalbek-Hermel","바알베크헤르멜주","巴勒貝克-希爾米勒省","Baalbek-Hermel","Gobernación de Baalbek - Hermel","Gouvernorat de Baalbek-Hermel","Baalbek-Hermel"],
+  "LB-BI": ["ベッカー県","Beqaa","베카주","贝卡省","貝卡省","Gobernación de Becá","Bekaa","Beqaa"],
+  "LB-JA": ["南レバノン県","South","남부주","南部省","South","Líbano-Sur","Gouvernorat du Liban-Sud","South"],
+  "LB-JL": ["山岳レバノン県","Mount Lebanon","레바논산주","黎巴嫩山省","黎巴嫩山省","Gobernación del Monte Líbano","Gouvernorat du Mont-Liban","เมาท์ เลบานอน โกเวอโนเรท"],
+  "LB-NA": ["ナバティーエ県","Nabatieh","나바티예주","奈拜提耶省","奈拜提耶省","Gobernación de Nabatiye","Nabatieh","Nabatieh"]
 }

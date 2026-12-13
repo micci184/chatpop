@@ -1,8 +1,8 @@
 {
-  "CY-01": ["ニコシア地区","Nicosia","니코시아구","尼科西亚区","Nicosia"],
-  "CY-02": ["リマソール地区","Limassol","리마솔구","利马索尔区","Limassol"],
-  "CY-03": ["ラルナカ地区","Larnaca","라르나카구","拉纳卡区","Larnaca"],
-  "CY-04": ["ファマグスタ地区","Famagusta","파마구스타구","法马古斯塔区","Famagusta"],
-  "CY-05": ["パフォス地区","Paphos","파포스구","帕福斯区","Paphos"],
-  "CY-06": ["キレニア地区","Kyrenia","키레니아구","凯里尼亚区","Kyrenia"]
+  "CY-01": ["ニコシア地区","Nicosia","니코시아구","尼科西亚区","Nicosia","Distrito de Nicosia","District de Nicosie","เขตนิโคเซีย"],
+  "CY-02": ["リマソール地区","Limassol","리마솔구","利马索尔区","Limassol","Limasol","District de Limassol","เขตลีมาซอล"],
+  "CY-03": ["ラルナカ地区","Larnaca","라르나카구","拉纳卡区","Larnaca","Lárnaca","District de Lárnaca","เขตลาร์นากา"],
+  "CY-04": ["ファマグスタ地区","Famagusta","파마구스타구","法马古斯塔区","Famagusta","Famagusta","District de Famagouste","เขตแฟมากุสตา"],
+  "CY-05": ["パフォス地区","Paphos","파포스구","帕福斯区","Paphos","Pafos","District de Paphos","เขตแพฟอส"],
+  "CY-06": ["キレニア地区","Kyrenia","키레니아구","凯里尼亚区","Kyrenia","Girne","District de Kyrenia","เขตคีรีเนีย"]
 }

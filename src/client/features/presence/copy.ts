@@ -14,4 +14,7 @@ export const ONLINE_COPY_I18N: Localized<OnlineCopy> = {
   ko: { suffix: "명 접속 중" },
   "zh-Hans": { suffix: "人在线" },
   "zh-Hant": { suffix: "人在線" },
+  es: { suffix: " en línea" },
+  fr: { suffix: " en ligne" },
+  th: { suffix: " คนออนไลน์" },
 };

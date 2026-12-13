@@ -1,12 +1,12 @@
 {
-  "LT-AL": ["アリートゥス郡","Alytus County","알리투스주","阿利图斯县","Alytus County"],
-  "LT-KL": ["クライペダ郡","Klaipėda County","클라이페다주","克萊佩達縣","克萊佩達縣"],
-  "LT-KU": ["カウナス郡","Kaunas County","카우나스주","考纳斯县","考納斯縣"],
-  "LT-MR": ["マリヤンポレ郡","Marijampolė County","마리얌폴레주","马里扬波莱县","Marijampolė County"],
-  "LT-PN": ["パネヴェジース郡","Panevėžys County","파네베지스주","帕内韦日斯县","帕內韋日斯縣"],
-  "LT-SA": ["シャウレイ郡","Šiauliai County","샤울랴이주","希奥利艾县","希奧利艾縣"],
-  "LT-TA": ["タウラゲ郡","Tauragė County","타우라게주","陶拉盖县","陶拉蓋縣"],
-  "LT-TE": ["テルシェイ郡","Telšiai County","텔샤이주","泰尔希艾县","特爾希艾縣"],
-  "LT-UT": ["ウテナ郡","Utena County","우테나주","乌泰纳县","烏田納縣"],
-  "LT-VL": ["ヴィルニュス郡","Vilnius County","빌뉴스주","维尔纽斯县","維爾紐斯縣"]
+  "LT-AL": ["アリートゥス郡","Alytus County","알리투스주","阿利图斯县","Alytus County","Provincia de Alytus","Alytus","เทศมณฑลอาลีตุส"],
+  "LT-KL": ["クライペダ郡","Klaipėda County","클라이페다주","克萊佩達縣","克萊佩達縣","Provincia de Klaipėda","Klaipėda","เทศมณฑลเกล็ยเปดา"],
+  "LT-KU": ["カウナス郡","Kaunas County","카우나스주","考纳斯县","考納斯縣","Provincia de Kaunas","Kaunas","เทศมณฑลเกานัส"],
+  "LT-MR": ["マリヤンポレ郡","Marijampolė County","마리얌폴레주","马里扬波莱县","Marijampolė County","Marijampolė","Marijampolė","เทศมณฑลมาริแยมปอเล"],
+  "LT-PN": ["パネヴェジース郡","Panevėžys County","파네베지스주","帕内韦日斯县","帕內韋日斯縣","Provincia de Panevėžys","Panevėžys","เทศมณฑลปาเนเวฌีส"],
+  "LT-SA": ["シャウレイ郡","Šiauliai County","샤울랴이주","希奥利艾县","希奧利艾縣","Provincia de Šiauliai","Šiauliai","เทศมณฑลเช็วเลย์"],
+  "LT-TA": ["タウラゲ郡","Tauragė County","타우라게주","陶拉盖县","陶拉蓋縣","Provincia de Tauragė","Tauragė","เทศมณฑลเตาราเก"],
+  "LT-TE": ["テルシェイ郡","Telšiai County","텔샤이주","泰尔希艾县","特爾希艾縣","Provincia de Telšiai","Telšiai","เทศมณฑลเต็ลเชย์"],
+  "LT-UT": ["ウテナ郡","Utena County","우테나주","乌泰纳县","烏田納縣","Provincia de Utena","Utena","เทศมณฑลอูเตนา"],
+  "LT-VL": ["ヴィルニュス郡","Vilnius County","빌뉴스주","维尔纽斯县","維爾紐斯縣","Provincia de Vilna","Vilnius","เทศมณฑลวิลนีอัส"]
 }

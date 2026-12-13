@@ -1,13 +1,13 @@
 {
-  "WS-AA": ["アアーナ","A’ana","아아나 구","阿纳","阿納"],
-  "WS-AL": ["アイガイレタイ","Aiga-i-le-Tai","아이가이레타이구","艾加伊勒泰","艾加伊勒泰"],
-  "WS-AT": ["アトゥア","Atua","아투아구","阿图阿","阿圖阿"],
-  "WS-FA": ["ファアセールリーガ","Fa’asaleleaga","파아살렐레아가 구","法塞莱莱阿加","Fa’asaleleaga"],
-  "WS-GE": ["ガガイーモーガ","Gaga’emauga","가가에마우가구","加加埃毛加","Gaga’emauga"],
-  "WS-GI": ["ガガイフォモーガ","Gaga’ifomauga","가가이포마우가구","加盖福毛加","Gaga’ifomauga"],
-  "WS-PA": ["パラウリ","Palauli","팔라울리구","帕劳利","Palauli"],
-  "WS-SA": ["サチューパイテア","Satupa’itea","사투파이테아구","萨图帕伊泰阿","Satupa’itea"],
-  "WS-TU": ["ツアマサガ","Tuamasaga","투아마사가구","图阿马萨加","圖阿馬薩加"],
-  "WS-VF": ["バア＝オ＝フォノッティ","Va’a-o-Fonoti","바아오포노티 구","瓦奥福诺蒂","瓦奧福諾蒂"],
-  "WS-VS": ["ベサイガーノ","Vaisigano","바이시가노구","韦西加诺","Vaisigano"]
+  "WS-AA": ["アアーナ","A’ana","아아나 구","阿纳","阿納","A'ana","A'ana","อาน่า"],
+  "WS-AL": ["アイガイレタイ","Aiga-i-le-Tai","아이가이레타이구","艾加伊勒泰","艾加伊勒泰","Aiga-i-le-Tai","Aiga-i-le-Tai","เขตคัชคาดาริโอ"],
+  "WS-AT": ["アトゥア","Atua","아투아구","阿图阿","阿圖阿","Atua","Atua","อทัว"],
+  "WS-FA": ["ファアセールリーガ","Fa’asaleleaga","파아살렐레아가 구","法塞莱莱阿加","Fa’asaleleaga","Fa'asaleleaga","Fa'asaleleaga","ฟาอะซาเลเลอากา"],
+  "WS-GE": ["ガガイーモーガ","Gaga’emauga","가가에마우가구","加加埃毛加","Gaga’emauga","Gaga'emauga","Gaga'emauga","กากาเมากา"],
+  "WS-GI": ["ガガイフォモーガ","Gaga’ifomauga","가가이포마우가구","加盖福毛加","Gaga’ifomauga","Gaga'ifomauga","Gaga'ifomauga","กาจา ไอโฟมัวกา"],
+  "WS-PA": ["パラウリ","Palauli","팔라울리구","帕劳利","Palauli","Palauli","Palauli","เขตปาเลาลี"],
+  "WS-SA": ["サチューパイテア","Satupa’itea","사투파이테아구","萨图帕伊泰阿","Satupa’itea","Satupa'itea","Satupa'itea","Satupa’itea"],
+  "WS-TU": ["ツアマサガ","Tuamasaga","투아마사가구","图阿马萨加","圖阿馬薩加","Tuamasaga","Tuamasaga","ทัวมาซาก้า"],
+  "WS-VF": ["バア＝オ＝フォノッティ","Va’a-o-Fonoti","바아오포노티 구","瓦奥福诺蒂","瓦奧福諾蒂","Va'a-o-Fonoti","Va'a-o-Fonoti","วาอาร์โอโฟโนติ"],
+  "WS-VS": ["ベサイガーノ","Vaisigano","바이시가노구","韦西加诺","Vaisigano","Vaisigano","Vaisigano","ไวซิกาโน"]
 }

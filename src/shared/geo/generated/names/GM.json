@@ -1,8 +1,8 @@
 {
-  "GM-B": ["バンジュール","Banjul","반줄","班珠尔","班珠爾"],
-  "GM-L": ["ガンビア川下流地方","Lower River Division","로어리버구","下河区","下河區"],
-  "GM-M": ["ガンビア川中流地方","Central River Division","센트럴리버구","中河区","中河區"],
-  "GM-N": ["ノースバンク地方","North Bank Division","노스뱅크구","北岸区","北岸區"],
-  "GM-U": ["ガンビア川上流地方","Upper River Division","어퍼리버구","上河区","上河區"],
-  "GM-W": ["西部地方","West Coast Division","웨스트코스트구","西部区","西部區"]
+  "GM-B": ["バンジュール","Banjul","반줄","班珠尔","班珠爾","Banjul","Banjul","บันจูล"],
+  "GM-L": ["ガンビア川下流地方","Lower River Division","로어리버구","下河区","下河區","Lower River","Lower River","ส่วนแม่น้ำตอนล่าง"],
+  "GM-M": ["ガンビア川中流地方","Central River Division","센트럴리버구","中河区","中河區","División Río Central","Division de Central River","เซนทรัลรีเวอร์"],
+  "GM-N": ["ノースバンク地方","North Bank Division","노스뱅크구","北岸区","北岸區","División North Bank","North Bank","นอร์ท แบงค์ ดิวิชั่น"],
+  "GM-U": ["ガンビア川上流地方","Upper River Division","어퍼리버구","上河区","上河區","División Upper River","Upper River","ไฮแรน"],
+  "GM-W": ["西部地方","West Coast Division","웨스트코스트구","西部区","西部區","División Western","West Coast","West Coast Division"]
 }

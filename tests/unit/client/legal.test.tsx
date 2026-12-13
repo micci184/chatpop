@@ -255,7 +255,7 @@ describe("formatDuration", () => {
 
 describe("translations", () => {
   const translated = LEGAL_DOCUMENTS.filter((doc) => doc.translations);
-  const locales = ["en", "ko", "zh-Hans", "zh-Hant"] as const;
+  const locales = ["en", "ko", "zh-Hans", "zh-Hant", "es", "fr", "th"] as const;
 
   it("only the contact page is translated; the terms and privacy policy stay Japanese (docs/i18n.md)", () => {
     expect(translated.map((doc) => doc.path)).toEqual(["/contact"]);

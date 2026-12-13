@@ -1,10 +1,10 @@
 {
-  "TV-FUN": ["フナフティ島","Funafuti","푸나푸티","富纳富提","Funafuti"],
-  "TV-NIT": ["ニウタオ島","Niutao","니우타오섬","纽陶岛","紐陶島"],
-  "TV-NKF": ["ヌクフェタウ環礁","Nukufetau","누쿠페타우 환초","努库费陶环礁","努庫費陶環礁"],
-  "TV-NKL": ["ヌクラエラエ環礁","Nukulaelae","누쿨라엘라에 환초","努库莱莱环礁","努庫萊萊環礁"],
-  "TV-NMA": ["ナヌメア環礁","Nanumea","나누메아 환초","纳努梅阿环礁","納努梅阿環礁"],
-  "TV-NMG": ["ナヌマンガ島","Nanumanga","나누망가섬","纳努芒阿岛","Nanumanga"],
-  "TV-NUI": ["ヌイ環礁","Nui","누이 환초","努伊環礁","Nui"],
-  "TV-VAI": ["ヴァイツプ島","Vaitupu","바이투푸섬","瓦伊圖普","Vaitupu"]
+  "TV-FUN": ["フナフティ島","Funafuti","푸나푸티","富纳富提","Funafuti","Funafuti","Funafuti","ฟูนาฟูตี"],
+  "TV-NIT": ["ニウタオ島","Niutao","니우타오섬","纽陶岛","紐陶島","Niutao","Niutao","Niutao"],
+  "TV-NKF": ["ヌクフェタウ環礁","Nukufetau","누쿠페타우 환초","努库费陶环礁","努庫費陶環礁","Nukufetau","Nukufetau","Nukufetau"],
+  "TV-NKL": ["ヌクラエラエ環礁","Nukulaelae","누쿨라엘라에 환초","努库莱莱环礁","努庫萊萊環礁","Nukulaelae","Nukulaelae","Nukulaelae"],
+  "TV-NMA": ["ナヌメア環礁","Nanumea","나누메아 환초","纳努梅阿环礁","納努梅阿環礁","Nanumea","Nanumea","นานูเมอา"],
+  "TV-NMG": ["ナヌマンガ島","Nanumanga","나누망가섬","纳努芒阿岛","Nanumanga","Nanumanga","Nanumaga","Nanumanga"],
+  "TV-NUI": ["ヌイ環礁","Nui","누이 환초","努伊環礁","Nui","Nui","Nui","Nui"],
+  "TV-VAI": ["ヴァイツプ島","Vaitupu","바이투푸섬","瓦伊圖普","Vaitupu","Vaitupu","Vaitupu","Vaitupu"]
 }

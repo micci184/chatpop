@@ -48,7 +48,7 @@ the right glyphs. The legal texts stay Japanese; other languages show a note tha
 - document titles through `documentTitle(screen)` → `"<screen> | <name>"` (the landing page uses the bare name);
 - copy that names the service, the landing page taglines and the source code link.
 
-Rules (`BrandingSchema`): name ≤ 32, taglines (`tagline`, `taglineJa`, `taglineKo`, `taglineZhHans`, `taglineZhHant`, one per display language) ≤ 80, description ≤ 160 characters, all plain text without
+Rules (`BrandingSchema`): name ≤ 32, taglines (`tagline`, `taglineJa`, `taglineKo`, `taglineZhHans`, `taglineZhHant`, `taglineEs`, `taglineFr`, `taglineTh`, one per display language) ≤ 80, description ≤ 160 characters, all plain text without
 `<`, `>` or control characters; `repositoryUrl` must be `https:`; logo, icons and `ogImage` (the 1200×630 link preview) must be files under
 `public/assets` (`/assets/<file>.svg|png|ico|webp`, no `..`), so nothing loads from another origin (the CSP
 allows only self-hosted images anyway, docs/security-headers.md).

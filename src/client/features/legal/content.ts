@@ -479,6 +479,29 @@ const contactZhHans = contactTodos({
   response: "是否回复及回复时间，以及咨询内容的保存期限",
   security: "漏洞报告渠道（SECURITY.md、GitHub 私密漏洞报告等）",
 });
+const contactEs = contactTodos({
+  operator: "nombre del operador (incluido si se muestra un nombre personal)",
+  channel: "canal de contacto (correo electrónico, formulario u otro)",
+  updated: "fechas de entrada en vigor y de última actualización",
+  response: "si se responde y en qué plazo, y cuánto tiempo se guardan los mensajes",
+  security:
+    "dónde notificar vulnerabilidades (SECURITY.md, notificación privada de vulnerabilidades de GitHub u otro)",
+});
+const contactFr = contactTodos({
+  operator: "nom de l’opérateur (y compris s’il s’agit d’un nom de personne)",
+  channel: "moyen de contact (adresse e-mail, formulaire ou autre)",
+  updated: "dates d’entrée en vigueur et de dernière mise à jour",
+  response: "si une réponse est donnée et dans quel délai, et durée de conservation des messages",
+  security:
+    "où signaler les vulnérabilités (SECURITY.md, signalement privé de vulnérabilités GitHub ou autre)",
+});
+const contactTh = contactTodos({
+  operator: "ชื่อผู้ให้บริการ (รวมถึงจะเปิดเผยชื่อบุคคลหรือไม่)",
+  channel: "ช่องทางติดต่อ (อีเมล แบบฟอร์ม ฯลฯ)",
+  updated: "วันที่มีผลบังคับใช้และวันที่แก้ไขล่าสุด",
+  response: "จะตอบกลับหรือไม่และภายในเวลาเท่าใด และระยะเวลาเก็บข้อความที่ติดต่อมา",
+  security: "ช่องทางแจ้งช่องโหว่ (SECURITY.md การแจ้งช่องโหว่แบบส่วนตัวของ GitHub ฯลฯ)",
+});
 const contactZhHant = contactTodos({
   operator: "營運方名稱（包括是否公開個人姓名）",
   channel: "聯絡管道（電子郵件地址、表單等）",
@@ -647,6 +670,129 @@ export const CONTACT_PAGE: LegalDocument = {
             p(
               "如果發現本服務的漏洞，請不要公開發布，請透過非公開管道告知我們。",
               contactZhHant.security,
+            ),
+          ],
+        },
+      ],
+    },
+    es: {
+      title: "Contacto",
+      lead: [`Cómo contactar con el operador de “${name}”.`],
+      updated: ["Entrada en vigor / última actualización: ", contactEs.updated],
+      sections: [
+        {
+          id: "in-chat",
+          heading: "Problemas durante un chat",
+          blocks: [
+            p(
+              "Durante un chat, o justo después de que termine, puedes bloquear o denunciar a la otra persona desde el menú de la pantalla. Nunca sabrá que la denunciaste. ",
+              "Los mensajes no se guardan, así que aunque nos envíes lo que se dijo en una denuncia o un mensaje, el operador no puede comprobarlo.",
+            ),
+            p(
+              "Si la vida o la seguridad de alguien corre peligro, no esperes nuestra respuesta: contacta con la policía (110 en Japón) o con los servicios de emergencia de donde estés.",
+            ),
+          ],
+        },
+        {
+          id: "operator",
+          heading: "Contactar con el operador",
+          blocks: [
+            p("Operador: ", contactEs.operator),
+            p("Contacto: ", contactEs.channel),
+            p(
+              "No incluyas tu nombre, tus datos de contacto ni otra información personal más allá de lo necesario. ",
+              contactEs.response,
+            ),
+          ],
+        },
+        {
+          id: "security",
+          heading: "Problemas de seguridad",
+          blocks: [
+            p(
+              "Si encuentras una vulnerabilidad en este servicio, no la publiques en ningún sitio público; avísanos en privado. ",
+              contactEs.security,
+            ),
+          ],
+        },
+      ],
+    },
+    fr: {
+      title: "Contact",
+      lead: [`Comment joindre l’opérateur de « ${name} ».`],
+      updated: ["Entrée en vigueur / dernière mise à jour : ", contactFr.updated],
+      sections: [
+        {
+          id: "in-chat",
+          heading: "Un problème pendant une discussion",
+          blocks: [
+            p(
+              "Pendant une discussion, ou juste après sa fin, vous pouvez bloquer ou signaler l’autre personne depuis le menu de l’écran. Elle n’est jamais informée de votre signalement. ",
+              "Les messages ne sont pas conservés : même si vous nous envoyez ce qui a été dit dans un signalement ou un message, l’opérateur ne peut pas le vérifier.",
+            ),
+            p(
+              "Si la vie ou la sécurité de quelqu’un est en danger, n’attendez pas notre réponse : contactez la police (110 au Japon) ou les services d’urgence de votre pays.",
+            ),
+          ],
+        },
+        {
+          id: "operator",
+          heading: "Contacter l’opérateur",
+          blocks: [
+            p("Opérateur : ", contactFr.operator),
+            p("Contact : ", contactFr.channel),
+            p(
+              "N’indiquez ni votre nom, ni vos coordonnées, ni d’autres informations personnelles au-delà du nécessaire. ",
+              contactFr.response,
+            ),
+          ],
+        },
+        {
+          id: "security",
+          heading: "Problèmes de sécurité",
+          blocks: [
+            p(
+              "Si vous trouvez une vulnérabilité dans ce service, ne la publiez nulle part ; signalez-la-nous en privé. ",
+              contactFr.security,
+            ),
+          ],
+        },
+      ],
+    },
+    th: {
+      title: "ติดต่อเรา",
+      lead: [`วิธีติดต่อผู้ให้บริการ “${name}”`],
+      updated: ["วันที่มีผล / แก้ไขล่าสุด: ", contactTh.updated],
+      sections: [
+        {
+          id: "in-chat",
+          heading: "ปัญหาระหว่างการแชต",
+          blocks: [
+            p(
+              "ระหว่างการแชตหรือทันทีหลังจบการสนทนา คุณบล็อกหรือรายงานอีกฝ่ายได้จากเมนูบนหน้าจอ อีกฝ่ายจะไม่รู้ว่าคุณรายงาน ",
+              "เราไม่เก็บข้อความในการสนทนา ดังนั้นแม้คุณจะส่งเนื้อหาการสนทนามาพร้อมรายงานหรือข้อความติดต่อ ผู้ให้บริการก็ตรวจสอบข้อเท็จจริงไม่ได้",
+            ),
+            p(
+              "หากชีวิตหรือความปลอดภัยของใครตกอยู่ในอันตราย อย่ารอการตอบกลับจากเรา ให้ติดต่อตำรวจ (110 ในญี่ปุ่น) หรือหน่วยงานฉุกเฉินในพื้นที่ของคุณทันที",
+            ),
+          ],
+        },
+        {
+          id: "operator",
+          heading: "ติดต่อผู้ให้บริการ",
+          blocks: [
+            p("ผู้ให้บริการ: ", contactTh.operator),
+            p("ช่องทางติดต่อ: ", contactTh.channel),
+            p("เมื่อติดต่อมา กรุณาอย่าใส่ชื่อ ช่องทางติดต่อ หรือข้อมูลส่วนบุคคลอื่นเกินกว่าที่จำเป็น ", contactTh.response),
+          ],
+        },
+        {
+          id: "security",
+          heading: "ปัญหาด้านความปลอดภัย",
+          blocks: [
+            p(
+              "หากพบช่องโหว่ในบริการนี้ กรุณาอย่าเผยแพร่ในที่สาธารณะ และแจ้งเราผ่านช่องทางส่วนตัว ",
+              contactTh.security,
             ),
           ],
         },

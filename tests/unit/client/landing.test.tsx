@@ -52,7 +52,7 @@ beforeEach(() => {
     "fetch",
     vi.fn(
       async () =>
-        new Response(JSON.stringify({ v: 8, sessionExpiresAt: Date.now() + 1 }), { status: 201 }),
+        new Response(JSON.stringify({ v: 9, sessionExpiresAt: Date.now() + 1 }), { status: 201 }),
     ),
   );
 });
@@ -278,6 +278,9 @@ describe("LandingPage: optional profile and display language", () => {
       ["ko", "한국어", "ko"],
       ["zh-Hans", "简体中文", "zh-Hans"],
       ["zh-Hant", "繁體中文", "zh-Hant"],
+      ["es", "Español", "es"],
+      ["fr", "Français", "fr"],
+      ["th", "ไทย", "th"],
     ]);
     expect(document.documentElement.lang).toBe("en");
     expect(localStorage.getItem("chatpop.locale")).toBe("en");
