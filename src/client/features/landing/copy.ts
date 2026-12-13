@@ -19,6 +19,11 @@ export interface LandingCopy {
   readonly ageGroup: string;
   readonly region: string;
   readonly unset: string;
+  /** The subdivision field's placeholder when it cannot be used yet (GEO-02). */
+  readonly subdivisionNeedsCountry: string;
+  readonly subdivisionNotAvailable: string;
+  readonly subdivisionLoading: string;
+  readonly subdivisionLoadFailed: string;
   readonly displayLanguage: string;
   readonly terms: string;
   readonly privacy: string;
@@ -39,6 +44,10 @@ export const LANDING_COPY_I18N: Localized<LandingCopy> = {
     ageGroup: "年代",
     region: "国・地域",
     unset: "選ばない",
+    subdivisionNeedsCountry: "先に国・地域を選択",
+    subdivisionNotAvailable: "選択肢なし",
+    subdivisionLoading: "読み込み中…",
+    subdivisionLoadFailed: "読み込めませんでした",
     displayLanguage: "表示言語",
     terms: "利用規約",
     privacy: "プライバシーポリシー",
@@ -56,6 +65,10 @@ export const LANDING_COPY_I18N: Localized<LandingCopy> = {
     ageGroup: "Age",
     region: "Country / region",
     unset: "Not set",
+    subdivisionNeedsCountry: "Choose a country first",
+    subdivisionNotAvailable: "None available",
+    subdivisionLoading: "Loading…",
+    subdivisionLoadFailed: "Couldn't load",
     displayLanguage: "Display language",
     terms: "Terms of Use",
     privacy: "Privacy Policy",

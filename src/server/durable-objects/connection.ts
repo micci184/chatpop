@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   MatchIdSchema,
   MatchLocaleSchema,
+  ProfileObjectSchema,
   ProfileSchema,
   SessionStateSchema,
   TimestampSchema,
@@ -107,7 +108,7 @@ const AttachmentV3Schema = ConnectionAttachmentSchema.omit({
   locale: true,
 }).extend({
   av: z.literal(3),
-  profile: ProfileSchema.extend({ language: z.string().optional() }).nullable(),
+  profile: ProfileObjectSchema.extend({ language: z.string().optional() }).nullable(),
 });
 
 const AttachmentV2Schema = ConnectionAttachmentSchema.omit({

@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import type { Profile } from "../../../shared/schemas";
 import { Button, Dialog } from "../../components";
-import { type Localized, useCopy, useLocale } from "../../i18n/locale";
+import { type Locale, type Localized, useCopy, useLocale } from "../../i18n/locale";
 import { cx } from "../../lib/cx";
 import { profileSummary } from "../profile/labels";
+import { useSubdivisionNames } from "../profile/subdivisions";
 import { REACTION_COPY } from "../reactions/copy";
 import type { ReactionStore } from "../reactions/store";
 import { canStartSafetyAction, type SafetyActionStatus } from "../safety/status";
@@ -93,7 +94,8 @@ export function ChatHeader({
 }: ChatHeaderProps) {
   const copy = useCopy(HEADER_COPY);
   const { locale } = useLocale();
-  const summary = profileSummary(partner, locale);
+  const subdivisionName = useSubdivisionName(partner, locale);
+  const summary = profileSummary(partner, locale, subdivisionName);
   const canBlock = canStartSafetyAction(blockStatus);
   const canReport = canStartSafetyAction(reportStatus);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -274,4 +276,12 @@ function ReceivedReactionsSwitch({ store }: { store: ReactionStore }) {
       </span>
     </button>
   );
+}
+
+/** The partner's subdivision in the viewer's language, once its country's names have loaded. */
+function useSubdivisionName(partner: Profile, locale: Locale): string | undefined {
+  const names = useSubdivisionNames(partner.subdivision ? (partner.region ?? "") : "", locale);
+  return partner.subdivision && names.status === "ready"
+    ? names.names.get(partner.subdivision)
+    : undefined;
 }

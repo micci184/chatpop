@@ -70,10 +70,10 @@ function matched(...others: Key[]): { state: MatchingState<Key>; matchId: string
   return { state, matchId };
 }
 
-const ended = (matchId: string, reason: string) => ({ v: 5, type: "chat.ended", matchId, reason });
+const ended = (matchId: string, reason: string) => ({ v: 6, type: "chat.ended", matchId, reason });
 
 function send(matchId: string, clientMsgId = "m1") {
-  return { v: 5 as const, type: "chat.send" as const, matchId, clientMsgId, text: "hi" };
+  return { v: 6 as const, type: "chat.send" as const, matchId, clientMsgId, text: "hi" };
 }
 
 const relayCtx = { now: NOW, isAvailable: () => true };
