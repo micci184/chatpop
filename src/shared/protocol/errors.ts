@@ -26,6 +26,7 @@ export const RETRY_AFTER_ERROR_CODES = [
   "rate_limited",
   "queue_full",
   "server_busy",
+  "closed",
 ] as const satisfies readonly ProtocolErrorCode[];
 
 export function requiresRetryAfter(code: ProtocolErrorCode): boolean {

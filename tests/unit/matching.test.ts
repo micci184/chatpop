@@ -57,6 +57,7 @@ function context(overrides: Partial<JoinContext<Key>> = {}): JoinContext<Key> {
     queueTimeoutMs: TIMEOUT,
     queueMaxLength: 100,
     queueFullRetryAfterMs: 10_000,
+    opensInMs: 0,
     localePreferenceMs: 10_000,
     randomIndex: () => 0,
     newMatchId: sequentialIds(),
@@ -159,7 +160,7 @@ describe("queue.join", () => {
     const result = ok(join(withConnections("a"), "a", context()));
     expect(result.changed).toEqual(["a"]);
     expect(result.send).toEqual([
-      { to: "a", event: { v: 9, type: "queue.waiting", expiresAt: NOW + TIMEOUT } },
+      { to: "a", event: { v: 10, type: "queue.waiting", expiresAt: NOW + TIMEOUT } },
     ]);
     expect(record(result.state, "a")).toEqual({
       ...idleRecord(sid("a")),
@@ -178,9 +179,9 @@ describe("queue.join", () => {
 
     expect(result.changed).toEqual(["b", "a"]);
     expect(result.send).toEqual([
-      { to: "b", event: { v: 9, type: "queue.waiting", expiresAt: NOW + TIMEOUT } },
-      { to: "b", event: { v: 9, type: "match.found", matchId: "match-1", partner: {} } },
-      { to: "a", event: { v: 9, type: "match.found", matchId: "match-1", partner: {} } },
+      { to: "b", event: { v: 10, type: "queue.waiting", expiresAt: NOW + TIMEOUT } },
+      { to: "b", event: { v: 10, type: "match.found", matchId: "match-1", partner: {} } },
+      { to: "a", event: { v: 10, type: "match.found", matchId: "match-1", partner: {} } },
     ]);
     expect(result.state.queue).toEqual([]);
     expect(result.state.pairs.get("match-1")).toEqual(["a", "b"]);
@@ -443,6 +444,18 @@ describe("limits", () => {
     expect(result.state.queue).toEqual([]);
   });
 
+  it("answers closed outside the opening hours (HOURS-01), after the state and before the cooldown", () => {
+    const closed = context({ opensInMs: 7_200_000, requeueCooldownMs: () => 1_500 });
+    expect(join(withConnections("a"), "a", closed)).toEqual({
+      ok: false,
+      code: "closed",
+      retryAfterMs: 7_200_000,
+    });
+    // A connection that is already waiting is answered for its state, whatever the hours.
+    const waiting = joinAll(withConnections("a"), ["a"], context());
+    expect(join(waiting, "a", closed)).toEqual({ ok: false, code: "invalid_state" });
+  });
+
   it("checks the requeue cooldown hook (I-20) after the state and before the queue cap", () => {
     const cooling = context({ requeueCooldownMs: () => 1_500, queueMaxLength: 0 });
     expect(join(withConnections("a"), "a", cooling)).toEqual({
@@ -473,7 +486,7 @@ describe("queue.cancel", () => {
     const state = ok(join(withConnections("a", "b"), "a", context())).state;
     const result = ok(cancel(state, "a"));
     expect(result.send).toEqual([
-      { to: "a", event: { v: 9, type: "queue.left", reason: "cancelled" } },
+      { to: "a", event: { v: 10, type: "queue.left", reason: "cancelled" } },
     ]);
     expect(record(result.state, "a")).toEqual(idleRecord(sid("a")));
     expect(result.state.queue).toEqual([]);
@@ -520,7 +533,7 @@ describe("removeConnection", () => {
     expect(result.send).toEqual([
       {
         to: "a",
-        event: { v: 9, type: "chat.ended", matchId: "match-1", reason: "partner_disconnected" },
+        event: { v: 10, type: "chat.ended", matchId: "match-1", reason: "partner_disconnected" },
       },
     ]);
     expect(record(result.state, "a")).toEqual({
@@ -560,11 +573,11 @@ describe("profile (top-screen form)", () => {
     const result = ok(join(waiting, "b", context({ newMatchId: () => "m" }), pb));
     expect(result.send).toContainEqual({
       to: "b",
-      event: { v: 9, type: "match.found", matchId: "m", partner: pa },
+      event: { v: 10, type: "match.found", matchId: "m", partner: pa },
     });
     expect(result.send).toContainEqual({
       to: "a",
-      event: { v: 9, type: "match.found", matchId: "m", partner: pb },
+      event: { v: 10, type: "match.found", matchId: "m", partner: pb },
     });
     expect(record(result.state, "a").profile).toBeNull();
     expect(record(result.state, "b").profile).toBeNull();
@@ -654,7 +667,7 @@ describe("display-language preference (MATCH-01)", () => {
     const result = ok(join(state, "b", context({ now: NOW + 9_999 }), {}, "ja"));
     expect(result.state.queue).toEqual(["a", "b"]);
     expect(result.send).toEqual([
-      { to: "b", event: { v: 9, type: "queue.waiting", expiresAt: NOW + 9_999 + TIMEOUT } },
+      { to: "b", event: { v: 10, type: "queue.waiting", expiresAt: NOW + 9_999 + TIMEOUT } },
     ]);
     expect(nextPreferenceEnd(result.state, NOW + 9_999, 10_000)).toBe(NOW + 10_000);
     // Nothing is due yet; at the end of a's window the two are paired.
@@ -814,7 +827,7 @@ describe("restore", () => {
     expect(restored.send).toEqual(
       entries.map(([key]) => ({
         to: key,
-        event: { v: 9, type: "chat.ended", matchId: "m1", reason: "partner_disconnected" },
+        event: { v: 10, type: "chat.ended", matchId: "m1", reason: "partner_disconnected" },
       })),
     );
     expectConsistent(restored.state);

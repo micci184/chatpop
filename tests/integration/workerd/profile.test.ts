@@ -66,7 +66,7 @@ class TestClient {
   }
 
   chat(matchId: string, clientMsgId: string, text: string): void {
-    this.send(JSON.stringify({ v: 9, type: "chat.send", matchId, clientMsgId, text }));
+    this.send(JSON.stringify({ v: 10, type: "chat.send", matchId, clientMsgId, text }));
   }
 
   async close(): Promise<void> {
@@ -108,7 +108,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
 
 const join = (profile?: object, locale?: string) =>
   JSON.stringify({
-    v: 9,
+    v: 10,
     type: "queue.join",
     ...(profile && { profile }),
     ...(locale && { locale }),

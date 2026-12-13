@@ -29,6 +29,7 @@ The reference is `docs/customization.md`; read it before larger changes.
 | Which stylesheet, browser theme color token | `src/config/theme.ts` (`THEME`) | the build |
 | Screen copy | `src/client/features/*/copy.ts`, `src/client/features/errors/errorView.ts`, `src/client/features/ended/endedView.ts` | type check and tests |
 | Numeric limits | `src/config/limits.ts` (`LIMITS`) | `LimitsSchema` |
+| Opening hours | `src/config/opening-hours.ts` (`OPENING_HOURS`) | `OpeningHoursSchema` |
 
 ## Name, taglines, description, repository link
 
@@ -95,6 +96,13 @@ not add colors in components.
 Edit the strings in the copy modules listed above. Keep them plain text: they are rendered as text, never as
 HTML. Use `BRANDING.name` (or `documentTitle(...)`) where the service is named instead of writing the name.
 Tests assert some of this copy; update those assertions when the wording changes on purpose.
+
+## Opening hours
+
+`OPENING_HOURS` in `src/config/opening-hours.ts` is `null` (always open, the default) or one daily window:
+`{ utcOffsetMinutes: 540, opens: "21:00", closes: "23:00" }` (times as `HH:MM` on a fixed UTC offset; `closes`
+earlier than `opens` runs past midnight). Outside the window the server refuses new searches and the landing
+page shows when the service opens; chats in progress go on. Details: `docs/customization.md`.
 
 ## Limits
 

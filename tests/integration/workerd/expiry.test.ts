@@ -23,7 +23,7 @@ import type { ServerEvent } from "../../../src/shared/types";
 // between the deadline and the assertions made before it.
 
 const TEST_SECRET = "integration-test-session-secret-0123456789";
-const JOIN = '{"v":9,"type":"queue.join"}';
+const JOIN = '{"v":10,"type":"queue.join"}';
 const SECRET_TEXT = "expiry-body-must-never-be-stored";
 
 type Stub = DurableObjectStub<MatchingCoordinator>;
@@ -73,11 +73,11 @@ class TestClient {
   }
 
   chat(matchId: string, clientMsgId: string, text = SECRET_TEXT): void {
-    this.send(JSON.stringify({ v: 9, type: "chat.send", matchId, clientMsgId, text }));
+    this.send(JSON.stringify({ v: 10, type: "chat.send", matchId, clientMsgId, text }));
   }
 
   leave(matchId: string): void {
-    this.send(JSON.stringify({ v: 9, type: "chat.leave", matchId }));
+    this.send(JSON.stringify({ v: 10, type: "chat.leave", matchId }));
   }
 
   async close(): Promise<void> {
@@ -126,7 +126,7 @@ async function pair(a: TestClient, b: TestClient): Promise<string> {
   const found = await b.next();
   expect(found.type).toBe("match.found");
   const { matchId } = found as { matchId: string };
-  expect(await a.next()).toEqual({ v: 9, type: "match.found", matchId, partner: {} });
+  expect(await a.next()).toEqual({ v: 10, type: "match.found", matchId, partner: {} });
   return matchId;
 }
 
@@ -143,11 +143,11 @@ function attachment(stub: Stub, client: TestClient): Promise<ConnectionAttachmen
 /** Give the DO a moment to deliver anything it might (wrongly) still send. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
 
-const ended = (matchId: string, reason: string) => ({ v: 9, type: "chat.ended", matchId, reason });
+const ended = (matchId: string, reason: string) => ({ v: 10, type: "chat.ended", matchId, reason });
 
-const CANCEL = '{"v":9,"type":"queue.cancel"}';
-const LEFT_EXPIRED = { v: 9, type: "queue.left", reason: "expired" };
-const SESSION_EXPIRED = { v: 9, type: "error", code: "session_expired", fatal: true };
+const CANCEL = '{"v":10,"type":"queue.cancel"}';
+const LEFT_EXPIRED = { v: 10, type: "queue.left", reason: "expired" };
+const SESSION_EXPIRED = { v: 10, type: "error", code: "session_expired", fatal: true };
 
 /** Shorten the queue timeout of this instance only, so its real alarm fires within the test. */
 function setQueueTimeout(stub: Stub, ms: number): Promise<void> {
@@ -317,7 +317,7 @@ describe("queue timeout", () => {
     const { expiresAt } = (await a.next()) as { expiresAt: number };
     expect(await scheduledAlarm(stub)).toBe(expiresAt);
     a.send(CANCEL);
-    expect(await a.next()).toEqual({ v: 9, type: "queue.left", reason: "cancelled" });
+    expect(await a.next()).toEqual({ v: 10, type: "queue.left", reason: "cancelled" });
     expect(await scheduledAlarm(stub)).toBe(a.session.expiresAt);
   });
 
@@ -359,7 +359,7 @@ describe("queue timeout", () => {
     a.send(CANCEL);
     expect(await a.next()).toEqual(LEFT_EXPIRED);
     expect(await a.next()).toEqual({
-      v: 9,
+      v: 10,
       type: "error",
       code: "invalid_state",
       fatal: false,
@@ -642,5 +642,73 @@ describe("privacy", () => {
     expect(logs).not.toContain(SECRET_TEXT);
     expect(logs).not.toContain(a.session.sessionId);
     expect(logs).not.toContain(b.session.sessionId);
+  });
+});
+
+// Opening hours (HOURS-01): outside the window `queue.join` is refused; nothing already running is ended.
+
+const HOUR_MS = 60 * 60_000;
+const clock = (at: number) => new Date(at).toISOString().slice(11, 16);
+
+/** A window in UTC that starts `startsInMs` from now (negative: it already started) and lasts `lengthMs`. */
+function setOpeningHours(stub: Stub, startsInMs: number, lengthMs: number): Promise<void> {
+  const opens = Date.now() + startsInMs;
+  return runInDurableObject<MatchingCoordinator, void>(stub, (instance) => {
+    instance.openingHours = {
+      utcOffsetMinutes: 0,
+      opens: clock(opens),
+      closes: clock(opens + lengthMs),
+    };
+  });
+}
+
+describe("opening hours", () => {
+  it("refuses queue.join while closed, with the time until opening, and keeps the connection", async () => {
+    const stub = freshCoordinator();
+    await setOpeningHours(stub, 2 * HOUR_MS, HOUR_MS);
+    const a = await connect(stub);
+    a.send(JOIN);
+    const refused = (await a.next()) as { retryAfterMs: number };
+    expect(refused).toMatchObject({
+      v: 10,
+      type: "error",
+      code: "closed",
+      fatal: false,
+      rejected: "queue.join",
+    });
+    // The window starts at a whole minute within the two hours ahead.
+    expect(refused.retryAfterMs).toBeGreaterThan(2 * HOUR_MS - 61_000);
+    expect(refused.retryAfterMs).toBeLessThanOrEqual(2 * HOUR_MS);
+    expect(await attachment(stub, a)).toMatchObject({ state: "IDLE" });
+
+    // Once it is open the same connection joins as usual.
+    await setOpeningHours(stub, -HOUR_MS, 2 * HOUR_MS);
+    a.send(JOIN);
+    expect((await a.next()).type).toBe("queue.waiting");
+  });
+
+  it("keeps a chat and a waiter that started while open, and refuses the next search", async () => {
+    const stub = freshCoordinator();
+    await setOpeningHours(stub, -HOUR_MS, 2 * HOUR_MS);
+    const a = await connect(stub);
+    const b = await connect(stub);
+    const c = await connect(stub);
+    const matchId = await pair(a, b);
+    c.send(JOIN);
+    expect((await c.next()).type).toBe("queue.waiting");
+
+    await setOpeningHours(stub, 2 * HOUR_MS, HOUR_MS);
+    a.chat(matchId, "m-1", "still here");
+    expect(await b.next()).toMatchObject({ type: "chat.message", matchId, text: "still here" });
+    expect((await a.next()).type).toBe("chat.ack");
+    expect(await attachment(stub, c)).toMatchObject({ state: "WAITING" });
+
+    a.leave(matchId);
+    expect(await a.next()).toEqual(ended(matchId, "left"));
+    expect(await b.next()).toEqual(ended(matchId, "partner_left"));
+    b.send(JOIN);
+    expect(await b.next()).toMatchObject({ type: "error", code: "closed", rejected: "queue.join" });
+    await settle();
+    expect(c.frames).toEqual([]);
   });
 });

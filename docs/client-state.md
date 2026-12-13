@@ -43,7 +43,8 @@ stateDiagram-v2
   chat screen subscribes, so nothing is lost before it mounts.
 - **Ended.** `requeue` is `cooldown` until `LIMITS.requeueCooldownMs` after the end (or a `rate_limited`
   answer's `retryAfterMs`), then `ready`; `joining` while `queue.join` is in flight. `queue.waiting` moves to the
-  waiting screen; `queue_full` and other rejections are shown there too.
+  waiting screen; `queue_full`, `closed` (outside the opening hours, HOURS-01: no retry is offered) and other
+  rejections are shown there too.
 - **Error.** Only fatal errors during a chat or on the end screen. `retryAvailable` stays false until `retryAfterMs`
   has passed.
 

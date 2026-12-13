@@ -94,6 +94,14 @@ const validServerEvents: ServerEvent[] = [
   {
     v,
     type: "error",
+    code: "closed",
+    fatal: false,
+    rejected: "queue.join",
+    retryAfterMs: 7_200_000,
+  },
+  {
+    v,
+    type: "error",
     code: "stale_match",
     fatal: false,
     rejected: "chat.send",
@@ -135,8 +143,8 @@ describe("client events: valid", () => {
   });
 
   it("accepts the heartbeat frame byte-for-byte", () => {
-    expect(PING_FRAME).toBe('{"v":9,"type":"ping"}');
-    expect(PONG_FRAME).toBe('{"v":9,"type":"pong"}');
+    expect(PING_FRAME).toBe('{"v":10,"type":"ping"}');
+    expect(PONG_FRAME).toBe('{"v":10,"type":"pong"}');
     expect(decodeClientEvent(PING_FRAME)).toEqual({ ok: true, event: { v, type: "ping" } });
     expect(decodeServerEvent(PONG_FRAME)).toEqual({ ok: true, event: { v, type: "pong" } });
   });
@@ -166,7 +174,7 @@ describe("client events: invalid", () => {
     });
   });
 
-  it.each([0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 1.5, -1])(
+  it.each([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 1.5, -1])(
     "rejects other numeric protocol version %j as unsupported",
     (version) => {
       expect(decodeClientEvent(frame({ v: version, type: "queue.join" }))).toEqual({
@@ -445,7 +453,7 @@ describe("server events", () => {
       ok: false,
       code: "unknown_event",
     });
-    expect(decodeServerEvent(frame({ v: 10, type: "pong" }))).toEqual({
+    expect(decodeServerEvent(frame({ v: 11, type: "pong" }))).toEqual({
       ok: false,
       code: "unsupported_version",
     });
@@ -488,6 +496,8 @@ describe("server events", () => {
     ["non-fatal code marked fatal", { code: "invalid_state", fatal: true }],
     ["rate_limited without retryAfterMs", { code: "rate_limited", fatal: false }],
     ["server_busy without retryAfterMs", { code: "server_busy", fatal: true }],
+    ["closed without retryAfterMs", { code: "closed", fatal: false, rejected: "queue.join" }],
+    ["closed marked fatal", { code: "closed", fatal: true, retryAfterMs: 1 }],
     [
       "clientReactionId for another event",
       { code: "stale_match", fatal: false, rejected: "chat.send", clientReactionId: "r-1" },

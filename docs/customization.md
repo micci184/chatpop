@@ -16,6 +16,7 @@ The default is chatpop with its approved palette and logo. Changing them for cha
 | Colors and all other design tokens | the theme stylesheet, `public/assets/theme.css` by default | `checkTheme` (`src/config/theme.ts`) in the build |
 | Which stylesheet, theme color for the browser UI | `src/config/theme.ts` (`THEME`) | the build |
 | Numeric limits | `src/config/limits.ts` (`LIMITS`) | `LimitsSchema` (Zod) when the module loads |
+| Opening hours (a daily window, or always open) | `src/config/opening-hours.ts` (`OPENING_HOURS`) | `OpeningHoursSchema` (Zod) when the module loads |
 | Product copy (screen texts) | `src/client/features/*/copy.ts`, `errors/errorView.ts`, `ended/endedView.ts` | `Localized<T>` (type) and `tests/unit/client/locale.test.tsx` (they use `BRANDING.name` where the service is named) |
 | Display languages, default language | `src/client/i18n/locale.ts` (`LOCALES`, `DEFAULT_LOCALE`) | the type checker and `tests/unit/client/locale.test.tsx` |
 
@@ -120,6 +121,28 @@ changing it means adding a pinned font package (docs/dependencies.md).
 
 The exact bounds are in `src/config/limits.ts`; the rationale for the shipped values and how they were validated is in
 docs/operations.md §3 (I-24). Changing a limit can change the protocol's behaviour for clients (docs/protocol.md §8).
+
+## Opening hours
+
+A small service spreads its visitors over the whole day, so two people are rarely there at the same moment. A
+short daily window gathers them. `OPENING_HOURS` in `src/config/opening-hours.ts` is `null` (always open, the
+default) or one daily window:
+
+```ts
+export const OPENING_HOURS: OpeningHours = defineOpeningHours({
+  utcOffsetMinutes: 540, // the clock the times are written in: Japan, UTC+9
+  opens: "21:00",
+  closes: "23:00",
+});
+```
+
+- `opens` / `closes` are `HH:MM`; `closes` earlier than `opens` runs past midnight. They must differ.
+- `utcOffsetMinutes` is a fixed offset (-720 to 840). There are no daylight-saving rules: where the clocks
+  change, adjust the offset twice a year.
+- Outside the window the server refuses new searches (`closed`, docs/protocol.md §5) and the landing page shows
+  the opening time, the remaining time and the daily window instead of the profile form and the start button, in
+  the visitor's own time zone. Chats in progress and people already waiting are not ended at closing time.
+- The same window applies every day. Turning it on or off is a code change and a deploy.
 
 ## Forking
 
