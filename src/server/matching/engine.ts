@@ -65,6 +65,11 @@ export interface MatchRecord {
    * The two are paired again only when nobody else is eligible (UI-08). Never sent to anyone.
    */
   readonly previousPartnerSessionId: string | null;
+  /**
+   * Set while `MATCHED`: when the chat ends (server time, TIMER-02). Both sides of a pair hold the same
+   * value; at or after it the chat ends with `chat.ended{expired}` (`expireChats`).
+   */
+  readonly endsAt: number | null;
 }
 
 export interface MatchingState<K> {
@@ -133,6 +138,8 @@ export interface JoinContext<K> {
    * languages (`LIMITS.matchLocalePreferenceMs`); before it, same-language waiters are preferred.
    */
   readonly localePreferenceMs: number;
+  /** Length of a chat from pairing (`LIMITS.chatDurationMs`): `endsAt = now + chatDurationMs`. */
+  readonly chatDurationMs: number;
   /** A uniformly random integer in `[0, n)`; see `secureRandomIndex`. */
   readonly randomIndex: (n: number) => number;
   /** A fresh, unguessable match id; see `newMatchId`. */
@@ -164,6 +171,7 @@ export function idleRecord(sessionId: string): MatchRecord {
     profile: null,
     locale: null,
     previousPartnerSessionId: null,
+    endsAt: null,
   };
 }
 
@@ -267,24 +275,35 @@ export function preferNewPartners<K>(
 
 /**
  * Pair `waiter` and `other` (both in the queue or `other` joining): both become `MATCHED` under a fresh
- * id, leave the queue, and get `match.found` with the other's profile. `records` holds their current
- * records (the joiner's carries the profile it joins with).
+ * id with the same `endsAt = now + chatDurationMs`, leave the queue, and get `match.found` with the
+ * other's profile, `endsAt` and the server's clock (`serverNow`). `records` holds their current records
+ * (the joiner's carries the profile it joins with).
  */
 function pairUp<K>(
   state: MatchingState<K>,
   [first, second]: readonly [K, K],
   [firstRecord, secondRecord]: readonly [MatchRecord, MatchRecord],
-  ctx: Pick<JoinContext<K>, "newMatchId">,
+  ctx: Pick<JoinContext<K>, "newMatchId" | "now" | "chatDurationMs">,
 ): { state: MatchingState<K>; send: Outbound<K>[] } {
   const matchId = ctx.newMatchId();
   // Never reuse a live match id (protocol §3). A UUID v4 collision is practically impossible.
   if (state.pairs.has(matchId)) throw new Error("matchId collision");
+  const endsAt = ctx.now + ctx.chatDurationMs;
   const records = new Map(state.records);
-  records.set(first, matchedRecord(firstRecord.sessionId, matchId, secondRecord.sessionId));
-  records.set(second, matchedRecord(secondRecord.sessionId, matchId, firstRecord.sessionId));
+  records.set(first, matchedRecord(firstRecord.sessionId, matchId, secondRecord.sessionId, endsAt));
+  records.set(
+    second,
+    matchedRecord(secondRecord.sessionId, matchId, firstRecord.sessionId, endsAt),
+  );
   const pairs = new Map(state.pairs);
   pairs.set(matchId, [first, second]);
-  const found = { v: PROTOCOL_VERSION, type: "match.found", matchId } as const;
+  const found = {
+    v: PROTOCOL_VERSION,
+    type: "match.found",
+    matchId,
+    endsAt,
+    serverNow: ctx.now,
+  } as const;
   return {
     state: {
       records,
@@ -479,6 +498,38 @@ export function leave<K>(
 }
 
 /**
+ * Time limit (TIMER-02, docs/protocol.md §11): every pair whose `endsAt <= now` ends through `endChat`
+ * with `chat.ended{expired}` on both sides. Returns `null` when nothing is due. Reads the record's
+ * current `endsAt`, so a deadline that has moved (a later extension, #104) ends nothing early, and an
+ * already ended pair is not in `pairs` any more, so nothing ends twice.
+ */
+export function expireChats<K>(state: MatchingState<K>, now: number): Applied<K> | null {
+  let current = state;
+  const changed: K[] = [];
+  const send: Outbound<K>[] = [];
+  for (const [first] of state.pairs.values()) {
+    const record = current.records.get(first);
+    if (record?.state !== "MATCHED" || record.endsAt === null || record.endsAt > now) continue;
+    const ended = endChat(current, first, { self: "expired", partner: "expired" });
+    if (!ended) continue;
+    current = ended.state;
+    changed.push(...ended.changed);
+    send.push(...ended.send);
+  }
+  return changed.length > 0 ? applied(current, changed, send) : null;
+}
+
+/** The earliest `endsAt` among the current pairs, or `null` when nobody is chatting. */
+export function earliestChatEnd<K>(state: MatchingState<K>): number | null {
+  let earliest = Number.POSITIVE_INFINITY;
+  for (const [first] of state.pairs.values()) {
+    const endsAt = state.records.get(first)?.endsAt;
+    if (endsAt !== null && endsAt !== undefined) earliest = Math.min(earliest, endsAt);
+  }
+  return Number.isFinite(earliest) ? earliest : null;
+}
+
+/**
  * The connection is gone (ADR-004): forget it. A queue entry is dropped; an active chat ends through
  * `endChat` and the partner becomes `ENDED` with `chat.ended{partner_disconnected}`, keeping this match
  * as its last one for block / report. Unknown keys are a no-op, so calling it twice is safe; so is
@@ -506,7 +557,7 @@ export interface Restored<K> extends Applied<K> {
 /**
  * Rebuild the state from the records that survived hibernation (ADR-003). The queue is ordered by
  * `waitingSince` (ties keep the input order). A pair is kept only if exactly two `MATCHED` records
- * share the `matchId` and name each other as partner; any other `MATCHED` record ends as if its partner
+ * share the `matchId`, name each other as partner and hold the same `endsAt`; any other `MATCHED` record ends as if its partner
  * had disconnected (`ENDED`, `chat.ended{partner_disconnected}`). Records that break their state's
  * invariants (`isConsistentRecord`) are returned as `invalid`; their partner, if any, then ends too.
  */
@@ -545,7 +596,8 @@ export function restore<K>(entries: Iterable<readonly [K, MatchRecord]>): Restor
       rb !== undefined &&
       ra.sessionId !== rb.sessionId &&
       ra.partnerSessionId === rb.sessionId &&
-      rb.partnerSessionId === ra.sessionId
+      rb.partnerSessionId === ra.sessionId &&
+      ra.endsAt === rb.endsAt
     ) {
       pairs.set(matchId, [a as K, b as K]);
       continue;
@@ -565,7 +617,7 @@ export function restore<K>(entries: Iterable<readonly [K, MatchRecord]>): Restor
 /**
  * Whether a record's fields fit its state, exactly as the transitions write them: queue times only
  * while `WAITING`, the current match and partner only while `MATCHED`, the last match and partner only
- * (and always) while `ENDED`, nothing while `IDLE`.
+ * (and always) while `ENDED`, nothing while `IDLE`; `endsAt` only (and always) while `MATCHED`.
  */
 export function isConsistentRecord(record: MatchRecord): boolean {
   const waiting = record.waitingSince !== null && record.queueExpiresAt !== null;
@@ -582,10 +634,17 @@ export function isConsistentRecord(record: MatchRecord): boolean {
         noLast &&
         record.profile === null &&
         record.locale === null &&
-        record.previousPartnerSessionId === null
+        record.previousPartnerSessionId === null &&
+        record.endsAt === null
       );
     case "WAITING":
-      return waiting && noMatch && noLast && record.previousPartnerSessionId !== record.sessionId;
+      return (
+        waiting &&
+        noMatch &&
+        noLast &&
+        record.previousPartnerSessionId !== record.sessionId &&
+        record.endsAt === null
+      );
     case "MATCHED":
       return (
         noWaiting &&
@@ -594,7 +653,8 @@ export function isConsistentRecord(record: MatchRecord): boolean {
         record.profile === null &&
         record.locale === null &&
         record.previousPartnerSessionId === null &&
-        record.partnerSessionId !== record.sessionId
+        record.partnerSessionId !== record.sessionId &&
+        record.endsAt !== null
       );
     case "ENDED":
       return (
@@ -603,7 +663,8 @@ export function isConsistentRecord(record: MatchRecord): boolean {
         last &&
         record.profile === null &&
         record.locale === null &&
-        record.previousPartnerSessionId === null
+        record.previousPartnerSessionId === null &&
+        record.endsAt === null
       );
     default:
       return false;
@@ -671,8 +732,13 @@ function isEligible<K>(
   );
 }
 
-function matchedRecord(sessionId: string, matchId: string, partnerSessionId: string): MatchRecord {
-  return { ...idleRecord(sessionId), state: "MATCHED", matchId, partnerSessionId };
+function matchedRecord(
+  sessionId: string,
+  matchId: string,
+  partnerSessionId: string,
+  endsAt: number,
+): MatchRecord {
+  return { ...idleRecord(sessionId), state: "MATCHED", matchId, partnerSessionId, endsAt };
 }
 
 /** `MATCHED` → `ENDED`, moving the match to `lastMatchId` / `lastPartnerSessionId`. */

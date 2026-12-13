@@ -128,6 +128,7 @@ export const ChatEndedReasonSchema = z.enum([
   "partner_left",
   "partner_disconnected",
   "blocked",
+  "expired",
 ]);
 
 /**

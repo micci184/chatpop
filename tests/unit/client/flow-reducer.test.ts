@@ -18,7 +18,7 @@ const run = (...actions: FlowAction[]): FlowState => actions.reduce(flowReducer,
 const chatting: FlowAction[] = [
   { type: "search" },
   server({ v, type: "queue.waiting", expiresAt: NOW + 1 }),
-  server({ v, type: "match.found", matchId: MATCH, partner: {} }),
+  server({ v, type: "match.found", matchId: MATCH, partner: {}, endsAt: 300_000, serverNow: 0 }),
   { type: "match_shown", matchId: MATCH },
 ];
 
@@ -57,6 +57,18 @@ describe("flowReducer", () => {
       server({ v, type: "chat.ended", matchId: MATCH, reason: "partner_disconnected" }),
     );
     expect(state).toMatchObject({ screen: "ended", reason: "partner_disconnected" });
+  });
+
+  it("shows the end screen for a chat that ran out of time, with report and block available", () => {
+    const state = run(
+      ...chatting,
+      server({ v, type: "chat.ended", matchId: MATCH, reason: "expired" }),
+    );
+    expect(state).toMatchObject({
+      screen: "ended",
+      reason: "expired",
+      safety: { block: "available", report: "available" },
+    });
   });
 
   it("carries a report sent in the chat over to the end screen; a block ends it as done", () => {

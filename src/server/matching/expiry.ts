@@ -1,5 +1,11 @@
 import { PROTOCOL_VERSION } from "../../shared/protocol";
-import { type Applied, idleRecord, type MatchingState, type Outbound } from "./engine";
+import {
+  type Applied,
+  earliestChatEnd,
+  idleRecord,
+  type MatchingState,
+  type Outbound,
+} from "./engine";
 
 /**
  * Expiry (I-12): the queue timeout as a pure transition, and the one deadline the Coordinator's single
@@ -64,8 +70,9 @@ export function earliestQueueExpiry<K>(state: MatchingState<K>): number | null {
 }
 
 /**
- * When the alarm must fire next: the earliest of the live connections' session expiries and the queue
- * deadlines of `state` (`earliestQueueExpiry`), or `null` when there is nothing to wait for. Each source
+ * When the alarm must fire next: the earliest of the live connections' session expiries, the queue
+ * deadlines of `state` (`earliestQueueExpiry`) and its chats' ends (`earliestChatEnd`, TIMER-02), or
+ * `null` when there is nothing to wait for. Each source
  * is the one its expiry step reads: the DO ends sessions by walking the live attachments and expires
  * waiters from memory. A deadline in the past is returned as is; the alarm then fires at once.
  */
@@ -73,7 +80,10 @@ export function nextDeadline<K>(
   sessionExpiries: Iterable<number>,
   state: MatchingState<K>,
 ): number | null {
-  let earliest = earliestQueueExpiry(state) ?? Number.POSITIVE_INFINITY;
+  let earliest = Math.min(
+    earliestQueueExpiry(state) ?? Number.POSITIVE_INFINITY,
+    earliestChatEnd(state) ?? Number.POSITIVE_INFINITY,
+  );
   for (const sessionExpiresAt of sessionExpiries) earliest = Math.min(earliest, sessionExpiresAt);
   return Number.isFinite(earliest) ? earliest : null;
 }

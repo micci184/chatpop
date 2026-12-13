@@ -69,6 +69,10 @@ export const ENDED_COPY: Record<EndReason, EndedCopy> = {
     title: "相手との接続が切れました",
     body: "相手の通信が切れたため、会話は終了しました。",
   },
+  expired: {
+    title: "時間になりました",
+    body: "チャットの時間が終わりました。また新しい誰かと話してみませんか？",
+  },
   blocked: {
     title: "相手をブロックしました",
     body: "会話は終了しました。このセッションのあいだ、この相手とはマッチしません。",
@@ -110,6 +114,10 @@ export const ENDED_COPY_I18N: Localized<Record<EndReason, EndedCopy>> = {
       title: "The other person got disconnected",
       body: "Their connection dropped, so the chat has ended.",
     },
+    expired: {
+      title: "Time's up",
+      body: "This chat's time has run out. Want to talk with someone new?",
+    },
     blocked: {
       title: "You blocked this person",
       body: "The chat has ended. You won't be matched with this person for the rest of this session.",
@@ -131,6 +139,10 @@ export const ENDED_COPY_I18N: Localized<Record<EndReason, EndedCopy>> = {
     partner_disconnected: {
       title: "상대와의 연결이 끊겼습니다",
       body: "상대의 연결이 끊겨 대화가 종료되었습니다.",
+    },
+    expired: {
+      title: "시간이 다 되었습니다",
+      body: "대화 시간이 끝났습니다. 새로운 누군가와 이야기해 볼까요?",
     },
     blocked: {
       title: "상대를 차단했습니다",
@@ -154,6 +166,10 @@ export const ENDED_COPY_I18N: Localized<Record<EndReason, EndedCopy>> = {
       title: "与对方的连接已断开",
       body: "对方的网络连接已断开，聊天已结束。",
     },
+    expired: {
+      title: "时间到了",
+      body: "本次聊天的时间已结束。要不要和新的人聊聊？",
+    },
     blocked: {
       title: "你已屏蔽对方",
       body: "聊天已结束。在本次会话期间，你不会再与此人匹配。",
@@ -175,6 +191,10 @@ export const ENDED_COPY_I18N: Localized<Record<EndReason, EndedCopy>> = {
     partner_disconnected: {
       title: "與對方的連線已中斷",
       body: "對方的網路連線已中斷，聊天已結束。",
+    },
+    expired: {
+      title: "時間到了",
+      body: "這次聊天的時間已結束。要不要和新的人聊聊？",
     },
     blocked: {
       title: "你已封鎖對方",

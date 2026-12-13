@@ -45,12 +45,18 @@ export const QueueLeftEventSchema = z.strictObject({
   reason: QueueLeftReasonSchema,
 });
 
-/** A partner was found. Now MATCHED with this match id. `partner` is what the partner chose to share. */
+/**
+ * A partner was found. Now MATCHED with this match id. `partner` is what the partner chose to share.
+ * The chat ends at `endsAt` (server time); `serverNow` is the server's clock when this was sent, so the
+ * client can correct its own for the countdown (TIMER-02, docs/protocol.md §11).
+ */
 export const MatchFoundEventSchema = z.strictObject({
   v: ProtocolVersionSchema,
   type: z.literal("match.found"),
   matchId: MatchIdSchema,
   partner: ProfileSchema,
+  endsAt: TimestampSchema,
+  serverNow: TimestampSchema,
 });
 
 /** A message from the partner. */

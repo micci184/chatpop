@@ -48,6 +48,8 @@ describe("limits", () => {
     ["reports kept forever", { reportTtlMs: Number.POSITIVE_INFINITY }, "reportTtlMs"],
     ["no stored reports", { reportMaxStored: 0 }, "reportMaxStored"],
     ["no blocks kept", { blockMaxPerSession: 0 }, "blockMaxPerSession"],
+    ["a chat of a few seconds", { chatDurationMs: 5_000 }, "chatDurationMs"],
+    ["a chat of a day", { chatDurationMs: 24 * 3_600_000 }, "chatDurationMs"],
     ["a missing value", { pingIntervalMs: undefined }, "pingIntervalMs"],
     [
       "no reactions allowed",
@@ -87,6 +89,11 @@ describe("limits", () => {
       "a queue timeout ≥ the session",
       { queueTimeoutMs: 3_600_000, sessionTtlMs: 3_600_000 },
       "queueTimeoutMs",
+    ],
+    [
+      "a chat at least as long as the session",
+      { chatDurationMs: 3_600_000, sessionTtlMs: 3_600_000 },
+      "chatDurationMs",
     ],
     [
       "a per-session report cap above the total",

@@ -30,7 +30,7 @@ sequenceDiagram
     W-->>C: 201 {v, sessionExpiresAt} + Set-Cookie (HttpOnly)
     C->>W: GET /api/session  (preflight)
     W-->>C: 200 {v, sessionExpiresAt}
-    C->>W: GET /api/ws?v=6  Upgrade: websocket  (Origin + cookie)
+    C->>W: GET /api/ws?v=7  Upgrade: websocket  (Origin + cookie)
     W->>W: validate Origin, version, session, capacity, stop switch
     W->>D: forward upgrade with the internal sessionId
     D-->>C: 101, then session.ready (state IDLE)
@@ -62,7 +62,7 @@ Every `/api` response carries `Cache-Control: no-store` and the security headers
 |---|---|
 | Request headers | `Content-Type: application/json`; `Origin` must equal the app's own origin (see Rules) |
 | Request body | `CreateSessionRequestSchema`: `{"turnstileToken": string(1..2048)}`, no other fields |
-| Success | `201` `SessionInfoResponseSchema`: `{"v": 6, "sessionExpiresAt": <epoch ms>}` and `Set-Cookie` |
+| Success | `201` `SessionInfoResponseSchema`: `{"v": 7, "sessionExpiresAt": <epoch ms>}` and `Set-Cookie` |
 | Cookie | `__Host-chatpop_session`. Opaque, unguessable (256-bit CSPRNG id, HMAC-signed; architecture.md ADR-007), `Path=/; Secure; HttpOnly; SameSite=Strict`, `Max-Age` = `LIMITS.sessionTtlMs / 1000` (seconds). `Path=/` is required by the `__Host-` prefix, which stops other subdomains from planting the cookie. Chromium and Firefox accept `Secure` / `__Host-` cookies on `http://localhost`, so local dev keeps them; Safari may not (see ADR-007). |
 
 Rules:
@@ -102,7 +102,7 @@ Rules:
 
 ### `GET /api/session` — check the current session
 
-`200` `{"v": 6, "sessionExpiresAt": …}` if the cookie holds a valid session, otherwise `401 session_invalid`;
+`200` `{"v": 7, "sessionExpiresAt": …}` if the cookie holds a valid session, otherwise `401 session_invalid`;
 `503 service_unavailable` during an emergency stop (checked first). This is the connection preflight (§1): it lets
 the client skip Turnstile while the session is still valid (plan §6: re-search needs a verified session; an expired
 one must re-verify) and learn about an emergency stop with a readable status.
@@ -128,10 +128,10 @@ already updates and a hibernation wake-up rebuilds once from `getWebSockets()`; 
 whose close event has not run yet is not counted. A client shows nothing (not `0`) when the request fails or `at` is
 older than 2 minutes (landing UI: #100).
 
-### `GET /api/ws?v=6` — WebSocket upgrade
+### `GET /api/ws?v=7` — WebSocket upgrade
 
 Clients build the URL with `websocketUrl(location)` (`src/shared/protocol`, `WEBSOCKET_QUERY`): exactly
-`wss://<host>/api/ws?v=6`, never with extra query parameters, which are rejected (`unsupported_version`, below).
+`wss://<host>/api/ws?v=7`, never with extra query parameters, which are rejected (`unsupported_version`, below).
 
 Plain HTTP errors are used only where no legitimate browser client needs to react:
 
@@ -215,9 +215,9 @@ Violations produce `error{code:"message_invalid", rejected:"chat.send", clientMs
 
 ### Heartbeat
 
-The client sends `PING_FRAME` (exactly `{"v":6,"type":"ping"}`) every `LIMITS.pingIntervalMs`.
+The client sends `PING_FRAME` (exactly `{"v":7,"type":"ping"}`) every `LIMITS.pingIntervalMs`.
 The DO registers `ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING_FRAME, PONG_FRAME))`,
-so the runtime answers `{"v":6,"type":"pong"}` **without waking a hibernated object** and without counting
+so the runtime answers `{"v":7,"type":"pong"}` **without waking a hibernated object** and without counting
 toward event limits. Auto-response matches byte-for-byte; a differently formatted `ping` still validates and wakes
 the DO, which answers `PONG_FRAME` itself. If no pong arrives within `LIMITS.pongTimeoutMs` the client treats the
 connection as lost. The server does not sweep sockets by heartbeat in the MVP (it would need periodic wake-ups);
@@ -234,7 +234,7 @@ stateDiagram-v2
     IDLE --> WAITING: queue.join (after cooldown)
     WAITING --> IDLE: queue.cancel → queue.left{cancelled}<br/>timeout → queue.left{expired}
     WAITING --> MATCHED: match.found
-    MATCHED --> ENDED: chat.ended (leave, partner left, disconnect, block)
+    MATCHED --> ENDED: chat.ended (leave, partner left, disconnect, block, time up)
     ENDED --> WAITING: queue.join (after cooldown)
     ENDED --> IDLE: home (client only)
 ```
@@ -316,11 +316,11 @@ invalid profile makes the whole `queue.join` invalid (`invalid_event`).
 | `session.ready` | `sessionExpiresAt` | right after accept | `IDLE` |
 | `queue.waiting` | `expiresAt` | answer to `queue.join` | `WAITING` |
 | `queue.left` | `reason: cancelled \| expired` | answer to `queue.cancel`, or wait reached `LIMITS.queueTimeoutMs` | `IDLE` |
-| `match.found` | `matchId`, `partner` (the partner's `profile`, `{}` if none) | pairing done (both sides) | `MATCHED` |
+| `match.found` | `matchId`, `partner` (the partner's `profile`, `{}` if none), `endsAt` (epoch ms, when the chat ends; the same for both sides), `serverNow` (epoch ms, the server's clock when sent) | pairing done (both sides) | `MATCHED` |
 | `chat.message` | `matchId`, `text`, `sentAt` | partner's message | unchanged |
 | `chat.ack` | `matchId`, `clientMsgId`, `sentAt` | own message accepted and relayed (**not** a delivery or read receipt) | unchanged |
 | `chat.typing` | `matchId`, `typing` | partner's typing state; `true` expires after `LIMITS.typingTtlMs` on the receiver; cleared on `chat.ended` | unchanged |
-| `chat.ended` | `matchId`, `reason: left \| partner_left \| partner_disconnected \| blocked` | chat over | `ENDED` |
+| `chat.ended` | `matchId`, `reason: left \| partner_left \| partner_disconnected \| blocked \| expired` | chat over (`expired`: both sides, at `endsAt`, §8) | `ENDED` |
 | `chat.blocked` | `matchId` | block recorded | unchanged |
 | `chat.reported` | `matchId` | report accepted (implies nothing about outcome) | unchanged |
 | `chat.reacted` | `matchId`, `clientReactionId`, `reaction`, `sentAt` | own `chat.react` accepted and relayed (not a delivery receipt); the client draws its own reaction now | unchanged |
@@ -329,6 +329,10 @@ invalid profile makes the whole `queue.join` invalid (`invalid_event`).
 
 Being blocked is reported to the blocked side as `partner_left`, so blocking cannot be detected or retaliated against.
 A partner whose connection closed, errored, was replaced or expired is reported as `partner_disconnected`.
+A chat that reached `endsAt` ends with `expired` on both sides; block and report then work against `lastMatchId` as
+after any other end. The client shows the remaining time as `endsAt − (Date.now() + offset)` with
+`offset = serverNow − Date.now()` taken when `match.found` arrives; its clock only drives the display and can neither
+extend nor shorten a chat.
 
 ### Ordering and races
 
@@ -347,6 +351,12 @@ The DO processes frames one at a time per object, so each event sees a consisten
 - `chat.react` crossing `chat.ended` (leave, block, partner's close): `stale_match`, nothing relayed; the sender draws
   nothing (it draws only on `chat.reacted`). No `chat.reaction` follows `chat.ended` on either side.
 - `chat.block` crossing `chat.ended`: accepted, because `lastMatchId` is the target.
+- Any event from a connection whose chat has reached `endsAt`, before the alarm ran: the chat is ended first
+  (`chat.ended{expired}` to both), then the event is handled against the new state: `chat.send` / `chat.typing` /
+  `chat.react` / `chat.leave` → `stale_match`, nothing relayed; `chat.block` / `chat.report` accepted against
+  `lastMatchId`. A message accepted before `endsAt` is delivered before `chat.ended{expired}`. A leave, block, close,
+  replacement or session expiry handled first ends the chat with its own reason, and the expiry then finds nothing:
+  each side gets exactly one `chat.ended`.
 - `chat.leave` crossing the partner's `chat.leave`, close, replacement or session expiry: the chat has already ended
   (the leaver got `chat.ended{partner_left}` or `{partner_disconnected}`), so the leave is `stale_match`. Each side
   receives `chat.ended` at most once per match; a late close after a leave sends the partner nothing more.
@@ -426,6 +436,7 @@ tabs); they show "chatpop is open in another tab".
 | Limit | Value (`LIMITS`) | On expiry |
 |---|---|---|
 | Waiting in queue | `queueTimeoutMs` (5 min) | `queue.left{expired}` → `IDLE` (driven by the DO alarm, I-12). A `queue.cancel` crossing the timeout gets `queue.left{expired}`, then `error{invalid_state}`. |
+| Chat | `chatDurationMs` (5 min) from `match.found` | `chat.ended{expired}` to both sides at `endsAt` (TIMER-02). Driven by the DO alarm and checked first on every frame, so nothing is relayed at or after `endsAt` even if the alarm is late. A chat restored from a hibernated object keeps its `endsAt`; one whose end passed while hibernated ends at once. |
 | Session | `sessionTtlMs` (24 h) | `error{session_expired, fatal}` + close `4401`; partner gets `partner_disconnected`. HTTP calls return `401 session_invalid`. |
 | Typing indicator | `typingTtlMs` | Receiver clears it locally (also on a partner message, `typing:false` and `chat.ended`); the server keeps no typing state to expire |
 | Requeue cooldown | `requeueCooldownMs` (3 s) | Starts whenever the session leaves `WAITING` or `MATCHED`: `queue.cancel`, queue timeout, any end of a chat (both sides, every reason), a closed or replaced connection. `queue.join` before it → `rate_limited` + `retryAfterMs`. Counted per session, so it survives a new tab or reconnect. |
@@ -491,14 +502,15 @@ or on its next frame and must reload.
 | `4` | POP Reactions: `reaction` also accepts `laugh` and `celebrate` (five kinds). |
 | `5` | Matching: `profile.language` removed; `queue.join{locale?}` added as a display-language hint (§5 "Profile"). |
 | `6` | Profile: `region` accepts every current ISO 3166-1 code; `subdivision` (ISO 3166-2, checked against `region`) added (§5 "Profile"). |
+| `7` | Timed chat: `match.found{endsAt, serverNow}`, `chat.ended{reason: expired}` (§5, §8). |
 
-Planned: `7` (timed chat, #102) and `8` (mutual extension, #104), see §11.
+Planned: `8` (mutual extension, #104), see §11.
 
 ## 11. Timed chat and mutual extension (draft, TIMER-01)
 
-**Status: agreed design, not implemented.** #102 (expiry) and #104 (extension) implement this section and move it
-into §4–§8 (each is a wire change and bumps `PROTOCOL_VERSION`: #102 to `7`, #104 to `8`). Until then nothing here is
-on the wire. Plan: `docs/feature-expansion-plan.md` §7, §8, §11.1; operator decisions: §16.
+**Status: expiry implemented (#102, `PROTOCOL_VERSION` `7`, now in §4, §5 and §8); extension still a draft.** #104
+implements the extension and moves the rest into §4–§8 (a wire change: `PROTOCOL_VERSION` `8`). Until then nothing
+about extensions is on the wire. Plan: `docs/feature-expansion-plan.md` §7, §8, §11.1; operator decisions: §16.
 
 ### Settings (`LIMITS`, validated like the others)
 
@@ -534,17 +546,22 @@ one alarm re-arm and nothing per second; the chat is idle-hibernated in between 
 
 ### Server state and lifecycle
 
-- At pairing the Coordinator sets one `endsAt = now + chatDurationMs` and writes it, `extensionRound: 0` and
-  `extensionRequested: false`, to both sides' records and attachments in the same synchronous step that creates the
-  match (`ATTACHMENT_VERSION` bump; older attachments are upgraded with `endsAt = restore time + chatDurationMs`).
-  The fields are null outside `MATCHED`; the consistency checks require both sides of a pair to hold the same
-  `endsAt` and `extensionRound` (a pair that does not is ended as inconsistent, `partner_disconnected`, as today).
+- At pairing the Coordinator sets one `endsAt = now + chatDurationMs` and writes it to both sides' records and
+  attachments in the same synchronous step that creates the match (#102, `ATTACHMENT_VERSION` 6). #104 adds
+  `extensionRound: 0` and `extensionRequested: false` the same way. The fields are null outside `MATCHED`; the
+  consistency checks require both sides of a pair to hold the same `endsAt` (and, from #104, `extensionRound`); a pair
+  that does not is ended as inconsistent, `partner_disconnected`, as today.
+- An attachment from before `endsAt` (version 5 or older) is upgraded with `endsAt = 0` while `MATCHED`, so such a
+  chat ends at once with `expired` (both sides get the same value, so the pair itself stays consistent). Such a chat
+  belongs to clients of protocol `6`, which are disconnected with `unsupported_version` on their next frame anyway;
+  giving it a fresh deadline (the earlier draft: restore time + `chatDurationMs`) would only differ between the two
+  sides read a moment apart.
 - Deadlines join the existing multiplexed alarm (`earliest of session expiry, queue expiry, chat endsAt`); no new
   alarm, no per-second work, no broadcast.
 - **Every event from a `MATCHED` connection first checks `now ≥ endsAt`**: if so, the chat is ended for both with
   `chat.ended{expired}` (idempotent `endChat`), and only then is the event handled, against the new state
-  (`chat.send` / `chat.react` / `chat.typing` / `chat.leave` / `chat.extension.*` → `stale_match`, typing dropped
-  silently; `chat.block` / `chat.report` accepted against `lastMatchId`). So a late alarm never lets anything through
+  (`chat.send` / `chat.react` / `chat.typing` / `chat.leave` / `chat.extension.*` → `stale_match`, as for any event
+  crossing `chat.ended` (§5); `chat.block` / `chat.report` accepted against `lastMatchId`). So a late alarm never lets anything through
   after `endsAt`. The alarm does the same for pairs nobody writes to.
 - The alarm ends a chat only if the record's **current** `endsAt` has passed, so an alarm armed for a deadline that an
   extension has since moved ends nothing.
@@ -563,7 +580,7 @@ one alarm re-arm and nothing per second; the chat is idle-hibernated in between 
 
 | Case | Outcome |
 |---|---|
-| Message / reaction / typing arriving at or after `endsAt`, before the alarm ran | Chat ended `expired` first, then `stale_match` (typing dropped); nothing relayed |
+| Message / reaction / typing arriving at or after `endsAt`, before the alarm ran | Chat ended `expired` first, then `stale_match`; nothing relayed |
 | Message accepted just before `endsAt` | Delivered before `chat.ended{expired}`; nothing follows `chat.ended` |
 | Second wish arriving at or after `endsAt` | Expired first; the wish is `stale_match`; no extension |
 | Both wishes in the window | The later one grants; one `granted` to each side |
