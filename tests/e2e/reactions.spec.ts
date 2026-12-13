@@ -298,6 +298,8 @@ test("the reaction bar fits every width from 320 to 1440 px without covering the
       await a.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
       `${width} px: no horizontal scroll`,
     ).toBe(true);
+    // The previous width's reaction has gone, so exactly this one is measured.
+    await expect(drawn(a)).toHaveCount(0, { timeout: ANIMATION_DONE_MS });
     await react(b, "Good");
     await expect(drawn(a, "good")).toHaveCount(1);
     // The floating reaction stays inside the conversation, never over the bar or the composer.
@@ -311,7 +313,11 @@ test("the reaction bar fits every width from 320 to 1440 px without covering the
   }
 });
 
-test("a long session leaves no reaction nodes, listeners or memory behind", async ({ newUser }) => {
+test("a long session leaves no reaction nodes, listeners or memory behind", async ({
+  newUser,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "measured through the Chrome DevTools Protocol");
   test.setTimeout(120_000);
   const a = await newUser("alice");
   const b = await newUser("bob");

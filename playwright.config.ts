@@ -30,12 +30,17 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   reporter: "list",
   use: {
-    ...devices["Desktop Chrome"],
     baseURL: E2E_BASE_URL,
     // The display language follows the browser (I18N-01); the specs use the Japanese copy.
     locale: "ja-JP",
     trace: "retain-on-failure",
   },
+  // `pnpm test:e2e` (and CI) run Chromium; `pnpm test:e2e:webkit` runs the same specs in WebKit, Safari's
+  // engine, as an opt-in local check (once: `pnpm exec playwright install webkit`).
+  projects: [
+    { name: "chromium", use: { ...devices["Desktop Chrome"] } },
+    { name: "webkit", use: { ...devices["Desktop Safari"] } },
+  ],
   webServer: {
     command: `pnpm exec vite --port ${E2E_PORT} --strictPort --host localhost`,
     url: `${E2E_BASE_URL}/api/health`,
