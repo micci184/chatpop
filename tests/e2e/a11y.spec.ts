@@ -102,26 +102,31 @@ test("landing, legal and error screens pass axe, reflow and visible focus", asyn
     await country.press("Escape");
 
     // Every shipped display language (I18N-02, I18N-03) passes axe and reflows.
-    for (const [locale, start] of [
-      ["en", "Start"],
-      ["ko", "시작하기"],
-      ["zh-Hans", "开始"],
-      ["zh-Hant", "開始"],
-      ["es", "Empezar"],
-      ["fr", "Commencer"],
-      ["th", "เริ่ม"],
+    // The switch opens its list downwards, inside the viewport, at every width.
+    const languageSwitch = page.getByRole("navigation").first().getByRole("button").first();
+    for (const [locale, name, start] of [
+      ["en", "English", "Start"],
+      ["ko", "한국어", "시작하기"],
+      ["zh-Hans", "简体中文", "开始"],
+      ["zh-Hant", "繁體中文", "開始"],
+      ["es", "Español", "Empezar"],
+      ["fr", "Français", "Commencer"],
+      ["th", "ไทย", "เริ่ม"],
     ] as const) {
-      await page
-        .getByRole("combobox", {
-          name: /表示言語|Display language|표시 언어|显示语言|顯示語言|Idioma de la interfaz|Langue d’affichage|ภาษาที่แสดง/,
-        })
-        .selectOption(locale);
+      await languageSwitch.click();
+      const entry = page.getByRole("button", { name, exact: true });
+      await expect(entry).toBeInViewport({ ratio: 1 });
+      const [trigger, option] = [await languageSwitch.boundingBox(), await entry.boundingBox()];
+      expect(option?.y ?? 0).toBeGreaterThan(trigger?.y ?? 0);
+      if (locale === "en") await audit(page, `landing language list ${width}px`);
+      await entry.click();
       await expect(page.getByRole("button", { name: start })).toBeVisible();
       await expect(page.locator("html")).toHaveAttribute("lang", locale);
       await audit(page, `landing ${locale} ${width}px`);
       await expectNoHorizontalScroll(page, `landing ${locale} ${width}px`);
     }
-    await page.getByRole("combobox", { name: "ภาษาที่แสดง" }).selectOption("ja");
+    await languageSwitch.click();
+    await page.getByRole("button", { name: "日本語", exact: true }).click();
 
     for (const path of ["/terms", "/privacy", "/contact"]) {
       await page.goto(path);

@@ -432,7 +432,7 @@ describe("keyboard operation", () => {
     const user = userEvent.setup();
     render(<LandingPage onStart={noop} />);
     await tab(user);
-    expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "表示言語" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "日本語 (表示言語)" }));
     for (const name of ["ニックネーム", "年代", "国・地域"]) {
       await tab(user);
       expect(document.activeElement).toBe(screen.getByLabelText(name));
