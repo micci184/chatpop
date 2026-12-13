@@ -1,3 +1,4 @@
+import { ArrowLeft } from "lucide-react";
 import { Fragment } from "react";
 import { documentTitle } from "../../config/branding";
 import { Logo } from "../components";
@@ -17,22 +18,20 @@ export const DRAFT_NOTICE =
 
 interface LegalChromeCopy {
   draftNotice: string;
-  /** Only in English: the documents themselves are Japanese only. */
+  /** Outside Japanese, for documents without a translation: they are Japanese only. */
   japaneseOnly: string | null;
-  backToTopHidden: string;
   backToTop: string;
   footerNav: string;
   /** English document titles for the chrome; null keeps the documents' own titles. */
   titles: Record<LegalDocument["path"], string> | null;
 }
 
-/** The page chrome around a legal document. The document texts stay Japanese. */
+/** The page chrome around a legal document. The terms and privacy policy stay Japanese (docs/i18n.md). */
 export const LEGAL_CHROME_COPY: Localized<LegalChromeCopy> = {
   ja: {
     draftNotice: DRAFT_NOTICE,
     japaneseOnly: null,
-    backToTopHidden: "（トップへ戻る）",
-    backToTop: "トップへ戻る",
+    backToTop: "トップページへ戻る",
     footerNav: "サイト情報",
     titles: null,
   },
@@ -40,8 +39,7 @@ export const LEGAL_CHROME_COPY: Localized<LegalChromeCopy> = {
     draftNotice:
       "This document is a draft. Parts marked “運営者が決定” (to be decided by the operator) will be settled after legal review. The content may change until then.",
     japaneseOnly: "This document is available in Japanese only.",
-    backToTopHidden: "(back to top)",
-    backToTop: "Back to top",
+    backToTop: "Back to home",
     footerNav: "Site information",
     titles: { "/terms": "Terms of Use", "/privacy": "Privacy Policy", "/contact": "Contact" },
   },
@@ -49,8 +47,7 @@ export const LEGAL_CHROME_COPY: Localized<LegalChromeCopy> = {
     draftNotice:
       "이 문서는 초안입니다. ‘運営者が決定’(운영자가 결정)으로 표시된 부분은 법률 검토 후 확정됩니다. 그때까지 내용이 바뀔 수 있습니다.",
     japaneseOnly: "이 문서는 일본어로만 제공됩니다. 일본어판이 정본입니다.",
-    backToTopHidden: "(맨 위로)",
-    backToTop: "맨 위로",
+    backToTop: "홈으로 돌아가기",
     footerNav: "사이트 정보",
     titles: { "/terms": "이용약관", "/privacy": "개인정보 처리방침", "/contact": "문의" },
   },
@@ -58,8 +55,7 @@ export const LEGAL_CHROME_COPY: Localized<LegalChromeCopy> = {
     draftNotice:
       "本文件为草案。标有“運営者が決定”（由运营方决定）的部分将在法律审查后确定，在此之前内容可能会有变动。",
     japaneseOnly: "本文件仅提供日文版本，以日文版本为准。",
-    backToTopHidden: "（返回顶部）",
-    backToTop: "返回顶部",
+    backToTop: "返回首页",
     footerNav: "网站信息",
     titles: { "/terms": "使用条款", "/privacy": "隐私政策", "/contact": "联系我们" },
   },
@@ -67,8 +63,7 @@ export const LEGAL_CHROME_COPY: Localized<LegalChromeCopy> = {
     draftNotice:
       "本文件為草案。標有「運営者が決定」（由營運方決定）的部分將在法律審查後確定，在此之前內容可能會有變動。",
     japaneseOnly: "本文件僅提供日文版本，以日文版本為準。",
-    backToTopHidden: "（回到頂部）",
-    backToTop: "回到頂部",
+    backToTop: "回到首頁",
     footerNav: "網站資訊",
     titles: { "/terms": "使用條款", "/privacy": "隱私權政策", "/contact": "聯絡我們" },
   },
@@ -113,28 +108,32 @@ export function LegalPage({ document: doc }: LegalPageProps) {
   const titleOf = (d: LegalDocument) => copy.titles?.[d.path] ?? d.title;
   useDocumentTitle(documentTitle(titleOf(doc)));
   const draft = operatorTodos(doc).length > 0;
+  // A translated document is shown in the display language; otherwise the Japanese text, said so.
+  const translated = locale === "ja" ? undefined : doc.translations?.[locale];
+  const text = translated ?? doc;
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-content flex-col gap-8 pt-[max(1.5rem,env(safe-area-inset-top))] pr-[max(1.5rem,env(safe-area-inset-right))] pb-[max(1.5rem,env(safe-area-inset-bottom))] pl-[max(1.5rem,env(safe-area-inset-left))]">
-      <header>
-        <a href="/" className="tap-target inline-block rounded-control">
-          <Logo width={128} className="w-32" />
-          <span className="sr-only">{copy.backToTopHidden}</span>
+      {/* A visible way back at the top; the logo is not a link, so there is one link home up here. */}
+      <header className="flex flex-col items-start gap-4">
+        <a href="/" className={cx(linkClass, "-ml-2 gap-1")}>
+          <ArrowLeft aria-hidden="true" className="size-5" />
+          {copy.backToTop}
         </a>
+        <Logo width={128} className="w-32" />
       </header>
       <main className="w-full">
         {/* A plain article on the page: no card, hierarchy from type size and spacing. */}
-        {/* The document text is Japanese in every display language. */}
         <article
-          lang="ja"
+          lang={translated ? locale : "ja"}
           className="flex flex-col gap-4 text-body text-text [overflow-wrap:anywhere]"
         >
-          {copy.japaneseOnly && (
+          {copy.japaneseOnly && !translated && (
             <p lang={locale} className="text-muted">
               {copy.japaneseOnly}
             </p>
           )}
           <h1 className="font-display text-[1.625rem] leading-tight font-extrabold text-balance sm:text-display text-text [word-break:auto-phrase]">
-            {doc.title}
+            {text.title}
           </h1>
           {draft && (
             <p
@@ -146,12 +145,12 @@ export function LegalPage({ document: doc }: LegalPageProps) {
             </p>
           )}
           <p>
-            <Inline text={doc.lead} />
+            <Inline text={text.lead} />
           </p>
           <p className="text-muted">
-            <Inline text={doc.updated} />
+            <Inline text={text.updated} />
           </p>
-          {doc.sections.map((section) => (
+          {text.sections.map((section) => (
             <section key={section.id} id={section.id} aria-labelledby={`${section.id}-heading`}>
               <h2
                 id={`${section.id}-heading`}

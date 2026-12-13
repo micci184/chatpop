@@ -21,7 +21,7 @@ from the installed packages (`scripts/third-party-licenses.ts`), so it cannot dr
 | hono | 5.0.0 | MIT | | Worker HTTP routing |
 | zod | 4.6.7 | MIT | | Protocol schemas in the SPA and the Worker |
 | @fontsource/nunito | 5.3.1 | OFL-1.1 | | The Nunito 800 font file (Latin subset), self-hosted |
-| lucide-react | 1.90.0 | ISC | | POP reaction icons (`ThumbsUp`, `Heart`, `Zap`), the chat header's `Shuffle` |
+| lucide-react | 1.90.0 | ISC | | POP reaction icons (`ThumbsUp`, `Heart`, `Zap`), the chat header's `Shuffle`, the country search (`Check`, `ChevronDown`, `X`), the legal pages' `ArrowLeft` |
 | flag-icons | 7.8.0 | MIT | | Country flags in the chat header and the country search on the top screen (SVG files, self-hosted) |
 
 **Nunito** is licensed under the SIL Open Font License 1.1: it may be bundled and redistributed with the software, but

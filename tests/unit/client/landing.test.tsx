@@ -351,8 +351,12 @@ describe("App shell", () => {
     expect(screen.getByRole("heading", { level: 1, name: title })).toBeTruthy();
     // Drafts until the operator resolves every placeholder (docs/legal-review.md).
     expect(screen.getByTestId("legal-draft-notice").textContent).toBe(DRAFT_NOTICE);
-    expect(screen.getByRole("banner").querySelector("a")?.getAttribute("href")).toBe("/");
-    expect(screen.getByRole("link", { name: "トップへ戻る" }).getAttribute("href")).toBe("/");
+    // A visible link home at the top (the logo is not a link) and again at the bottom.
+    expect(within(screen.getByRole("banner")).getByRole("link").textContent).toBe(
+      "トップページへ戻る",
+    );
+    const home = screen.getAllByRole("link", { name: "トップページへ戻る" });
+    expect(home.map((link) => link.getAttribute("href"))).toEqual(["/", "/"]);
     expect(document.title).toBe(`${title} | chatpop`);
   });
 

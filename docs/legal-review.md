@@ -25,6 +25,9 @@ repository. Record only conclusions (for example "notification filed: yes/no").
 
 ## Operator decisions (`TODO(operator)`)
 
+The contact page is also shown translated in the other display languages (docs/i18n.md); a decision filled in
+here is filled in each translation too. The terms and the privacy policy stay Japanese.
+
 Each key appears in the pages listed. Resolve a key by replacing its `operatorTodo(...)` with the final text, in
 every page that uses it.
 

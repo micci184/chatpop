@@ -36,8 +36,8 @@ export interface LegalSection {
   readonly blocks: readonly Block[];
 }
 
-export interface LegalDocument {
-  readonly path: "/terms" | "/privacy" | "/contact";
+/** The readable part of a document: what a translation replaces. */
+export interface LegalText {
   readonly title: string;
   readonly lead: Text;
   /** Effective / last-updated date: always set by the operator. */
@@ -45,11 +45,25 @@ export interface LegalDocument {
   readonly sections: readonly LegalSection[];
 }
 
+/** Display languages other than Japanese, the authoritative language of every document. */
+export type TranslatedLocale = "en" | "ko" | "zh-Hans" | "zh-Hant";
+
+export interface LegalDocument extends LegalText {
+  readonly path: "/terms" | "/privacy" | "/contact";
+  /**
+   * Translations shown in the other display languages. Only for texts that are guidance rather than
+   * legal terms (the contact page): the terms and the privacy policy stay Japanese until the operator
+   * approves reviewed translations (docs/i18n.md). Every translation keeps the Japanese placeholders, in
+   * the same order, with the same keys.
+   */
+  readonly translations?: Readonly<Record<TranslatedLocale, LegalText>>;
+}
+
 export const p = (...text: Inline[]): Block => ({ kind: "paragraph", text });
 export const ul = (...items: Text[]): Block => ({ kind: "list", items });
 
 /** Every operator placeholder in a document, in reading order (duplicates kept). */
-export function operatorTodos(doc: LegalDocument): OperatorTodo[] {
+export function operatorTodos(doc: LegalText): OperatorTodo[] {
   const texts: Text[] = [doc.lead, doc.updated];
   for (const section of doc.sections) {
     for (const block of section.blocks) {
@@ -61,7 +75,7 @@ export function operatorTodos(doc: LegalDocument): OperatorTodo[] {
 }
 
 /** The document as plain text (placeholders as "【運営者が決定: …】"), for tests and reviews. */
-export function plainText(doc: LegalDocument): string {
+export function plainText(doc: LegalText): string {
   const render = (text: Text) =>
     text
       .map((inline) => (typeof inline === "string" ? inline : `【運営者が決定: ${inline.what}】`))
