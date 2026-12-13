@@ -16,6 +16,9 @@ export const AUTHOR_LABEL: Localized<Record<BubbleAuthor, string>> = {
   ko: { own: "나", partner: "상대" },
   "zh-Hans": { own: "你", partner: "对方" },
   "zh-Hant": { own: "你", partner: "對方" },
+  es: { own: "Tú", partner: "La otra persona" },
+  fr: { own: "Vous", partner: "L’autre personne" },
+  th: { own: "คุณ", partner: "คู่สนทนา" },
 };
 
 /**

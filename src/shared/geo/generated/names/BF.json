@@ -1,15 +1,15 @@
 {
-  "BF-01": ["ブクル・デュ・ムウン地方","Boucle du Mouhoun","부클뒤무운주","布克萊迪穆翁大區","Boucle du Mouhoun"],
-  "BF-02": ["カスカード地方","Cascades","카스카드주","瀑布大区","瀑布大區"],
-  "BF-03": ["中部地方","Centre","중부주","中央大區","Centre"],
-  "BF-04": ["中東部地方","Centre-Est","중동부주","中東大區","Centre-Est"],
-  "BF-05": ["中北部地方","Centre-Nord","중북부주","中北大区","中北大區"],
-  "BF-06": ["中西部地方","Centre-Ouest","중서부주","中西大区","中西大區"],
-  "BF-07": ["中南部地方","Centre-Sud","중남부주","中南大区","中南大區"],
-  "BF-08": ["東部地方","Est","동부주","东部大区","東部大區"],
-  "BF-09": ["上流域地方","Hauts-Bassins","오트바생주","上盆地大区","上盆地大區"],
-  "BF-10": ["北部地方","Nord","북부주","北部大区","北部大區"],
-  "BF-11": ["中央大地地方","Plateau-Central","플라토상트랄주","高原-中部大区","高原-中部大區"],
-  "BF-12": ["サヘル地方","Sahel","사엘주","薩赫勒大區","Sahel"],
-  "BF-13": ["南西地方","Sud-Ouest","남서부주","西南大區","Sud-Ouest"]
+  "BF-01": ["ブクル・デュ・ムウン地方","Boucle du Mouhoun","부클뒤무운주","布克萊迪穆翁大區","Boucle du Mouhoun","Región Boucle du Mouhoun","Bankui","Boucle du Mouhoun"],
+  "BF-02": ["カスカード地方","Cascades","카스카드주","瀑布大区","瀑布大區","Región Cascades","Tannounyan","Cascades"],
+  "BF-03": ["中部地方","Centre","중부주","中央大區","Centre","Región Centro","Kadiogo","Centre"],
+  "BF-04": ["中東部地方","Centre-Est","중동부주","中東大區","Centre-Est","Región Centro-Este","Nakambé","Centre-Est"],
+  "BF-05": ["中北部地方","Centre-Nord","중북부주","中北大区","中北大區","Región Centro-Norte","Kuilsé","Centre-Nord"],
+  "BF-06": ["中西部地方","Centre-Ouest","중서부주","中西大区","中西大區","Región Centro-Oeste","Nando","Centre-Ouest"],
+  "BF-07": ["中南部地方","Centre-Sud","중남부주","中南大区","中南大區","Región Centro-Sur","Nazinon","Centre-Sud"],
+  "BF-08": ["東部地方","Est","동부주","东部大区","東部大區","Región Este","Goulmou","Est"],
+  "BF-09": ["上流域地方","Hauts-Bassins","오트바생주","上盆地大区","上盆地大區","Región Hauts-Bassins","Guiriko","Hauts-Bassins"],
+  "BF-10": ["北部地方","Nord","북부주","北部大区","北部大區","Región Norte","Yaadga","Nord"],
+  "BF-11": ["中央大地地方","Plateau-Central","플라토상트랄주","高原-中部大区","高原-中部大區","Región Plateau-Central","Oubri","Plateau-Central"],
+  "BF-12": ["サヘル地方","Sahel","사엘주","薩赫勒大區","Sahel","Región del Sahel","Liptako","Sahel"],
+  "BF-13": ["南西地方","Sud-Ouest","남서부주","西南大區","Sud-Ouest","Región Suroeste","Djôrô","Sud-Ouest"]
 }

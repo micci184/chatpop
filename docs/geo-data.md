@@ -10,7 +10,7 @@ and committed. Nothing is fetched at runtime, and the dataset contains no person
 |---|---|---|---|
 | 249 current ISO 3166-1 alpha-2 codes | `src/shared/geo/generated/regions.ts` (`COUNTRY_CODES`) | 15 kB with the next row | server validation and the client |
 | 3,589 ISO 3166-2 codes: the main subdivisions of 200 countries | same file (`SUBDIVISION_SUFFIXES`), with each country's subdivision type | | server validation and the client |
-| Subdivision names in `ja`, `en`, `ko`, `zh-Hans`, `zh-Hant` | `src/shared/geo/generated/names/<country>.json` | 355 kB in all, 0.1–25 kB each | client only, one chunk per country loaded when it is chosen (`src/client/geo/names.ts`) |
+| Subdivision names in `ja`, `en`, `ko`, `zh-Hans`, `zh-Hant`, `es`, `fr`, `th` | `src/shared/geo/generated/names/<country>.json` | 619 kB in all, 0.3–41 kB each | client only, one chunk per country loaded when it is chosen (`src/client/geo/names.ts`) |
 
 Country names are not shipped: the client uses the browser's `Intl.DisplayNames(locale, { type: "region" })`.
 
@@ -30,7 +30,7 @@ rendered as markup. A new display language (#98) adds its names to the chunks an
 | Source | Version | License | What is taken |
 |---|---|---|---|
 | Unicode CLDR, npm `cldr-core` and `cldr-subdivisions-full` (devDependencies) | 49.0.0 | Unicode-3.0 | Country codes (`codeMappings`, minus private-use codes, territory aliases and `EU`); each country's subdivisions (`subdivisionContainment`, minus deprecated `subdivisionAlias` codes); English subdivision names |
-| Wikidata, SPARQL endpoint | snapshot in `data/geo/wikidata-subdivisions.json` (date and query recorded inside) | CC0-1.0 | Labels of the item holding each ISO 3166-2 code (P300) in Japanese, Korean, Simplified and Traditional Chinese (and English as a fallback) |
+| Wikidata, SPARQL endpoint | snapshot in `data/geo/wikidata-subdivisions.json` (date and query recorded inside) | CC0-1.0 | Labels of the item holding each ISO 3166-2 code (P300) in Japanese, Korean, Simplified and Traditional Chinese, Spanish, French and Thai (and English as a fallback) |
 
 The Unicode notice ships in `THIRD_PARTY_LICENSES.txt` ([licenses.md](licenses.md#data)).
 
@@ -65,10 +65,17 @@ English name, then the Wikidata English label, then the code. English comes from
 | ko | 3,461 | 128 |
 | zh-Hans | 3,535 | 54 |
 | zh-Hant | 2,416 | 1,173 |
+| es | 3,483 | 106 |
+| fr | 3,529 | 60 |
+| th | 3,236 | 353 |
+
+Spanish and French labels that start with a lowercase type word ("provincia de Ankara") are capitalized as list items
+by the generator; nothing else is changed.
 
 For Japan, the United States, Canada, Korea, China, Taiwan, Australia, the United Kingdom, France, Germany, India,
 Brazil, Indonesia and Spain every name is in its own locale, except Traditional Chinese for nine Indonesian
 provinces (`ID-KS`, `ID-KU`, `ID-NB`, `ID-PS`, `ID-SN`, `ID-SR`, `ID-SS`, `ID-ST`, `ID-YO`) and Navarre (`ES-NC`),
+Spanish for Arizona (`US-AZ`) and Lienchiang (`TW-LIE`), French for Arizona and Aceh (`ID-AC`), and Thai for Lienchiang,
 which have no such label on Wikidata. `tests/unit/geo.test.ts` fails if this list changes. Names are not reviewed by
 native speakers.
 

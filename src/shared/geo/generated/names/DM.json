@@ -1,12 +1,12 @@
 {
-  "DM-02": ["セント・アンドリュー教区","Saint Andrew","세인트앤드루구","圣安德鲁区","聖安德魯區"],
-  "DM-03": ["セント・デイヴィッド教区","Saint David","세인트데이비드구","圣戴维堂区","聖戴維堂區"],
-  "DM-04": ["セント・ジョージ教区","Saint George","세인트조지구","圣乔治堂区","Saint George"],
-  "DM-05": ["セント・ジョン教区","Saint John","세인트존구","圣约翰堂区","聖約翰堂區"],
-  "DM-06": ["セント・ジョゼフ教区","Saint Joseph","세인트조지프구","圣约瑟夫堂区","聖約瑟夫堂區"],
-  "DM-07": ["セント・ルーク教区","Saint Luke","세인트루크구","圣卢克堂区","聖盧克堂區"],
-  "DM-08": ["セント・マーク教区","Saint Mark","세인트마크구","圣马克堂区","聖馬克堂區"],
-  "DM-09": ["セント・パトリック教区","Saint Patrick","세인트패트릭구","圣帕特里克堂区","聖帕特里克堂區"],
-  "DM-10": ["セント・ポール教区","Saint Paul","세인트폴구","圣保罗堂区","Saint Paul"],
-  "DM-11": ["セント・ピーター教区","Saint Peter","세인트피터구","圣彼得堂区","聖彼得堂區"]
+  "DM-02": ["セント・アンドリュー教区","Saint Andrew","세인트앤드루구","圣安德鲁区","聖安德魯區","Parroquia de Saint Andrew","Saint-Andrew","เขตเซนต์แอนดรูว์"],
+  "DM-03": ["セント・デイヴィッド教区","Saint David","세인트데이비드구","圣戴维堂区","聖戴維堂區","Parroquia de Saint David","Saint-David","เขตเซนต์เดวิด"],
+  "DM-04": ["セント・ジョージ教区","Saint George","세인트조지구","圣乔治堂区","Saint George","Parroquia de Saint George","Saint-George","เขตเซนต์จอร์จ"],
+  "DM-05": ["セント・ジョン教区","Saint John","세인트존구","圣约翰堂区","聖約翰堂區","Parroquia de Saint John","Saint-John","เขตเซนต์จอห์น"],
+  "DM-06": ["セント・ジョゼフ教区","Saint Joseph","세인트조지프구","圣约瑟夫堂区","聖約瑟夫堂區","Parroquia de Saint Joseph","Saint-Joseph","เขตเซนต์โยเซฟ"],
+  "DM-07": ["セント・ルーク教区","Saint Luke","세인트루크구","圣卢克堂区","聖盧克堂區","Parroquia de Saint Luke","Saint-Luke","เขตเซนต์ลู้ก"],
+  "DM-08": ["セント・マーク教区","Saint Mark","세인트마크구","圣马克堂区","聖馬克堂區","Parroquia de Saint Mark","Saint-Mark","เขตเซนต์มาร์ก"],
+  "DM-09": ["セント・パトリック教区","Saint Patrick","세인트패트릭구","圣帕特里克堂区","聖帕特里克堂區","Parroquia de Saint Patrick","Saint-Patrick","เขตเซนต์แพทริก"],
+  "DM-10": ["セント・ポール教区","Saint Paul","세인트폴구","圣保罗堂区","Saint Paul","Parroquia de Saint Paul","Saint-Paul","เขตเซนต์พอล"],
+  "DM-11": ["セント・ピーター教区","Saint Peter","세인트피터구","圣彼得堂区","聖彼得堂區","Parroquia de Saint Peter","Saint-Peter","เขตเซนต์ปีเตอร์"]
 }

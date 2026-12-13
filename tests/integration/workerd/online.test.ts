@@ -29,7 +29,7 @@ import type { ServerEvent } from "../../../src/shared/types";
 // hibernation) and how `GET /api/online` serves it (cache, emergency stop, origin, no parameters).
 
 const TEST_SECRET = "integration-test-session-secret-0123456789";
-const JOIN = '{"v":8,"type":"queue.join"}';
+const JOIN = '{"v":9,"type":"queue.join"}';
 const SECRET_TEXT = "online-body-must-never-be-stored";
 
 type Stub = DurableObjectStub<MatchingCoordinator>;
@@ -79,11 +79,11 @@ class TestClient {
   }
 
   chat(matchId: string, clientMsgId: string, text = SECRET_TEXT): void {
-    this.send(JSON.stringify({ v: 8, type: "chat.send", matchId, clientMsgId, text }));
+    this.send(JSON.stringify({ v: 9, type: "chat.send", matchId, clientMsgId, text }));
   }
 
   leave(matchId: string): void {
-    this.send(JSON.stringify({ v: 8, type: "chat.leave", matchId }));
+    this.send(JSON.stringify({ v: 9, type: "chat.leave", matchId }));
   }
 
   async close(): Promise<void> {
@@ -162,7 +162,7 @@ describe("Coordinator online count", () => {
 
     // A chat that ended leaves both sides connected (end screen): still counted.
     a.send(
-      JSON.stringify({ v: 8, type: "chat.leave", matchId: (found as { matchId: string }).matchId }),
+      JSON.stringify({ v: 9, type: "chat.leave", matchId: (found as { matchId: string }).matchId }),
     );
     await a.next();
     await b.next();
@@ -324,7 +324,7 @@ describe("GET /api/online", () => {
     expect(calls).toBe(1);
   });
 
-  it.each(["?fresh=1", "?v=8", "?a=1&b=2"])(
+  it.each(["?fresh=1", "?v=9", "?a=1&b=2"])(
     "refuses any query (%s) instead of bypassing the cache",
     async (query) => {
       const res = await call(new Request(`${BASE}/api/online${query}`));

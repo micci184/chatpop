@@ -20,7 +20,7 @@ import {
  * Japanese is the default and the language of the legal texts. The choice is a UI preference, kept in
  * `localStorage` under one key and nothing else: no profile or chat data is stored.
  */
-export const KNOWN_LOCALES = ["ja", "en", "ko", "zh-Hans", "zh-Hant"] as const;
+export const KNOWN_LOCALES = ["ja", "en", "ko", "zh-Hans", "zh-Hant", "es", "fr", "th"] as const;
 export type KnownLocale = (typeof KNOWN_LOCALES)[number];
 
 export const LOCALES = [
@@ -29,6 +29,9 @@ export const LOCALES = [
   "ko",
   "zh-Hans",
   "zh-Hant",
+  "es",
+  "fr",
+  "th",
 ] as const satisfies readonly KnownLocale[];
 export type Locale = (typeof LOCALES)[number];
 
@@ -47,17 +50,24 @@ export const LOCALE_NAMES: Readonly<Record<KnownLocale, string>> = {
   ko: "한국어",
   "zh-Hans": "简体中文",
   "zh-Hant": "繁體中文",
+  es: "Español",
+  fr: "Français",
+  th: "ไทย",
 };
 
 export function isLocale(value: unknown): value is Locale {
   return typeof value === "string" && (LOCALES as readonly string[]).includes(value);
 }
 
+/** Languages with one display locale for every region and script. */
+const SINGLE_LOCALE_LANGUAGES = new Set(["ja", "en", "ko", "es", "fr", "th"]);
+
 /** Chinese regions that write Traditional characters; others (and a bare `zh`) get Simplified. */
 const TRADITIONAL_REGIONS = new Set(["TW", "HK", "MO"]);
 
 /**
- * The known locale a BCP 47 tag asks for, or `null`: `ja*` → `ja`, `en*` → `en`, `ko*` → `ko`;
+ * The known locale a BCP 47 tag asks for, or `null`: `ja*` → `ja`, `en*` → `en`, `ko*` → `ko`,
+ * `es*` → `es`, `fr*` → `fr`, `th*` → `th`;
  * Chinese by its script subtag first (`zh-Hant*`, `zh-Hans*`), else by region (TW / HK / MO →
  * Traditional), else Simplified. Matching ignores case. Anything else, or a malformed tag, is `null`.
  */
@@ -65,7 +75,7 @@ export function knownLocaleOf(tag: string): KnownLocale | null {
   const parts = tag.trim().replace(/_/g, "-").split("-");
   const language = parts[0]?.toLowerCase();
   if (!language || !/^[a-z]{2,3}$/.test(language)) return null;
-  if (language === "ja" || language === "en" || language === "ko") return language;
+  if (SINGLE_LOCALE_LANGUAGES.has(language)) return language as KnownLocale;
   if (language !== "zh") return null;
   const rest = parts.slice(1);
   const script = rest.find((part) => /^[a-z]{4}$/i.test(part))?.toLowerCase();

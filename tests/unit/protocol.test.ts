@@ -135,8 +135,8 @@ describe("client events: valid", () => {
   });
 
   it("accepts the heartbeat frame byte-for-byte", () => {
-    expect(PING_FRAME).toBe('{"v":8,"type":"ping"}');
-    expect(PONG_FRAME).toBe('{"v":8,"type":"pong"}');
+    expect(PING_FRAME).toBe('{"v":9,"type":"ping"}');
+    expect(PONG_FRAME).toBe('{"v":9,"type":"pong"}');
     expect(decodeClientEvent(PING_FRAME)).toEqual({ ok: true, event: { v, type: "ping" } });
     expect(decodeServerEvent(PONG_FRAME)).toEqual({ ok: true, event: { v, type: "pong" } });
   });
@@ -166,7 +166,7 @@ describe("client events: invalid", () => {
     });
   });
 
-  it.each([0, 1, 2, 3, 4, 5, 6, 7, 9, 1.5, -1])(
+  it.each([0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 1.5, -1])(
     "rejects other numeric protocol version %j as unsupported",
     (version) => {
       expect(decodeClientEvent(frame({ v: version, type: "queue.join" }))).toEqual({
@@ -445,7 +445,7 @@ describe("server events", () => {
       ok: false,
       code: "unknown_event",
     });
-    expect(decodeServerEvent(frame({ v: 9, type: "pong" }))).toEqual({
+    expect(decodeServerEvent(frame({ v: 10, type: "pong" }))).toEqual({
       ok: false,
       code: "unsupported_version",
     });

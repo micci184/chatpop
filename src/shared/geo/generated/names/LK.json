@@ -1,11 +1,11 @@
 {
-  "LK-1": ["西部州","Western","서부주","西部省","西部省"],
-  "LK-2": ["中部州","Central","중부주","中央省","Central"],
-  "LK-3": ["南部州","Southern","남부주","南部省","南部省"],
-  "LK-4": ["北部州","Northern","북부주","北部省","Northern"],
-  "LK-5": ["東部州","Eastern","동부주","东部省","東部省"],
-  "LK-6": ["北西部州","North Western","북서부주","西北省","西北省"],
-  "LK-7": ["北中部州","North Central","중북부주","北中省","北中省"],
-  "LK-8": ["ウバ州","Uva","우바주","乌沃省","烏沃省"],
-  "LK-9": ["サバラガムワ州","Sabaragamuwa","사바라가무와주","萨伯勒格穆沃省","薩伯勒格穆沃省"]
+  "LK-1": ["西部州","Western","서부주","西部省","西部省","Provincia del Oeste","Province de l'Ouest","Western"],
+  "LK-2": ["中部州","Central","중부주","中央省","Central","Provincia del Centro","Province du Centre","Central"],
+  "LK-3": ["南部州","Southern","남부주","南部省","南部省","Provincia del Sur","Province du Sud","Southern"],
+  "LK-4": ["北部州","Northern","북부주","北部省","Northern","Provincia del Norte","Province du Nord","Northern"],
+  "LK-5": ["東部州","Eastern","동부주","东部省","東部省","Provincia del Este","Province de l'Est","Eastern"],
+  "LK-6": ["北西部州","North Western","북서부주","西北省","西北省","Provincia del Noroeste","Province du Nord-Ouest","North Western"],
+  "LK-7": ["北中部州","North Central","중북부주","北中省","北中省","Provincia Central del Norte","Province du Centre-Nord","North Central"],
+  "LK-8": ["ウバ州","Uva","우바주","乌沃省","烏沃省","Provincia de Uva","Uva","Uva"],
+  "LK-9": ["サバラガムワ州","Sabaragamuwa","사바라가무와주","萨伯勒格穆沃省","薩伯勒格穆沃省","Sabaragamuwa","Sabaragamuwa","Sabaragamuwa"]
 }

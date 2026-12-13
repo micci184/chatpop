@@ -1,14 +1,14 @@
 {
-  "AL-01": ["ベラト州","Berat County","베라트주","培拉特州","培拉特州"],
-  "AL-02": ["ドゥラス州","Durrës County","두러스주","都拉斯州","杜勒斯州"],
-  "AL-03": ["エルバサン州","Elbasan County","엘바산주","爱尔巴桑州","愛爾巴桑州"],
-  "AL-04": ["フィエル州","Fier County","피에르주","费里州","費里州"],
-  "AL-05": ["ジロカストラ州","Gjirokastër County","지로카스터르주","吉诺卡斯特州","吉諾卡斯特州"],
-  "AL-06": ["コルチャ州","Korçë County","코르처주","科尔察州","科爾察州"],
-  "AL-07": ["クケス州","Kukës County","쿠커스주","库克斯州","庫克斯州"],
-  "AL-08": ["レジャ州","Lezhë County","레저주","莱什州","萊什州"],
-  "AL-09": ["ディブラ州","Dibër County","디버르주","迪勃拉州","第巴爾州"],
-  "AL-10": ["シュコドラ州","Shkodër County","슈코더르주","斯库台州","斯庫臺州"],
-  "AL-11": ["ティラナ州","Tirana County","티라나주","地拉那州","地拉那州"],
-  "AL-12": ["ヴロラ州","Vlorë County","블로러주","发罗拉州","發羅拉州"]
+  "AL-01": ["ベラト州","Berat County","베라트주","培拉特州","培拉特州","Condado de Berat","Berat","เบราท"],
+  "AL-02": ["ドゥラス州","Durrës County","두러스주","都拉斯州","杜勒斯州","Condado de Durrës","Durrës","โลวเรนซ์ นา โพฮอร์จู"],
+  "AL-03": ["エルバサン州","Elbasan County","엘바산주","爱尔巴桑州","愛爾巴桑州","Condado de Elbasan","Elbasan","Elbasan County"],
+  "AL-04": ["フィエル州","Fier County","피에르주","费里州","費里州","Condado de Fier","Fier","Fier County"],
+  "AL-05": ["ジロカストラ州","Gjirokastër County","지로카스터르주","吉诺卡斯特州","吉諾卡斯特州","Condado de Gjirokastër","Gjirokastër","เมืองกีโรคาสเตอร์"],
+  "AL-06": ["コルチャ州","Korçë County","코르처주","科尔察州","科爾察州","Condado de Korçë","Korçë","คอซี่"],
+  "AL-07": ["クケス州","Kukës County","쿠커스주","库克斯州","庫克斯州","Condado de Kukës","Kukës","Kukës County"],
+  "AL-08": ["レジャ州","Lezhë County","레저주","莱什州","萊什州","Condado de Lezhë","Lezhë","Lezhë County"],
+  "AL-09": ["ディブラ州","Dibër County","디버르주","迪勃拉州","第巴爾州","Condado de Dibër","Dibër","Dibër County"],
+  "AL-10": ["シュコドラ州","Shkodër County","슈코더르주","斯库台州","斯庫臺州","Condado de Shkodër","Shkodër","Shkodër County"],
+  "AL-11": ["ティラナ州","Tirana County","티라나주","地拉那州","地拉那州","Condado de Tirana","Préfecture de Tirana","มณฑลติรานา"],
+  "AL-12": ["ヴロラ州","Vlorë County","블로러주","发罗拉州","發羅拉州","Condado de Vlorë","Vlorë","เทศมณฑลวโลเร"]
 }

@@ -1,8 +1,8 @@
 {
-  "MG-A": ["トアマシナ州","Toamasina","토아마시나주","图阿马西纳省","圖阿馬西納省"],
-  "MG-D": ["アンツィラナナ州","Antsiranana","안치라나나주","安齐拉纳纳省","安齊拉納納省"],
-  "MG-F": ["フィアナランツァ州","Fianarantsoa","피아나란초아주","菲亚纳兰楚阿省","菲亞納蘭楚阿省"],
-  "MG-M": ["マジュンガ州","Mahajanga","마하장가주","馬哈贊加省","馬哈贊加省"],
-  "MG-T": ["アンタナナリボ州","Antananarivo","안타나나리보주","塔那那利佛省","塔那那利佛省"],
-  "MG-U": ["トゥリアラ州","Toliara","톨리아라주","圖利亞拉省","Toliara"]
+  "MG-A": ["トアマシナ州","Toamasina","토아마시나주","图阿马西纳省","圖阿馬西納省","Provincia de Toamasina","Province de Tamatave","Toamasina"],
+  "MG-D": ["アンツィラナナ州","Antsiranana","안치라나나주","安齐拉纳纳省","安齊拉納納省","Provincia de Antsiranana","Province d'Antsiranana","จังหวัดอันต์ซีรานานา"],
+  "MG-F": ["フィアナランツァ州","Fianarantsoa","피아나란초아주","菲亚纳兰楚阿省","菲亞納蘭楚阿省","Provincia de Fianarantsoa","Province de Fianarantsoa","Fianarantsoa"],
+  "MG-M": ["マジュンガ州","Mahajanga","마하장가주","馬哈贊加省","馬哈贊加省","Provincia de Mahajanga","Province de Majunga","Mahajanga"],
+  "MG-T": ["アンタナナリボ州","Antananarivo","안타나나리보주","塔那那利佛省","塔那那利佛省","Provincia de Antananarivo","Province d'Antananarivo","Antananarivo"],
+  "MG-U": ["トゥリアラ州","Toliara","톨리아라주","圖利亞拉省","Toliara","Provincia de Toliara","Province de Toliara","Toliara"]
 }

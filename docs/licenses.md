@@ -39,7 +39,7 @@ and the update procedure: [geo-data.md](geo-data.md).
 | Data | License | Used for |
 |---|---|---|
 | Unicode CLDR 49.0.0 (cldr-core, cldr-subdivisions-full) | Unicode-3.0 | Country and subdivision codes and English subdivision names |
-| Wikidata | CC0-1.0 | Subdivision names in Japanese, Korean and Chinese |
+| Wikidata | CC0-1.0 | Subdivision names in Japanese, Korean, Chinese, Spanish, French and Thai |
 
 The CLDR packages themselves are `devDependencies` (the generator reads them); the Unicode-3.0 license permits
 redistributing the data with its copyright and permission notice, which is why the notice ships with the build.

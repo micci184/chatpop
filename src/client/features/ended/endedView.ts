@@ -185,6 +185,72 @@ export const ENDED_COPY_I18N: Localized<Record<EndReason, EndedCopy>> = {
       body: "網路連線已中斷，聊天已結束。已結束的聊天無法恢復。",
     },
   },
+  es: {
+    left: {
+      title: "Terminaste el chat",
+      body: "Gracias por charlar. Vuelve cuando te apetezca hablar.",
+    },
+    partner_left: {
+      title: "La otra persona terminó el chat",
+      body: "Este chat ha terminado. ¿Quieres hablar con alguien nuevo?",
+    },
+    partner_disconnected: {
+      title: "La otra persona se desconectó",
+      body: "Su conexión se cortó, así que el chat ha terminado.",
+    },
+    blocked: {
+      title: "Bloqueaste a esta persona",
+      body: "El chat ha terminado. No volverás a coincidir con esta persona durante esta sesión.",
+    },
+    connection_lost: {
+      title: "Se perdió la conexión",
+      body: "Tu conexión se cortó, así que el chat ha terminado. Un chat terminado no se puede retomar.",
+    },
+  },
+  fr: {
+    left: {
+      title: "Vous avez terminé la discussion",
+      body: "Merci pour cet échange. Revenez quand vous voulez.",
+    },
+    partner_left: {
+      title: "L’autre personne a terminé la discussion",
+      body: "Cette discussion est terminée. Envie de parler avec quelqu’un d’autre ?",
+    },
+    partner_disconnected: {
+      title: "L’autre personne a été déconnectée",
+      body: "Sa connexion a été coupée, la discussion est donc terminée.",
+    },
+    blocked: {
+      title: "Vous avez bloqué cette personne",
+      body: "La discussion est terminée. Vous ne serez plus mis en relation avec cette personne pendant cette session.",
+    },
+    connection_lost: {
+      title: "Connexion perdue",
+      body: "Votre connexion a été coupée, la discussion est donc terminée. Une discussion terminée ne peut pas reprendre.",
+    },
+  },
+  th: {
+    left: {
+      title: "คุณจบการสนทนาแล้ว",
+      body: "ขอบคุณที่มาคุยกัน อยากคุยอีกเมื่อไรก็กลับมาได้เสมอ",
+    },
+    partner_left: {
+      title: "คู่สนทนาจบการสนทนาแล้ว",
+      body: "การสนทนานี้จบแล้ว ลองคุยกับคนใหม่ดูไหม",
+    },
+    partner_disconnected: {
+      title: "คู่สนทนาหลุดการเชื่อมต่อ",
+      body: "การเชื่อมต่อของอีกฝ่ายขาดหาย การสนทนาจึงจบลง",
+    },
+    blocked: {
+      title: "คุณบล็อกคนนี้แล้ว",
+      body: "การสนทนาจบแล้ว คุณจะไม่ถูกจับคู่กับคนนี้อีกตลอดเซสชันนี้",
+    },
+    connection_lost: {
+      title: "การเชื่อมต่อขาดหาย",
+      body: "การเชื่อมต่อของคุณขาดหาย การสนทนาจึงจบลง การสนทนาที่จบแล้วจะกลับมาคุยต่อไม่ได้",
+    },
+  },
 };
 
 export const ENDED_ACTIONS_I18N: Localized<Record<keyof typeof ENDED_ACTIONS, string>> = {
@@ -216,6 +282,27 @@ export const ENDED_ACTIONS_I18N: Localized<Record<keyof typeof ENDED_ACTIONS, st
     cooldown: "稍等一下即可再次尋找。",
     ready: "現在可以再次尋找了。",
     home: "回到首頁",
+  },
+  es: {
+    searchAgain: "Buscar de nuevo",
+    joining: "Buscando…",
+    cooldown: "Podrás buscar de nuevo en un momento.",
+    ready: "Ya puedes buscar de nuevo.",
+    home: "Inicio",
+  },
+  fr: {
+    searchAgain: "Chercher à nouveau",
+    joining: "Recherche…",
+    cooldown: "Vous pourrez chercher à nouveau dans un instant.",
+    ready: "Vous pouvez chercher à nouveau.",
+    home: "Accueil",
+  },
+  th: {
+    searchAgain: "หาอีกครั้ง",
+    joining: "กำลังหา…",
+    cooldown: "รอสักครู่แล้วหาอีกครั้งได้",
+    ready: "หาอีกครั้งได้แล้ว",
+    home: "หน้าแรก",
   },
 };
 
@@ -249,5 +336,28 @@ export const SAFETY_SECTION_COPY_I18N: Localized<Record<keyof typeof SAFETY_SECT
       unavailable: "連線已中斷，無法檢舉或封鎖此人。",
       report: "檢舉",
       block: "封鎖",
+    },
+    es: {
+      title: "Denunciar o bloquear",
+      body: "Puedes denunciar o bloquear a la persona con la que acabas de hablar.",
+      unavailable:
+        "La conexión se cortó, así que no se puede denunciar ni bloquear a esta persona.",
+      report: "Denunciar",
+      block: "Bloquear",
+    },
+    fr: {
+      title: "Signaler ou bloquer",
+      body: "Vous pouvez signaler ou bloquer la personne avec qui vous venez de parler.",
+      unavailable:
+        "La connexion a été coupée : cette personne ne peut plus être signalée ni bloquée.",
+      report: "Signaler",
+      block: "Bloquer",
+    },
+    th: {
+      title: "รายงานหรือบล็อก",
+      body: "คุณรายงานหรือบล็อกคนที่เพิ่งคุยด้วยได้",
+      unavailable: "การเชื่อมต่อขาดหาย จึงรายงานหรือบล็อกคนนี้ไม่ได้",
+      report: "รายงาน",
+      block: "บล็อก",
     },
   };

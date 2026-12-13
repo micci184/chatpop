@@ -39,6 +39,10 @@ export const BrandingSchema = z.strictObject({
   taglineKo: PlainText(80),
   taglineZhHans: PlainText(80),
   taglineZhHant: PlainText(80),
+  /** Spanish, French and Thai taglines (I18N-03). */
+  taglineEs: PlainText(80),
+  taglineFr: PlainText(80),
+  taglineTh: PlainText(80),
   /** `<meta name="description">`. */
   description: PlainText(160),
   /** Public source repository (the "source code" link on the landing page). */
@@ -73,6 +77,9 @@ export const BRANDING = defineBranding({
   taglineKo: "모르는 누군가와, 잠깐만.",
   taglineZhHans: "和陌生人，聊一会儿。",
   taglineZhHant: "和陌生人，聊一下下。",
+  taglineEs: "Con alguien que no conoces, solo un rato.",
+  taglineFr: "Avec quelqu’un d’inconnu, juste un instant.",
+  taglineTh: "คุยกับใครสักคนที่ไม่รู้จัก แค่สักพัก",
   description: "知らない誰かと、ちょっとだけ。登録不要・無料・広告なしの匿名ランダムチャット。",
   repositoryUrl: "https://github.com/micci184/chatpop",
   logo: { src: "/assets/logo.svg", width: 1813, height: 488 },

@@ -1,6 +1,6 @@
 {
-  "FM-KSA": ["Kosrae","Kosrae","Kosrae","Kosrae","Kosrae"],
-  "FM-PNI": ["ポンペイ州","Pohnpei","폰페이주","波纳佩州","Pohnpei"],
-  "FM-TRK": ["チューク州","Chuuk","추크주","丘克州","丘克州"],
-  "FM-YAP": ["ヤップ州","Yap","야프주","雅浦州","Yap"]
+  "FM-KSA": ["Kosrae","Kosrae","Kosrae","Kosrae","Kosrae","Kosrae","État de Kosrae","Kosrae"],
+  "FM-PNI": ["ポンペイ州","Pohnpei","폰페이주","波纳佩州","Pohnpei","Pohnpei","État de Pohnpei","เกาะโปนเป"],
+  "FM-TRK": ["チューク州","Chuuk","추크주","丘克州","丘克州","Estado de Chuuk","État de Chuuk","รัฐชุก"],
+  "FM-YAP": ["ヤップ州","Yap","야프주","雅浦州","Yap","Estado de Yap","État de Yap","Yap"]
 }

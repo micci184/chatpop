@@ -32,7 +32,7 @@ The reference is `docs/customization.md`; read it before larger changes.
 
 ## Name, taglines, description, repository link
 
-Edit `BRANDING` in `src/config/branding.ts`. Rules: `name` ≤ 32 characters, `tagline` / `taglineJa` / `taglineKo` / `taglineZhHans` / `taglineZhHant` ≤ 80,
+Edit `BRANDING` in `src/config/branding.ts`. Rules: `name` ≤ 32 characters, `tagline` / `taglineJa` / `taglineKo` / `taglineZhHans` / `taglineZhHant` / `taglineEs` / `taglineFr` / `taglineTh` ≤ 80,
 `description` ≤ 160; plain text only (no `<`, `>` or control characters); `repositoryUrl` must be `https:`.
 The page title, meta description, logo alt text, `"<screen> | <name>"` titles and copy that names the
 service all follow from it; `index.html` names no brand (the `chatpop:brand-head` Vite plugin fills the head).

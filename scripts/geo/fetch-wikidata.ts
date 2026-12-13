@@ -21,6 +21,9 @@ export const LABEL_LANGUAGES = [
   "zh-tw",
   "zh-hk",
   "zh",
+  "es",
+  "fr",
+  "th",
 ];
 
 const codes = Object.values(subdivisions()).flat();
@@ -88,6 +91,9 @@ export const LABEL_CHAINS = {
   ko: ["ko"],
   "zh-Hans": ["zh-hans", "zh-cn", "zh"],
   "zh-Hant": ["zh-hant", "zh-tw", "zh-hk"],
+  es: ["es"],
+  fr: ["fr"],
+  th: ["th"],
 } as const;
 
 const entries: Record<

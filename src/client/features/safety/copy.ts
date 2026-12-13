@@ -63,6 +63,33 @@ export const REPORT_REASON_LABELS_I18N: Localized<Record<ReportReason, string>> 
     dangerous_or_illegal: "危險行為或違法內容",
     other: "其他",
   },
+  es: {
+    spam: "Spam o publicidad",
+    harassment: "Acoso o lenguaje ofensivo",
+    sexual_content: "Contenido sexual",
+    hate_speech: "Discurso de odio",
+    child_safety: "Riesgo para la seguridad infantil",
+    dangerous_or_illegal: "Contenido peligroso o ilegal",
+    other: "Otro",
+  },
+  fr: {
+    spam: "Spam ou publicité",
+    harassment: "Harcèlement ou propos injurieux",
+    sexual_content: "Contenu sexuel",
+    hate_speech: "Discours haineux",
+    child_safety: "Sécurité des enfants",
+    dangerous_or_illegal: "Contenu dangereux ou illégal",
+    other: "Autre",
+  },
+  th: {
+    spam: "สแปมหรือโฆษณา",
+    harassment: "การคุกคามหรือใช้คำพูดหยาบคาย",
+    sexual_content: "เนื้อหาทางเพศ",
+    hate_speech: "ถ้อยคำแสดงความเกลียดชัง",
+    child_safety: "เนื้อหาที่กระทบความปลอดภัยของเด็ก",
+    dangerous_or_illegal: "การกระทำที่อันตรายหรือเนื้อหาผิดกฎหมาย",
+    other: "อื่น ๆ",
+  },
 };
 
 export const REPORT_COPY = {
@@ -183,6 +210,51 @@ export const REPORT_COPY_I18N: Localized<ReportCopy> = {
     cancel: "取消",
     submit: "檢舉",
   },
+  es: {
+    title: "¿Denunciar a esta persona?",
+    description: "Elige el motivo que mejor encaje.",
+    legend: "Motivo de la denuncia",
+    required: "Elige un motivo para la denuncia.",
+    disclosureTitle: "Sobre las denuncias",
+    disclosure: [
+      "Registramos el motivo que elijas, a qué conversación se refiere la denuncia y los ID internos de tu sesión anónima y la de la otra persona. El texto de la conversación no se registra.",
+      `El registro se borra automáticamente al cabo de ${REPORT_RETENTION_DAYS} días. La política de privacidad explica cómo se trata.`,
+      "Las denuncias nos ayudan a entender lo que ocurre; no establecen si algo es cierto. No comunicamos el resultado de cada denuncia.",
+      "La otra persona nunca sabrá que la denunciaste.",
+    ],
+    cancel: "Cancelar",
+    submit: "Denunciar",
+  },
+  fr: {
+    title: "Signaler cette personne ?",
+    description: "Choisissez le motif qui correspond le mieux.",
+    legend: "Motif du signalement",
+    required: "Choisissez un motif de signalement.",
+    disclosureTitle: "À propos des signalements",
+    disclosure: [
+      "Nous enregistrons le motif choisi, la conversation concernée et les identifiants internes de votre session anonyme et de celle de l’autre personne. Le texte de la conversation n’est pas enregistré.",
+      `L’enregistrement est supprimé automatiquement au bout de ${REPORT_RETENTION_DAYS} jours. La politique de confidentialité explique son traitement.`,
+      "Les signalements nous aident à comprendre la situation ; ils n’établissent pas si les faits sont avérés. Nous ne communiquons pas la suite donnée à chaque signalement.",
+      "L’autre personne n’est jamais informée de votre signalement.",
+    ],
+    cancel: "Annuler",
+    submit: "Signaler",
+  },
+  th: {
+    title: "รายงานคนนี้ไหม",
+    description: "เลือกเหตุผลที่ตรงที่สุดหนึ่งข้อ",
+    legend: "เหตุผลในการรายงาน",
+    required: "กรุณาเลือกเหตุผลในการรายงานหนึ่งข้อ",
+    disclosureTitle: "เกี่ยวกับการรายงาน",
+    disclosure: [
+      "เราจะบันทึกเหตุผลที่คุณเลือก การสนทนาที่ถูกรายงาน และ ID ภายในของเซสชันนิรนามของคุณและของอีกฝ่าย โดยไม่บันทึกข้อความในการสนทนา",
+      `บันทึกจะถูกลบโดยอัตโนมัติหลังจาก ${REPORT_RETENTION_DAYS} วัน รายละเอียดการจัดการอยู่ในนโยบายความเป็นส่วนตัว`,
+      "การรายงานช่วยให้เราเข้าใจสถานการณ์ แต่ไม่ได้พิสูจน์ว่าเรื่องนั้นเป็นความจริง เราไม่แจ้งผลการดำเนินการของแต่ละรายงาน",
+      "อีกฝ่ายจะไม่รู้ว่าคุณรายงาน",
+    ],
+    cancel: "ยกเลิก",
+    submit: "รายงาน",
+  },
 };
 
 export interface BlockCopy {
@@ -251,6 +323,47 @@ export const BLOCK_COPY_I18N: Localized<BlockCopy> = {
     cancel: "取消",
     confirm: "封鎖",
   },
+  es: {
+    title: "¿Bloquear a esta persona?",
+    points: [
+      "Durante el resto de tu sesión anónima actual, será menos probable que coincidas con esta persona.",
+      "El bloqueo solo dura tu sesión anónima actual. Se levanta si tu sesión caduca o borras los datos del navegador.",
+      "La otra persona puede saltarse el bloqueo empezando una sesión nueva o borrando los datos de su navegador. No se puede impedir del todo.",
+    ],
+    endsChat: "Esta conversación terminará.",
+    notRevealedActive:
+      "La otra persona no sabrá que la bloqueaste. Solo verá “La otra persona terminó el chat”.",
+    notRevealedEnded: "La otra persona no sabrá que la bloqueaste.",
+    cancel: "Cancelar",
+    confirm: "Bloquear",
+  },
+  fr: {
+    title: "Bloquer cette personne ?",
+    points: [
+      "Pendant le reste de votre session anonyme actuelle, vous aurez moins de chances d’être mis en relation avec cette personne.",
+      "Le blocage ne dure que le temps de votre session anonyme actuelle. Il est levé si votre session expire ou si vous effacez les données de votre navigateur.",
+      "L’autre personne peut contourner le blocage en démarrant une nouvelle session ou en effaçant les données de son navigateur. Il ne peut pas être totalement garanti.",
+    ],
+    endsChat: "Cette conversation va se terminer.",
+    notRevealedActive:
+      "L’autre personne n’est pas informée du blocage. Elle voit seulement « L’autre personne a terminé la discussion ».",
+    notRevealedEnded: "L’autre personne n’est pas informée du blocage.",
+    cancel: "Annuler",
+    confirm: "Bloquer",
+  },
+  th: {
+    title: "บล็อกคนนี้ไหม",
+    points: [
+      "ตลอดเซสชันนิรนามปัจจุบันของคุณ โอกาสที่จะถูกจับคู่กับคนนี้จะลดลง",
+      "การบล็อกมีผลเฉพาะในเซสชันนิรนามปัจจุบันเท่านั้น และจะถูกยกเลิกเมื่อเซสชันของคุณหมดอายุหรือเมื่อคุณล้างข้อมูลเบราว์เซอร์",
+      "อีกฝ่ายอาจเลี่ยงการบล็อกได้ด้วยการเริ่มเซสชันใหม่หรือล้างข้อมูลเบราว์เซอร์ จึงป้องกันได้ไม่สมบูรณ์",
+    ],
+    endsChat: "การสนทนานี้จะจบลง",
+    notRevealedActive: "อีกฝ่ายจะไม่รู้ว่าคุณบล็อก และจะเห็นเพียงข้อความ “คู่สนทนาจบการสนทนาแล้ว”",
+    notRevealedEnded: "อีกฝ่ายจะไม่รู้ว่าคุณบล็อก",
+    cancel: "ยกเลิก",
+    confirm: "บล็อก",
+  },
 };
 
 export const SAFETY_STATUS_COPY_I18N: Localized<Record<keyof typeof SAFETY_STATUS_COPY, string>> = {
@@ -286,5 +399,29 @@ export const SAFETY_STATUS_COPY_I18N: Localized<Record<keyof typeof SAFETY_STATU
     blockSending: "正在封鎖…",
     blockDone: "你已封鎖此人。",
     blockFailed: "封鎖失敗。請再試一次。",
+  },
+  es: {
+    reportSending: "Enviando tu denuncia…",
+    reportDone: "Denuncia recibida. Gracias por tu ayuda.",
+    reportFailed: "No se pudo enviar tu denuncia. Vuelve a intentarlo más tarde.",
+    blockSending: "Bloqueando…",
+    blockDone: "Bloqueaste a esta persona.",
+    blockFailed: "No se pudo bloquear. Vuelve a intentarlo.",
+  },
+  fr: {
+    reportSending: "Envoi de votre signalement…",
+    reportDone: "Signalement reçu. Merci pour votre aide.",
+    reportFailed: "Votre signalement n’a pas pu être envoyé. Réessayez plus tard.",
+    blockSending: "Blocage…",
+    blockDone: "Vous avez bloqué cette personne.",
+    blockFailed: "Le blocage a échoué. Veuillez réessayer.",
+  },
+  th: {
+    reportSending: "กำลังส่งรายงาน…",
+    reportDone: "ได้รับรายงานแล้ว ขอบคุณที่ช่วยเหลือ",
+    reportFailed: "ส่งรายงานไม่สำเร็จ กรุณาลองใหม่ภายหลัง",
+    blockSending: "กำลังบล็อก…",
+    blockDone: "คุณบล็อกคนนี้แล้ว",
+    blockFailed: "บล็อกไม่สำเร็จ กรุณาลองอีกครั้ง",
   },
 };

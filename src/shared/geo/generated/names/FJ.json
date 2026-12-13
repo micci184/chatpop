@@ -1,7 +1,7 @@
 {
-  "FJ-C": ["中央地域","Central","중부구","中央大区","Central"],
-  "FJ-E": ["東部地域","Eastern","동부구","东部大区","Eastern"],
-  "FJ-N": ["北部地域","Northern","북부구","北部区","北部區"],
-  "FJ-R": ["ロツマ","Rotuma","로투마","罗图马岛","羅圖馬島"],
-  "FJ-W": ["西部地域","Western","서부구","西部区","西部區"]
+  "FJ-C": ["中央地域","Central","중부구","中央大区","Central","División Central","Division centrale","แคว้นเลนินกราด"],
+  "FJ-E": ["東部地域","Eastern","동부구","东部大区","Eastern","División Este","Division orientale","อีสเตอร์ ดิวิชั่น"],
+  "FJ-N": ["北部地域","Northern","북부구","北部区","北部區","División Norte","Division septentrionale","นอร์ทเทิร์น ดีพาทเม้น"],
+  "FJ-R": ["ロツマ","Rotuma","로투마","罗图马岛","羅圖馬島","Rotuma","Rotuma","โรตูมา"],
+  "FJ-W": ["西部地域","Western","서부구","西部区","西部區","División Oeste","Division occidentale","เวสเทิร์น ดิวิชัน"]
 }

@@ -129,7 +129,7 @@ Issue（#101〜#105、#120）は `status:on-hold` を付けて Open のまま残
 
 ## 5. 多言語UI（I18N-01・02・03）
 
-- ロケール: `ja`・`en`（既存）、`ko`・`zh-Hans`・`zh-Hant`（P1、I18N-02）。候補 `es`・`fr`・`de`・`pt`・`id`・`th`・`vi`（P2、I18N-03、初回リリースの条件にしない）。
+- ロケール: `ja`・`en`（既存）、`ko`・`zh-Hans`・`zh-Hant`（P1、I18N-02）。I18N-03 で `es`・`fr`・`th` を追加済み（2026-12-13、運営者の選択）。残りの候補 `de`・`pt`・`id`・`vi`（P2、初回リリースの条件にしない）。`queue.join.locale` に値を足すたびに `PROTOCOL_VERSION` を上げる（`es`・`fr`・`th` で v9）。
 - 初期言語: 保存済みの手動選択 → `navigator.languages` の順に判定。`zh-CN`・`zh-SG`・`zh-Hans*` → 簡体字、
   `zh-TW`・`zh-HK`・`zh-MO`・`zh-Hant*` → 繁体字、`zh` 単独は簡体字。`ko*` → 韓国語。それ以外の未対応 → 日本語
   （既存の既定。英語を既定にするかは §16）。`<html lang>` は `ja`・`en`・`ko`・`zh-Hans`・`zh-Hant`。

@@ -125,7 +125,8 @@ describe("OnlineCount", () => {
     const { suffix } = ONLINE_COPY_I18N[locale];
     expect(suffix.trim().length).toBeGreaterThan(0);
     if (locale !== "ja") expect(suffix).not.toMatch(/[\u3040-\u30ff]/u);
-    if (locale !== "en") expect(suffix).not.toMatch(/[A-Za-z]/u);
+    // Latin-script languages write it in Latin letters; the others must not fall back to English.
+    if (!["en", "es", "fr"].includes(locale)) expect(suffix).not.toMatch(/[A-Za-z]/u);
   });
 
   it("formats numbers for the locale", () => {

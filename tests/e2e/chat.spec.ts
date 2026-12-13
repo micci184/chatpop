@@ -199,7 +199,7 @@ test("opening chatpop in another tab of the same browser takes the session over"
   const ready = await tab.evaluate(
     () =>
       new Promise<string>((resolve, reject) => {
-        const ws = new WebSocket(`${location.origin.replace(/^http/, "ws")}/api/ws?v=8`);
+        const ws = new WebSocket(`${location.origin.replace(/^http/, "ws")}/api/ws?v=9`);
         ws.onmessage = (event) => resolve(JSON.parse(event.data as string).type as string);
         ws.onclose = (event) => reject(new Error(`closed ${event.code}`));
       }),

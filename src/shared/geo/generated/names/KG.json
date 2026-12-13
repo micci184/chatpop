@@ -1,11 +1,11 @@
 {
-  "KG-B": ["バトケン州","Batken","밧켄주","巴特肯州","巴特肯州"],
-  "KG-C": ["チュイ州","Chuy","추이주","楚河州","楚河州"],
-  "KG-GB": ["ビシュケク","Bishkek","비슈케크","比什凯克","比什凱克"],
-  "KG-GO": ["オシ","Osh","오시","奥什","奧什"],
-  "KG-J": ["ジャララバード州","Jalal-Abad","잘랄아바트주","贾拉拉巴德州","賈拉拉巴德州"],
-  "KG-N": ["ナルン州","Naryn","나린주","纳伦州","納倫州"],
-  "KG-O": ["オシ州","Osh Region","오시주","奥什州","奧什州"],
-  "KG-T": ["タラス州","Talas","탈라스주","塔拉斯州","Talas"],
-  "KG-Y": ["イシク・クル州","Issyk-Kul","이식쿨주","伊塞克湖州","伊塞克湖州"]
+  "KG-B": ["バトケン州","Batken","밧켄주","巴特肯州","巴特肯州","Provincia de Batken","Batken","จังหวัดบัตเกน"],
+  "KG-C": ["チュイ州","Chuy","추이주","楚河州","楚河州","Provincia de Chuy","Province de Tchouï","จังหวัดชึย"],
+  "KG-GB": ["ビシュケク","Bishkek","비슈케크","比什凯克","比什凱克","Biskek","Bichkek","บิชเคก"],
+  "KG-GO": ["オシ","Osh","오시","奥什","奧什","Osh","Och","โอช"],
+  "KG-J": ["ジャララバード州","Jalal-Abad","잘랄아바트주","贾拉拉巴德州","賈拉拉巴德州","Provincia de Jalal-Abad","Province de Djalal-Abad","จังหวัดจาลาลาบัต"],
+  "KG-N": ["ナルン州","Naryn","나린주","纳伦州","納倫州","Provincia de Naryn","Naryn","จังหวัดนารึน"],
+  "KG-O": ["オシ州","Osh Region","오시주","奥什州","奧什州","Provincia de Osh","Och","จังหวัดโอช"],
+  "KG-T": ["タラス州","Talas","탈라스주","塔拉斯州","Talas","Provincia de Talas","Talas","จังหวัดตาลัส"],
+  "KG-Y": ["イシク・クル州","Issyk-Kul","이식쿨주","伊塞克湖州","伊塞克湖州","Provincia de Ysyk-Kol","Issyk-Koul","จังหวัดอือซึก-เกิล"]
 }

@@ -1,8 +1,8 @@
 {
-  "IL-D": ["南部地区","Southern District","남부구","南部区","南部區"],
-  "IL-HA": ["ハイファ地区","Haifa District","하이파구","海法区","海法區"],
-  "IL-JM": ["エルサレム地区","Jerusalem","예루살렘구","耶路撒冷区","耶路撒冷區"],
-  "IL-M": ["中央地区","Central District","중부구","中央区","中央區"],
-  "IL-TA": ["テルアビブ地区","Tel Aviv District","텔아비브구","特拉维夫区","特拉維夫區"],
-  "IL-Z": ["北部地区","Northern District","북부구","北部区","北部區"]
+  "IL-D": ["南部地区","Southern District","남부구","南部区","南部區","Distrito Meridional","District sud","เขตใต้"],
+  "IL-HA": ["ハイファ地区","Haifa District","하이파구","海法区","海法區","Distrito de Haifa","District de Haïfa","เขตไฮฟา"],
+  "IL-JM": ["エルサレム地区","Jerusalem","예루살렘구","耶路撒冷区","耶路撒冷區","Distrito de Jerusalén","District de Jérusalem","Jerusalem"],
+  "IL-M": ["中央地区","Central District","중부구","中央区","中央區","Distrito Central","District centre","เขตเซนทรัล"],
+  "IL-TA": ["テルアビブ地区","Tel Aviv District","텔아비브구","特拉维夫区","特拉維夫區","Distrito de Tel Aviv","District de Tel Aviv","Tel Aviv District"],
+  "IL-Z": ["北部地区","Northern District","북부구","北部区","北部區","Distrito Norte","District nord","Northern District"]
 }

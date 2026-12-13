@@ -1,12 +1,12 @@
 {
-  "LC-01": ["アンス・ラ・レイ地区","Anse la Raye","앙스라레구","昂斯拉雷区","Anse la Raye"],
-  "LC-02": ["カストリーズ地区","Castries","캐스트리스구","卡斯特里區","Castries"],
-  "LC-03": ["ショゼール地区","Choiseul","슈아죌구","舒瓦瑟爾區","Choiseul"],
-  "LC-05": ["デナリー地区","Dennery","데네리구","登内里区","Dennery"],
-  "LC-06": ["グロス・イスレット地区","Gros Islet","그로스아일렛구","格罗斯伊斯勒区","Gros Islet"],
-  "LC-07": ["ラボリー地区","Laborie","라보리구","拉博列区","Laborie"],
-  "LC-08": ["ミクッド地区","Micoud","미쿠구","米库区","Micoud"],
-  "LC-10": ["スフレ","Soufrière","수프리에르구","苏弗里耶尔区","蘇弗里耶爾區"],
-  "LC-11": ["ビュー・フォート","Vieux Fort","비외포르구","伯堡区","伯堡區"],
-  "LC-12": ["カナリアス","Canaries","카나리아","卡納里斯","Canaries"]
+  "LC-01": ["アンス・ラ・レイ地区","Anse la Raye","앙스라레구","昂斯拉雷区","Anse la Raye","Distrito de Anse La Raye","District d'Anse-la-Raye","แอนซี่ ลา เรย์ ควอเตอร์"],
+  "LC-02": ["カストリーズ地区","Castries","캐스트리스구","卡斯特里區","Castries","Distrito de Castries","District de Castries","Castries"],
+  "LC-03": ["ショゼール地区","Choiseul","슈아죌구","舒瓦瑟爾區","Choiseul","Distrito de Choiseul","District de Choiseul","Choiseul"],
+  "LC-05": ["デナリー地区","Dennery","데네리구","登内里区","Dennery","Distrito de Dennery","District de Dennery","เขตเดนเนอรี"],
+  "LC-06": ["グロス・イスレット地区","Gros Islet","그로스아일렛구","格罗斯伊斯勒区","Gros Islet","Distrito de Gros Islet","District de Gros-Islet","โกร ไอส์เลต ควอเตอร์"],
+  "LC-07": ["ラボリー地区","Laborie","라보리구","拉博列区","Laborie","Distrito de Laborie","District de Laborie","ลาบอรี ควอเตอร์"],
+  "LC-08": ["ミクッド地区","Micoud","미쿠구","米库区","Micoud","Distrito de Micoud","District de Micoud","มิคู ควอเตอร์"],
+  "LC-10": ["スフレ","Soufrière","수프리에르구","苏弗里耶尔区","蘇弗里耶爾區","Distrito de Soufrière","District de Soufrière","Soufrière"],
+  "LC-11": ["ビュー・フォート","Vieux Fort","비외포르구","伯堡区","伯堡區","Distrito de Vieux Fort","District de Vieux-Fort","วิยู ฟอร์ท ควอเตอร์"],
+  "LC-12": ["カナリアス","Canaries","카나리아","卡納里斯","Canaries","Canaries","Canaries","คานารี่ เซนต์ ลูเซีย"]
 }

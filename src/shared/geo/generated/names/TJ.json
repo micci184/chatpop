@@ -1,7 +1,7 @@
 {
-  "TJ-DU": ["ドゥシャンベ","Dushanbe","두샨베","杜尚别","杜尚貝"],
-  "TJ-GB": ["ゴルノ・バダフシャン自治州","Gorno-Badakhshan","고르노바다흐샨 자치주","山地巴达赫尚自治州","山地巴達赫尚自治州"],
-  "TJ-KT": ["ハトロン州","Khatlon","하틀론주","哈特隆州","哈特隆州"],
-  "TJ-RA": ["共和国直轄地","Nohiyahoi Tobei Jumhurí","공화국 직할구","国家直辖区","國家直轄區"],
-  "TJ-SU": ["ソグド州","Sughd","수그드주","粟特州","粟特州"]
+  "TJ-DU": ["ドゥシャンベ","Dushanbe","두샨베","杜尚别","杜尚貝","Dusambé","Douchanbé","ดูชานเบ"],
+  "TJ-GB": ["ゴルノ・バダフシャン自治州","Gorno-Badakhshan","고르노바다흐샨 자치주","山地巴达赫尚自治州","山地巴達赫尚自治州","Provincia de Alto Badajshán","Haut-Badakhchan","แคว้นปกครองตนเองเคอฮิสทอนีบาดัฆชอน"],
+  "TJ-KT": ["ハトロン州","Khatlon","하틀론주","哈特隆州","哈特隆州","Provincia de Khatlon","Khatlon","แคว้นฆัตลอน"],
+  "TJ-RA": ["共和国直轄地","Nohiyahoi Tobei Jumhurí","공화국 직할구","国家直辖区","國家直轄區","Provincia de Región Bajo Subordinación Republicana","Nohiyahoi tobei Jumhurii","เขตภายใต้การบริหารของสาธารณรัฐ"],
+  "TJ-SU": ["ソグド州","Sughd","수그드주","粟特州","粟特州","Provincia de Sughd","Sughd","แคว้นซุฆด์"]
 }

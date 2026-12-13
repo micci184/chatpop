@@ -27,7 +27,7 @@ export const REGIONS = [...COUNTRY_CODES, "other"] as const;
  * a partner with the same display language is preferred when one is waiting, never required, and the
  * value is never shown to the partner, stored or logged (docs/feature-expansion-plan.md §3).
  */
-export const MATCH_LOCALES = ["ja", "en", "ko", "zh-Hans", "zh-Hant"] as const;
+export const MATCH_LOCALES = ["ja", "en", "ko", "zh-Hans", "zh-Hant", "es", "fr", "th"] as const;
 
 /**
  * Nickname: 1–16 code points of single-line text, no surrounding whitespace, at least one visible

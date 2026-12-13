@@ -1,6 +1,6 @@
 {
-  "GW-BS": ["ビサウ","Bissau","비사우","比绍","比索"],
-  "GW-L": ["Leste","Leste","Leste","Leste","Leste"],
-  "GW-N": ["Norte","Norte","Norte","Norte","Norte"],
-  "GW-S": ["Sul","Sul","Sul","Sul","Sul"]
+  "GW-BS": ["ビサウ","Bissau","비사우","比绍","比索","Bisáu","Bissau","บิสเซา"],
+  "GW-L": ["Leste","Leste","Leste","Leste","Leste","Provincia Este","Province de l'Est","Leste"],
+  "GW-N": ["Norte","Norte","Norte","Norte","Norte","Norte","Province du Nord","Norte"],
+  "GW-S": ["Sul","Sul","Sul","Sul","Sul","Sul","Province du Sud","Sul"]
 }

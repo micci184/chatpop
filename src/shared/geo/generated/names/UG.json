@@ -1,6 +1,6 @@
 {
-  "UG-C": ["中央地域","Central","중부주","中部區","Central"],
-  "UG-E": ["東部地域","Eastern","동부주","东部区","東部區"],
-  "UG-N": ["北部地域","Northern","북부주","北部区","北部區"],
-  "UG-W": ["西部地域","Western","서부주","西部区","西部區"]
+  "UG-C": ["中央地域","Central","중부주","中部區","Central","Region Central","Centre","Central"],
+  "UG-E": ["東部地域","Eastern","동부주","东部区","東部區","Región Oriental (Uganda)","Est","Eastern"],
+  "UG-N": ["北部地域","Northern","북부주","北部区","北部區","Región Norte de Uganda","Nord","Northern"],
+  "UG-W": ["西部地域","Western","서부주","西部区","西部區","Región Occidental, Uganda","Ouest","Western"]
 }

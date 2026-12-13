@@ -1,9 +1,9 @@
 {
-  "NP-P1": ["第一州","Province 1","Province 1","戈希省","Province 1"],
-  "NP-P2": ["マデシ州","Province 2","마데시주","马德西省","Province 2"],
-  "NP-P3": ["第三州","Province 3","바그마티주","巴格马蒂省","Province 3"],
-  "NP-P4": ["Gandaki²","Gandaki²","Gandaki²","Gandaki²","Gandaki²"],
-  "NP-P5": ["第五州","Province 5","룸비니주","蓝毗尼省","Province 5"],
-  "NP-P6": ["カルナリ・プラデーシュ州","Karnali²","카르날리주","格尔纳利省","Karnali²"],
-  "NP-P7": ["第七州","Province 7","수두르파슈침주","远西省","Province 7"]
+  "NP-P1": ["第一州","Province 1","Province 1","戈希省","Province 1","Provincia N.º 1","Koshi","รัฐโกศี"],
+  "NP-P2": ["マデシ州","Province 2","마데시주","马德西省","Province 2","Provincia de Madhesh","Madhesh","รัฐมเธศ"],
+  "NP-P3": ["第三州","Province 3","바그마티주","巴格马蒂省","Province 3","Provincia de Bagmati","Bagmati","รัฐพาคมตี"],
+  "NP-P4": ["Gandaki²","Gandaki²","Gandaki²","Gandaki²","Gandaki²","Gandaki²","Gandaki²","Gandaki²"],
+  "NP-P5": ["第五州","Province 5","룸비니주","蓝毗尼省","Province 5","Provincia de Lumbini","Lumbini","รัฐลุมพินี"],
+  "NP-P6": ["カルナリ・プラデーシュ州","Karnali²","카르날리주","格尔纳利省","Karnali²","Provincia de Karnali","Karnali","รัฐกรรณาลี"],
+  "NP-P7": ["第七州","Province 7","수두르파슈침주","远西省","Province 7","Provincia de Sudurpashchim","Sudurpashchim","รัฐสุทูรปัศจิม"]
 }

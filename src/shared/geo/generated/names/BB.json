@@ -1,13 +1,13 @@
 {
-  "BB-01": ["クライスト・チャーチ教区","Christ Church","크라이스트처치구","基督城教区","基督城教區"],
-  "BB-02": ["セント・アンドリュー","Saint Andrew","세인트앤드루구","圣安德鲁区","聖安德魯區"],
-  "BB-03": ["セント・ジョージ","Saint George","세인트조지구","圣乔治教区","聖喬治教區"],
-  "BB-04": ["セント・ジェームズ","Saint James","세인트제임스구","聖詹姆斯教區","Saint James"],
-  "BB-05": ["セント・ジョン","Saint John","세인트존구","圣约翰教区","聖約翰教區"],
-  "BB-06": ["セント・ジョセフ","Saint Joseph","세인트조지프구","聖約瑟夫區","Saint Joseph"],
-  "BB-07": ["セント・ルーシー","Saint Lucy","세인트루시구","圣露西教区","聖露西教區"],
-  "BB-08": ["セント・マイケル","Saint Michael","세인트마이클구","圣迈克尔区","聖麥可教區"],
-  "BB-09": ["セント・ペーター","Saint Peter","세인트피터구","聖彼得教區","Saint Peter"],
-  "BB-10": ["セント・フィリップ","Saint Philip","세인트필립구","圣菲利普区","聖菲利普區"],
-  "BB-11": ["セント・トーマス","Saint Thomas","세인트토머스구","圣托马斯区","聖托馬斯區"]
+  "BB-01": ["クライスト・チャーチ教区","Christ Church","크라이스트처치구","基督城教区","基督城教區","Parroquia de Christ Church","Christ Church","เขตไครสต์เชิร์ช"],
+  "BB-02": ["セント・アンドリュー","Saint Andrew","세인트앤드루구","圣安德鲁区","聖安德魯區","Saint Andrew","Saint Andrew","Saint Andrew"],
+  "BB-03": ["セント・ジョージ","Saint George","세인트조지구","圣乔治教区","聖喬治教區","Parroquia de Saint George","Saint George","เซนต์จอร์จ"],
+  "BB-04": ["セント・ジェームズ","Saint James","세인트제임스구","聖詹姆斯教區","Saint James","Parroquia de Saint James","Saint James","เซนต์เจมส์,บาร์บาดอส"],
+  "BB-05": ["セント・ジョン","Saint John","세인트존구","圣约翰教区","聖約翰教區","Parroquia de Saint John","Saint John","เซนต์จอห์น"],
+  "BB-06": ["セント・ジョセフ","Saint Joseph","세인트조지프구","聖約瑟夫區","Saint Joseph","Parroquia de Saint Joseph","Saint Joseph","เซนต์ โจเซฟ"],
+  "BB-07": ["セント・ルーシー","Saint Lucy","세인트루시구","圣露西教区","聖露西教區","Parroquia de Saint Lucy","Saint Lucy","เซนต์ ลูซี่"],
+  "BB-08": ["セント・マイケル","Saint Michael","세인트마이클구","圣迈克尔区","聖麥可教區","Parroquia de Saint Michael","Saint Michael","เซนต์ไมเคิล"],
+  "BB-09": ["セント・ペーター","Saint Peter","세인트피터구","聖彼得教區","Saint Peter","Parroquia de Saint Peter","Saint Peter","เซนต์ปีเตอร์บาร์เบโดส"],
+  "BB-10": ["セント・フィリップ","Saint Philip","세인트필립구","圣菲利普区","聖菲利普區","Parroquia de Saint Philip","Saint Philip","เซนต์ ฟิลลิป"],
+  "BB-11": ["セント・トーマス","Saint Thomas","세인트토머스구","圣托马斯区","聖托馬斯區","Parroquia de Saint Thomas","Saint Thomas","เซนต์โทมัส"]
 }

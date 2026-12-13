@@ -5,7 +5,16 @@ import type { KnownLocale } from "../i18n/locale";
  * country's names are a separate chunk (`import.meta.glob`, lazy), so the first screen loads none of
  * them. Order inside each tuple is `NAME_LOCALES` of `scripts/geo/build.ts`.
  */
-export const NAME_ORDER: readonly KnownLocale[] = ["ja", "en", "ko", "zh-Hans", "zh-Hant"];
+export const NAME_ORDER: readonly KnownLocale[] = [
+  "ja",
+  "en",
+  "ko",
+  "zh-Hans",
+  "zh-Hant",
+  "es",
+  "fr",
+  "th",
+];
 
 type NameFile = Record<string, readonly string[]>;
 const files = import.meta.glob<NameFile>("../../shared/geo/generated/names/*.json", {

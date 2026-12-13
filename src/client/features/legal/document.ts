@@ -46,7 +46,7 @@ export interface LegalText {
 }
 
 /** Display languages other than Japanese, the authoritative language of every document. */
-export type TranslatedLocale = "en" | "ko" | "zh-Hans" | "zh-Hant";
+export type TranslatedLocale = "en" | "ko" | "zh-Hans" | "zh-Hant" | "es" | "fr" | "th";
 
 export interface LegalDocument extends LegalText {
   readonly path: "/terms" | "/privacy" | "/contact";

@@ -258,7 +258,7 @@ describe("createSession", () => {
   }
 
   it("posts the token as JSON to the same origin", async () => {
-    const fetchFn = respond({ v: 8, sessionExpiresAt: 123 }, 201);
+    const fetchFn = respond({ v: 9, sessionExpiresAt: 123 }, 201);
     await expect(createSession("tok", fetchFn)).resolves.toEqual({
       ok: true,
       sessionExpiresAt: 123,
