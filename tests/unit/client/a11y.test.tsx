@@ -607,7 +607,8 @@ describe("tap targets", () => {
 
 describe("live regions", () => {
   it.each([
-    ["landing", <LandingPage key="l" onStart={noop} />, 0],
+    // One per searchable combobox (UI-09): the number of matches once typing settles.
+    ["landing", <LandingPage key="l" onStart={noop} />, 2],
     ["waiting", waiting({ status: "waiting", cancelling: false }), 1],
     // Composer error + new-message announcer + safety notice.
     ["chat", chat(), 3],

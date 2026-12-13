@@ -1,5 +1,5 @@
 import { ChevronDown } from "lucide-react";
-import { type FormEvent, useId, useState } from "react";
+import { type FormEvent, useId, useMemo, useState } from "react";
 import { BRANDING, documentTitle } from "../../config/branding";
 import {
   type AgeGroup,
@@ -13,12 +13,10 @@ import { Button, Logo } from "../components";
 import { LANDING_COPY_I18N } from "../features/landing/copy";
 import { OnlineCount } from "../features/presence/OnlineCount";
 import { useOnlineCount } from "../features/presence/useOnlineCount";
-import {
-  AGE_GROUP_OPTIONS,
-  ageGroupLabel,
-  regionLabel,
-  regionOptions,
-} from "../features/profile/labels";
+import { Combobox } from "../features/profile/Combobox";
+import { Flag } from "../features/profile/Flag";
+import { AGE_GROUP_OPTIONS, ageGroupLabel } from "../features/profile/labels";
+import { countrySearchItems, subdivisionSearchItems } from "../features/profile/search";
 import { subdivisionFieldLabel, useSubdivisionNames } from "../features/profile/subdivisions";
 import { HumanCheck, type HumanCheckProps } from "../features/turnstile/HumanCheck";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
@@ -222,6 +220,22 @@ export function LandingPage({ onStart, verification, loadOnline }: LandingPagePr
     ...(region !== "" && subdivision !== "" && { subdivision }),
   });
 
+  const comboboxCopy = useMemo(
+    () => ({
+      clear: copy.clearSelection,
+      resultCount: copy.resultCount,
+      noResults: copy.noResults,
+    }),
+    [copy],
+  );
+  const subdivisionItems = useMemo(
+    () =>
+      subdivisions.status === "ready"
+        ? subdivisionSearchItems(subdivisions.options, subdivisions.names, subdivisions.allNames)
+        : [],
+    [subdivisions],
+  );
+
   const subdivisionPlaceholder =
     region === "" || region === "other"
       ? region === ""
@@ -304,26 +318,25 @@ export function LandingPage({ onStart, verification, loadOnline }: LandingPagePr
                 onChange={setAgeGroup}
               />
               {/* Country, then its subdivision: side by side from `sm`, stacked on phones. */}
+              {/* Searchable comboboxes (UI-09); only values from the fixed ISO lists can be chosen. */}
               <div className="flex flex-col gap-3 sm:flex-row">
-                <Select
+                <Combobox
                   label={copy.region}
                   value={region}
-                  options={regionOptions(locale)}
-                  optionLabel={(option) => regionLabel(option, locale)}
-                  unset={copy.unset}
+                  items={countrySearchItems(locale)}
+                  icon={(code) => <Flag region={code} locale={locale} decorative />}
+                  unsetLabel={copy.unset}
+                  copy={comboboxCopy}
                   onChange={setRegion}
                 />
-                <Select
+                <Combobox
                   label={subdivisionFieldLabel(region === "other" ? "" : region, locale)}
                   value={subdivisions.status === "ready" ? subdivision : ""}
-                  options={subdivisions.status === "ready" ? subdivisions.options : []}
-                  optionLabel={(option) =>
-                    subdivisions.status === "ready"
-                      ? (subdivisions.names.get(option) ?? option)
-                      : option
-                  }
-                  unset={subdivisionPlaceholder}
+                  items={subdivisionItems}
+                  unsetLabel={copy.unset}
+                  disabledReason={subdivisionPlaceholder}
                   disabled={subdivisions.status !== "ready"}
+                  copy={comboboxCopy}
                   onChange={setSubdivision}
                 />
               </div>

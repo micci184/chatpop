@@ -5,7 +5,7 @@ import type { KnownLocale } from "../i18n/locale";
  * country's names are a separate chunk (`import.meta.glob`, lazy), so the first screen loads none of
  * them. Order inside each tuple is `NAME_LOCALES` of `scripts/geo/build.ts`.
  */
-const NAME_ORDER: readonly KnownLocale[] = ["ja", "en", "ko", "zh-Hans", "zh-Hant"];
+export const NAME_ORDER: readonly KnownLocale[] = ["ja", "en", "ko", "zh-Hans", "zh-Hant"];
 
 type NameFile = Record<string, readonly string[]>;
 const files = import.meta.glob<NameFile>("../../shared/geo/generated/names/*.json", {
@@ -38,4 +38,16 @@ export async function subdivisionNames(
   const file = await load(country);
   const index = NAME_ORDER.indexOf(locale);
   return new Map(Object.entries(file ?? {}).map(([code, names]) => [code, names[index] ?? code]));
+}
+
+/**
+ * Every name of `country`'s subdivisions, keyed by ISO 3166-2 code, in `NAME_ORDER` (UI-09: the
+ * subdivision field is searchable in every shipped language). Same chunk and cache as
+ * `subdivisionNames`; empty for a country without subdivisions.
+ */
+export async function subdivisionNameTable(
+  country: string,
+): Promise<ReadonlyMap<string, readonly string[]>> {
+  const file = await load(country);
+  return new Map(Object.entries(file ?? {}));
 }

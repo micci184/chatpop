@@ -24,6 +24,11 @@ export interface LandingCopy {
   readonly subdivisionNotAvailable: string;
   readonly subdivisionLoading: string;
   readonly subdivisionLoadFailed: string;
+  /** The country / subdivision comboboxes (UI-09): clear button, and the match count once typing settles. */
+  readonly clearSelection: string;
+  /** `{count}` is replaced by the number of matches. */
+  readonly resultCount: string;
+  readonly noResults: string;
   readonly displayLanguage: string;
   readonly terms: string;
   readonly privacy: string;
@@ -48,6 +53,9 @@ export const LANDING_COPY_I18N: Localized<LandingCopy> = {
     subdivisionNotAvailable: "選択肢なし",
     subdivisionLoading: "読み込み中…",
     subdivisionLoadFailed: "読み込めませんでした",
+    clearSelection: "選択を解除",
+    resultCount: "{count}件の候補",
+    noResults: "候補はありません",
     displayLanguage: "表示言語",
     terms: "利用規約",
     privacy: "プライバシーポリシー",
@@ -69,6 +77,9 @@ export const LANDING_COPY_I18N: Localized<LandingCopy> = {
     subdivisionNotAvailable: "None available",
     subdivisionLoading: "Loading…",
     subdivisionLoadFailed: "Couldn't load",
+    clearSelection: "Clear",
+    resultCount: "Results: {count}",
+    noResults: "No results",
     displayLanguage: "Display language",
     terms: "Terms of Use",
     privacy: "Privacy Policy",
@@ -90,6 +101,9 @@ export const LANDING_COPY_I18N: Localized<LandingCopy> = {
     subdivisionNotAvailable: "선택지 없음",
     subdivisionLoading: "불러오는 중…",
     subdivisionLoadFailed: "불러오지 못했습니다",
+    clearSelection: "선택 해제",
+    resultCount: "후보 {count}개",
+    noResults: "결과 없음",
     displayLanguage: "표시 언어",
     terms: "이용약관",
     privacy: "개인정보 처리방침",
@@ -110,6 +124,9 @@ export const LANDING_COPY_I18N: Localized<LandingCopy> = {
     subdivisionNotAvailable: "无可选项",
     subdivisionLoading: "加载中…",
     subdivisionLoadFailed: "加载失败",
+    clearSelection: "清除选择",
+    resultCount: "{count} 个结果",
+    noResults: "没有结果",
     displayLanguage: "显示语言",
     terms: "使用条款",
     privacy: "隐私政策",
@@ -131,6 +148,9 @@ export const LANDING_COPY_I18N: Localized<LandingCopy> = {
     subdivisionNotAvailable: "無可選項目",
     subdivisionLoading: "載入中…",
     subdivisionLoadFailed: "無法載入",
+    clearSelection: "清除選擇",
+    resultCount: "{count} 個結果",
+    noResults: "沒有結果",
     displayLanguage: "顯示語言",
     terms: "使用條款",
     privacy: "隱私權政策",

@@ -9,7 +9,7 @@ Re-run the checks below whenever a screen changes.
 | Check | Where | What it covers |
 |---|---|---|
 | axe-core 4.14 | `tests/unit/client/a11y.test.tsx` (helper `axe.ts`) | WCAG 2.0–2.2 A/AA + best-practice rules on the whole document for every screen and state: landing (incl. the human check running / failed / unavailable), terms, privacy, contact, the App placeholder, waiting (all states and error kinds), chat (empty, messages with every send state, typing, safety progress), end (every reason, cooldown, joining, safety progress), error (every kind, retry waiting), the chat menu and every dialog (leave, block, report incl. its validation error). Serious and critical violations fail; minor / moderate ones fail too unless a test allows a rule with a reason (none is allowed today). |
-| Keyboard | same file, `keyboard operation` | Tab order and activation on every screen: landing (display language → nickname → age group → country / region → subdivision (disabled until a country with subdivisions is chosen) → start → footer links), legal, waiting, chat (Next → menu → conversation → retry → composer → send; the remaining time joins between Next and menu with #103; Escape closes the menu; tabbing out closes it; after Next, focus moves to the waiting screen's heading), leave dialog (Escape cancels, focus returns to the menu button), end (actions → report → block; report dialog by keyboard), error. |
+| Keyboard | same file, `keyboard operation` | Tab order and activation on every screen: landing (display language → nickname → age group → country / region (and its clear button when set) → subdivision (disabled until a country with subdivisions is chosen) → start → footer links; the two location fields are comboboxes, UI-09), legal, waiting, chat (Next → menu → conversation → retry → composer → send; the remaining time joins between Next and menu with #103; Escape closes the menu; tabbing out closes it; after Next, focus moves to the waiting screen's heading), leave dialog (Escape cancels, focus returns to the menu button), end (actions → report → block; report dialog by keyboard), error. |
 | Focus on screen change | same file, `focus on screen change` | `useScreenFocus` moves focus to each flow screen's `<h1>` (landing → waiting → chat → end → error → landing), and the App shell does so after the landing CTA. Initial page load keeps the browser's focus. |
 | Structure | same file | Exactly one `<h1>` and one `<main>` per screen, a `<title>` per screen, a small fixed set of live regions per screen and no `aria-live="assertive"`; re-rendering a screen with new props does not move focus; every link and button has `tap-target`. |
 | Contrast | `tests/unit/client/contrast.test.ts` | Every text / non-text token pair the screens use, computed from `public/assets/theme.css`, meets 4.5:1 / 3:1, and the ratios in [design-tokens.md](design-tokens.md) match the tokens. |
@@ -82,6 +82,33 @@ real devices, 200% text on every screen other than landing and chat, Windows for
 - axe passes with reactions on screen, while throttled and with the menu open (component tests).
 
 Not verified: VoiceOver / TalkBack / NVDA in a real browser, iOS Safari and Android Chrome devices.
+
+## Country / region search check (#117, UI-09, 2026-12-13)
+
+- The country / region and subdivision fields are editable comboboxes with list autocomplete (WAI-ARIA APG):
+  `role="combobox"` on the text field with `aria-expanded`, `aria-autocomplete="list"` and, while the list is open,
+  `aria-controls` and `aria-activedescendant`; `role="listbox"` / `role="option"` with `aria-selected` on the
+  active option. The listbox exists only while open and not empty; with no match a plain "候補はありません" note
+  is shown and the field is collapsed.
+- Keyboard: ↓ / ↑ open the list and move, Alt+↓ opens it without moving, Enter chooses the active option (or the
+  first match after typing), Escape closes the list and a second Escape clears the field, Tab moves on without
+  choosing. Focus stays in the text field; Home / End stay the text field's. Typed text that was not chosen is
+  dropped on blur (no free text). An IME's Enter never chooses (`isComposing`, `keyCode` 229, composition
+  events); the list filters while composing.
+- The number of matches is announced politely about 0.7 s after typing settles ("12件の候補" / "Results: 12",
+  "候補はありません" when none), never per keystroke; the chosen name is announced on selection. One polite region
+  per field.
+- An option is named by the country in the display language only: the flag is `alt=""` and the other-language
+  name or alias that matched is an `aria-hidden` hint with its own `lang`. A visible clear button ("選択を解除" /
+  "Clear") returns the field to unset; clearing the country clears the subdivision.
+- Tab order on the landing page: display language → nickname → age group → country / region (→ its clear button
+  when set) → subdivision (→ its clear button) → start → footer links.
+- Checked: component tests (ARIA states, keyboard paths, IME guard, announcements, axe with the list closed, open
+  and empty), Playwright in Chromium and WebKit (keyboard only, axe with the list open / filtered / empty at
+  320 / 390 / 768 / 1440 px, the open list inside the viewport with 44 px rows at 320–1440 px).
+
+Not verified: VoiceOver / TalkBack / NVDA, real devices with a soft keyboard (the list's height follows
+`visualViewport`, only approximated by short viewports), Chinese and Korean IMEs in a real browser.
 
 ## Checklist
 
