@@ -17,6 +17,8 @@ export interface ChatScreenProps {
   safety: SafetyState;
   onBlock: () => void;
   onReport: (reason: ReportReason) => void;
+  /** "Next": leave and search again at once (UI-08). */
+  onNext: () => void;
 }
 
 /**
@@ -34,6 +36,7 @@ export function ChatScreen({
   safety,
   onBlock,
   onReport,
+  onNext,
 }: ChatScreenProps) {
   const chat = useChatController({ matchId, send });
   const reactions = useReactions(matchId, send);
@@ -57,6 +60,7 @@ export function ChatScreen({
       onRetry={chat.retry}
       onTyping={chat.setTyping}
       onLeave={chat.leave}
+      onNext={onNext}
       onBlock={onBlock}
       onReport={onReport}
       blockStatus={safety.block}

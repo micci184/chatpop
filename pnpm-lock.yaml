@@ -11,6 +11,9 @@ importers:
       '@fontsource/nunito':
         specifier: 5.3.1
         version: 5.3.1
+      flag-icons:
+        specifier: 7.8.0
+        version: 7.8.0
       hono:
         specifier: 5.0.0
         version: 5.0.0
@@ -1207,6 +1210,9 @@ packages:
     peerDependenciesMeta:
       picomatch:
         optional: true
+
+  flag-icons@7.8.0:
+    resolution: {integrity: sha512-L0rpufvED300v7VkecumqIHAy9/tSKOzOIkg1QLkuhx+lZ2hCvmZwxAzdPO6pug4bXpYp0Eo0sWU/ztEk/CYhw==}
 
   form-data-encoder@1.7.2:
     resolution: {integrity: sha512-qfqtYan3rxrnCk1VYaA4H+Ms9xdpPqvLZa6xmMgFvhO32x7/3J/ExcTd6qpxM0vH2GdMI+poehyBZvqfMTto8A==}
@@ -2478,6 +2484,8 @@ snapshots:
   fdir@6.5.0(picomatch@4.0.7):
     optionalDependencies:
       picomatch: 4.0.7
+
+  flag-icons@7.8.0: {}
 
   form-data-encoder@1.7.2: {}
 

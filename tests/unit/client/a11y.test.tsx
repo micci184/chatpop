@@ -109,6 +109,7 @@ function chat(props: Partial<Parameters<typeof ChatPage>[0]> = {}) {
       onRetry={noop}
       onTyping={noop}
       onLeave={noop}
+      onNext={() => {}}
       onBlock={noop}
       onReport={noop}
       {...props}
@@ -478,12 +479,15 @@ describe("keyboard operation", () => {
     expect(onCancel).toHaveBeenCalledOnce();
   });
 
-  it("chat: menu, conversation, retry, composer and send; Escape closes the menu", async () => {
+  it("chat: Next, menu, conversation, retry, composer and send; Escape closes the menu", async () => {
     const user = userEvent.setup();
     const onSend = vi.fn();
     render(chat({ onSend }));
     const menu = screen.getByRole("button", { name: "メニュー" });
 
+    // Header order (UI-08): partner (not focusable) → Next → time (#103) → ⋯.
+    await tab(user);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "次の相手をさがす" }));
     await tab(user);
     expect(document.activeElement).toBe(menu);
     await user.keyboard("{Enter}");

@@ -69,13 +69,53 @@ test("a country and its subdivision reach the partner, named in the partner's la
   await a.expectInChat();
   await b.expectInChat();
   await expect(b.heading()).toHaveText("みかん");
-  await expect(b.page.getByText(/日本・沖縄県/)).toBeVisible();
-  // Long names still fit on a narrow screen: the line truncates instead of pushing the menu off.
+  await expect(b.page.getByText("沖縄県")).toBeVisible();
+  // The flag is named by the country and comes from this site, as a file (the CSP allows 'self' only).
+  const flag = b.page.getByRole("img", { name: "日本" });
+  await expect(flag).toBeVisible();
+  const src = await flag.evaluate((img: HTMLImageElement) => ({
+    url: img.currentSrc,
+    width: img.naturalWidth,
+  }));
+  expect(new URL(src.url).origin).toBe(new URL(b.page.url()).origin);
+  expect(src.width).toBeGreaterThan(0);
+  // Long names still fit on a narrow screen: the line truncates instead of pushing Next and ⋯ off.
   await b.page.setViewportSize({ width: 320, height: 640 });
   await expect(b.page.getByRole("button", { name: "メニュー" })).toBeInViewport();
+  await expect(b.page.getByRole("button", { name: "次の相手をさがす" })).toBeInViewport();
   expect(await b.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
     true,
   );
+});
+
+test("Next ends the chat for both and the Next side finds a new partner, by keyboard", async ({
+  newUser,
+}) => {
+  const a = await newUser("alice");
+  const b = await newUser("bob");
+  const c = await newUser("carol");
+  await pair(a, b);
+  await exchange(a, b, "before-next");
+
+  // Keyboard path (UI-08): the first Tab stop on the chat screen is Next; Enter, no confirmation.
+  await a.composer.click();
+  await a.page.keyboard.press("Shift+Tab");
+  const next = a.page.getByRole("button", { name: "次の相手をさがす" });
+  for (let i = 0; i < 10 && !(await next.evaluate((el) => el === document.activeElement)); i++) {
+    await a.page.keyboard.press("Shift+Tab");
+  }
+  await expect(next).toBeFocused();
+  await a.page.keyboard.press("Enter");
+  await expect(a.heading()).toHaveText(WAITING_COPY.title);
+  await expect(a.heading()).toBeFocused();
+  await b.expectEnded(ENDED_COPY.partner_left.title);
+
+  // b stays on its end screen; a searches again after the cooldown and meets c, not b.
+  await c.start();
+  await a.expectInChat();
+  await c.expectInChat();
+  await exchange(a, c, "after-next");
+  await b.expectEnded(ENDED_COPY.partner_left.title);
 });
 
 test("a partner closing the browser ends the chat for the other side", async ({ newUser }) => {

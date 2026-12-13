@@ -60,6 +60,11 @@ export interface MatchRecord {
    * sent to anyone, dropped as soon as the connection leaves the queue.
    */
   readonly locale: MatchLocale | null;
+  /**
+   * Set while `WAITING` after a chat: the partner of that chat (its `lastPartnerSessionId` at the join).
+   * The two are paired again only when nobody else is eligible (UI-08). Never sent to anyone.
+   */
+  readonly previousPartnerSessionId: string | null;
 }
 
 export interface MatchingState<K> {
@@ -158,6 +163,7 @@ export function idleRecord(sessionId: string): MatchRecord {
     lastPartnerSessionId: null,
     profile: null,
     locale: null,
+    previousPartnerSessionId: null,
   };
 }
 
@@ -197,7 +203,13 @@ export function join<K>(
   const cooldown = ctx.requeueCooldownMs(record.sessionId, ctx.now);
   if (cooldown > 0) return { ok: false, code: "rate_limited", retryAfterMs: cooldown };
 
-  const eligible = state.queue.filter((other) => isEligible(state, key, record, other, ctx));
+  const previousPartner = record.lastPartnerSessionId;
+  const eligible = preferNewPartners(
+    state,
+    record.sessionId,
+    previousPartner,
+    state.queue.filter((other) => isEligible(state, key, record, other, ctx)),
+  );
   const partner = pickPartner(state, eligible, locale, ctx);
   const expiresAt = ctx.now + ctx.queueTimeoutMs;
   const waiting: Outbound<K> = {
@@ -217,6 +229,7 @@ export function join<K>(
       queueExpiresAt: expiresAt,
       profile,
       locale,
+      previousPartnerSessionId: previousPartner,
     });
     return applied({ ...state, records, queue: [...state.queue, key] }, [key], [waiting]);
   }
@@ -228,6 +241,28 @@ export function join<K>(
     ctx,
   );
   return applied(paired.state, [key, partner], [waiting, ...paired.send]);
+}
+
+/**
+ * The eligible waiters without the joiner's previous partner, in either direction (the joiner's last
+ * partner, or a waiter whose last partner is the joiner), unless that leaves nobody (UI-08: "Next"
+ * should bring someone new, but never make anyone wait just to avoid a person; blocking does that).
+ */
+export function preferNewPartners<K>(
+  state: MatchingState<K>,
+  sessionId: string,
+  previousPartnerSessionId: string | null,
+  eligible: readonly K[],
+): readonly K[] {
+  const fresh = eligible.filter((other) => {
+    const record = state.records.get(other);
+    return (
+      record !== undefined &&
+      record.sessionId !== previousPartnerSessionId &&
+      record.previousPartnerSessionId !== sessionId
+    );
+  });
+  return fresh.length > 0 ? fresh : eligible;
 }
 
 /**
@@ -315,7 +350,12 @@ export function pairOverdue<K>(
     const ctx = contextFor(key);
     const end = preferenceEndsAt(record, ctx.localePreferenceMs);
     if (end === null || end > now || !ctx.isAvailable(key)) continue;
-    const eligible = current.queue.filter((other) => isEligible(current, key, record, other, ctx));
+    const eligible = preferNewPartners(
+      current,
+      record.sessionId,
+      record.previousPartnerSessionId,
+      current.queue.filter((other) => isEligible(current, key, record, other, ctx)),
+    );
     if (eligible.length === 0) continue;
     const index = ctx.randomIndex(eligible.length);
     if (!Number.isInteger(index) || index < 0 || index >= eligible.length) {
@@ -536,9 +576,16 @@ export function isConsistentRecord(record: MatchRecord): boolean {
   const noLast = record.lastMatchId === null && record.lastPartnerSessionId === null;
   switch (record.state) {
     case "IDLE":
-      return noWaiting && noMatch && noLast && record.profile === null && record.locale === null;
+      return (
+        noWaiting &&
+        noMatch &&
+        noLast &&
+        record.profile === null &&
+        record.locale === null &&
+        record.previousPartnerSessionId === null
+      );
     case "WAITING":
-      return waiting && noMatch && noLast;
+      return waiting && noMatch && noLast && record.previousPartnerSessionId !== record.sessionId;
     case "MATCHED":
       return (
         noWaiting &&
@@ -546,10 +593,18 @@ export function isConsistentRecord(record: MatchRecord): boolean {
         noLast &&
         record.profile === null &&
         record.locale === null &&
+        record.previousPartnerSessionId === null &&
         record.partnerSessionId !== record.sessionId
       );
     case "ENDED":
-      return noWaiting && noMatch && last && record.profile === null && record.locale === null;
+      return (
+        noWaiting &&
+        noMatch &&
+        last &&
+        record.profile === null &&
+        record.locale === null &&
+        record.previousPartnerSessionId === null
+      );
     default:
       return false;
   }

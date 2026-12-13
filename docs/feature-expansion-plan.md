@@ -201,7 +201,7 @@
 
 ### 7.3 画面
 
-ヘッダー右側（メニューの左）に時計アイコンと `04:32`（等幅数字 `tabular-nums`、幅固定）。残り時間が少なくなっても色・点滅・
+ヘッダー（UI-08）の「次の相手」と⋯メニューの間の枠に時計アイコンと `04:32`（等幅数字 `tabular-nums`、幅固定）。残り時間が少なくなっても色・点滅・
 音・振動・モーダルで煽らない。スクリーンリーダーには毎秒読ませず、残り60秒（延長案内の表示時）と延長成立・終了時だけ
 `ChatAnnouncer`（polite）で知らせる。時間切れは既存の終了画面（理由「時間になりました」）で、通報・ブロック導線を維持する。
 
@@ -347,13 +347,14 @@ PRごとに `PROTOCOL_VERSION` を1つ上げる（公開前なので費用は小
 | TIMER-03 | #103 | Implement countdown UI and expiration experience | TIMER-02、I18N-01 | P0 |
 | TIMER-04 | #104 | Implement mutual-consent chat time extension | TIMER-02 | P0 |
 | TIMER-05 | #105 | Implement extension controls and confirmation animation | TIMER-03、TIMER-04、REACT-05 | P0 |
+| UI-08 | #113 | Redesign the chat header and add a Next-partner button（2026-12-13 追加） | GEO-02 | P0 |
 | QA-01 | #106 | Validate extended chat experience and update documentation | 上記すべて（I18N-03を除く）、#85 | P0 |
 
 推奨順序（手戻りの少なさで並べた。依存のないものは並行可）:
 
 1. **REACT-05 → #84**（直前のPOP Reactions作業の続き。小さく閉じられる）
 2. **MATCH-01**（プロフィールとプロトコルの土台。後続の多言語・地域が依存）
-3. **I18N-01**、**GEO-01**（並行可） → **GEO-02** → **I18N-02**（文言が出そろってから翻訳する）
+3. **I18N-01**、**GEO-01**（並行可） → **GEO-02** → **UI-08** → **I18N-02**（文言が出そろってから翻訳する。UI-08 のヘッダーに TIMER-03 の残り時間が入る）
 4. **PRESENCE-01 → PRESENCE-02**（独立しているので 2〜3 と並行可）
 5. **TIMER-01**（運営者判断を含む） → **TIMER-02** → **TIMER-03**・**TIMER-04**（並行可） → **TIMER-05**
 6. **#85**、**QA-01**

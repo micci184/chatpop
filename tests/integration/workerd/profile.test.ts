@@ -294,6 +294,7 @@ describe("profile", () => {
           av: ATTACHMENT_VERSION,
           profile: null,
           locale: null,
+          previousPartnerSessionId: null,
         });
       }
       server.serializeAttachment({ av: 2, ended: true });
@@ -331,9 +332,47 @@ describe("profile", () => {
           av: ATTACHMENT_VERSION,
           profile: { nickname: "そら" },
           locale: null,
+          previousPartnerSessionId: null,
         });
       }
       server.serializeAttachment({ av: 3, ended: true });
+      expect(readSocket(server).kind).toBe("ended");
+      server.close(1000, "done");
+    });
+  });
+
+  it("reads a v4 attachment after a deploy as one without a previous partner", async () => {
+    const stub = freshCoordinator();
+    await runInDurableObject(stub, (_instance, state) => {
+      const [, server] = Object.values(new WebSocketPair()) as [WebSocket, WebSocket];
+      state.acceptWebSocket(server, ["v4-probe"]);
+      const now = Date.now();
+      const v4 = {
+        av: 4,
+        sessionId: "A".repeat(43),
+        sessionExpiresAt: now + 60_000,
+        state: "WAITING",
+        waitingSince: now,
+        queueExpiresAt: now + 30_000,
+        matchId: null,
+        partnerSessionId: null,
+        lastMatchId: null,
+        lastPartnerSessionId: null,
+        profile: { region: "JP", subdivision: "JP-13" },
+        locale: "ja",
+        limits: emptyLimitState(),
+      };
+      server.serializeAttachment(v4);
+      const record = readSocket(server);
+      expect(record.kind).toBe("live");
+      if (record.kind === "live") {
+        expect(record.attachment).toEqual({
+          ...v4,
+          av: ATTACHMENT_VERSION,
+          previousPartnerSessionId: null,
+        });
+      }
+      server.serializeAttachment({ av: 4, ended: true });
       expect(readSocket(server).kind).toBe("ended");
       server.close(1000, "done");
     });

@@ -12,7 +12,7 @@ the block / report flows I-21.
 | View model | `src/client/features/chat/chatState.ts` | Pure reducer over protocol events (`chat.message`, `chat.ack`, `chat.typing`, `chat.ended`, `error`) and local intents (`send`, `retry`, `disconnected`, timers). |
 | Controller | `src/client/features/chat/useChatController.ts` | Owns the reducer and timers, builds client events (`chat.send`, `chat.typing`, `chat.leave`) and hands them to an injected `send(event)`. Mount one per match. |
 | Draft rules | `src/client/features/chat/draft.ts` | CRLF/CR → LF, trim, then the shared `findTextProblem` (docs/protocol.md §3) with Japanese error text. |
-| Parts | `ChatHeader`, `MessageList`, `Composer`, `ChatAnnouncer` | Top bar + end menu, conversation + scroll handling, input, screen-reader announcements. |
+| Parts | `ChatHeader`, `MessageList`, `Composer`, `ChatAnnouncer` | Top bar (partner, Next, remaining-time slot, ⋯ menu), conversation + scroll handling, input, screen-reader announcements. |
 | Dev preview | `src/client/dev/ChatPreview.tsx` | Mock server; open `/?gallery=chat` under `pnpm dev`. Text starting with `/fail` / `/rate` / `/end` is rejected with `internal_error` / `rate_limited` / `stale_match`. |
 
 Wiring (I-18): `src/client/features/session/ChatScreen.tsx` mounts `useChatController({ matchId, send })` with
@@ -33,9 +33,28 @@ transition) and renders `ChatPage`. A lost connection ends the chat: the client 
   `isComposing === false`), and a `compositionstart` / `compositionend` flag for anything that reports neither.
 - The screen-reader hint on the textarea states the active behaviour.
 
+### Header (UI-08)
+
+One row, in reading and Tab order: the partner, **Next**, the remaining-time slot (TIMER-03, #103; empty and taking
+no space until then) and the ⋯ menu. Below 480 px it takes two rows: the partner and ⋯, then Next and the time.
+
+- **Partner:** the nickname (or "匿名の相手" / "Anonymous") as the `h1`, and below it what they shared: age group,
+  the flag and the place (the subdivision's name in the viewer's language once its country's names load, otherwise
+  the country name; `other` shows "その他" / "Other" without a flag). Items not shared are left out; nickname and
+  place truncate, so Next and ⋯ stay on screen at 320 px. The old "チャット中" status line is gone: this screen exists
+  only while the chat is live, and a lost connection moves to the end screen.
+- **Flag:** an `<img>` from the pinned `flag-icons` package (`src/client/features/profile/Flag.tsx`), chosen only from
+  the fixed ISO 3166-1 list and served from this site (the CSP allows images from `'self'`; the build never inlines
+  them, `assetsInlineLimit` in `vite.config.ts`). Its `alt` is the country name in the viewer's language. Unicode flag
+  emoji are not used: Windows shows them as two letters.
+- **Next:** lime pill with the `Shuffle` icon and "次の相手" / "Next", 32 px tall inside a 44 px target; accessible
+  name "次の相手をさがす" / "Next: find a new partner" (starts with the visible label). One tap, no confirmation: the
+  client sends `chat.leave` and goes straight to the waiting screen ([client-state.md](client-state.md) "Next").
+  Disabled once "end chat" was confirmed, so one chat sends one leave.
+
 ### End menu
 
-Leave (with a confirmation dialog), block and report. Block and report open `BlockDialog` / `ReportDialog`
+Leave (with a confirmation dialog), the "show partner's reactions" switch, block and report. Block and report open `BlockDialog` / `ReportDialog`
 (I-16, see [end-and-error-screens.md](end-and-error-screens.md)); `ChatPage`'s `onBlock()` / `onReport(reason)`
 fire only after confirmation. All menu items are plain charcoal text (no
 danger color: danger text on the accent hover would be 4.39:1, below AA, see design-tokens.md).

@@ -68,8 +68,9 @@ Contents are restricted to what restoring requires; never message text, cookies,
 I-07 implements it with a Zod schema and an attachment format version (`ConnectionAttachmentSchema` in
 `src/server/durable-objects/connection.ts`); a socket whose attachment fails the schema on restore is closed with `4500`.
 Previous formats are still read after a deploy, so sockets that hibernated under the old Worker end the normal way
-(their old client gets `unsupported_version`): v3 as v4 with `locale: null` and the removed conversation `language`
-dropped from the profile; v2 (before the optional profile) with `profile: null` and `locale: null`.
+(their old client gets `unsupported_version`): v4 as v5 with `previousPartnerSessionId: null` (UI-08); v3 with
+`locale: null` and the removed conversation `language` dropped from the profile; v2 (before the optional profile)
+with `profile: null` and `locale: null`.
 
 | Field | Type | Purpose |
 |---|---|---|
@@ -85,6 +86,7 @@ dropped from the profile; v2 (before the optional profile) with `profile: null` 
 | `lastPartnerSessionId` | string \| null | Partner of `lastMatchId`, so a block or report after the partner left can still name them |
 | `profile` | object \| null | The optional top-screen profile (docs/protocol.md "Profile"), while `WAITING` only; handed to the partner in `match.found` and then dropped. Never logged. |
 | `locale` | `ja \| en \| ko \| zh-Hans \| zh-Hant` \| null | The display language from `queue.join`, while `WAITING` only: a matching hint (MATCH-01). Never sent to the partner, never logged. |
+| `previousPartnerSessionId` | string \| null | While `WAITING` after a chat: that chat's partner (`lastPartnerSessionId` at the join), avoided while anyone else is eligible (UI-08). Never sent, never logged. |
 | `limits` | object | The session's rate-limit counters and requeue cooldown (I-20): fixed-window counts, relayed-message, report and reaction times, `lastQueueExitAt`. Numbers only (never which reaction). |
 
 While `MATCHED`, the partner socket is found through the pair index (sockets with the same `matchId`), and
@@ -124,11 +126,14 @@ WebSocket, never by `sessionId`, so ending an old connection cannot touch a newe
   same session, and not separated by a block in either direction (`PairExclusion`, supplied by the DO from the
   `blocks` table once per join, I-21). Expired waiters are skipped here and removed with `queue.left{expired}` by
   `expireWaiters` (I-12).
-- **Previous partner (decided in I-21: not avoided).** Two sessions whose chat just ended can be matched again if
-  both search again and nobody else is eligible. Plan F-07 only asks for a new search, and with the MVP's few
-  concurrent users avoiding the previous partner would leave both waiting until the queue timeout instead of
-  matching. A user who does not want to meet that partner again blocks them, which excludes the pair for the
-  blocking session's lifetime. Selection stays uniformly random (CSPRNG) among the eligible waiters either way.
+- **Previous partner (UI-08: a soft preference).** A join after a chat remembers that chat's partner
+  (`previousPartnerSessionId`) while it waits. Both at the join and in `pairOverdue`, waiters are dropped from the
+  eligible set if they are the joiner's previous partner or the joiner is theirs, **unless that leaves nobody**: then
+  the two may meet again rather than both waiting until the queue timeout (I-21's reason for not avoiding them, with
+  few concurrent users). It is not a block: a user who never wants to meet that person again blocks them, which
+  excludes the pair for the blocking session's lifetime. The preference applies before the display-language one, and
+  selection stays uniformly random (CSPRNG) among what is left. The field is cleared when the connection is matched,
+  cancels, expires or closes.
 - **Answers.** An accepted `queue.join` always gets `queue.waiting` first; when a partner is found in the same step,
   both sides then get `match.found` with the same `matchId` (`crypto.randomUUID()`, never reused).
 - **Queue cap.** `queue_full` (with `LIMITS.queueFullRetryAfterMs`) applies only to a join that would have to wait

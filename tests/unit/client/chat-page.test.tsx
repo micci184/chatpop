@@ -14,8 +14,10 @@ import {
   SAFETY_STATUS_COPY,
 } from "../../../src/client/features/safety/copy";
 import type { SafetyActionStatus } from "../../../src/client/features/safety/status";
-import { ChatPage } from "../../../src/client/pages/ChatPage";
+import { LocaleProvider } from "../../../src/client/i18n/locale";
+import { ChatPage, type ChatPageProps } from "../../../src/client/pages/ChatPage";
 import { LIMITS } from "../../../src/config/limits";
+import type { Profile } from "../../../src/shared/schemas";
 import type { ClientEvent } from "../../../src/shared/types";
 
 const MATCH = "0b7c1f3e-2a4d-4c6e-8f10-123456789abc";
@@ -42,6 +44,7 @@ function Harness() {
       onRetry={controller.retry}
       onTyping={controller.setTyping}
       onLeave={controller.leave}
+      onNext={() => {}}
       onBlock={onBlock}
       onReport={onReport}
     />
@@ -103,6 +106,7 @@ describe("ChatPage: partner profile", () => {
         onRetry={() => {}}
         onTyping={() => {}}
         onLeave={() => {}}
+        onNext={() => {}}
         onBlock={() => {}}
         onReport={() => {}}
       />,
@@ -110,7 +114,14 @@ describe("ChatPage: partner profile", () => {
     const heading = screen.getByRole("heading", { level: 1 });
     expect(heading.textContent).toBe("<b>そら</b>");
     expect(heading.querySelector("b")).toBeNull();
-    expect(screen.getByText(/20代・日本/)).toBeTruthy();
+    // Age group, then the flag named by the country, then the place (the country without a subdivision).
+    const line = heading.nextElementSibling as HTMLElement;
+    expect(line.textContent).toBe("20代·日本");
+    const flag = screen.getByRole("img", { name: "日本" });
+    // From this site's own files (the build check covers "never a data: URL", see the build test).
+    expect(flag.getAttribute("src")).toBeTruthy();
+    // The "Chatting" status line is gone (UI-08).
+    expect(screen.queryByText(/チャット中/)).toBeNull();
   });
 
   it("adds the partner's subdivision in the viewer's language once its names load", async () => {
@@ -123,17 +134,135 @@ describe("ChatPage: partner profile", () => {
         onRetry={() => {}}
         onTyping={() => {}}
         onLeave={() => {}}
+        onNext={() => {}}
         onBlock={() => {}}
         onReport={() => {}}
       />,
     );
-    expect(screen.getByText(/30代・日本/)).toBeTruthy();
-    expect(await screen.findByText(/30代・日本・沖縄県/)).toBeTruthy();
+    // The country name until the subdivision names load, then the subdivision next to the flag.
+    expect(screen.getByText("日本")).toBeTruthy();
+    expect(await screen.findByText("沖縄県")).toBeTruthy();
+    expect(screen.getByRole("img", { name: "日本" })).toBeTruthy();
   });
 
   it("falls back to an anonymous heading when nothing was shared", () => {
     setup();
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("匿名の相手");
+    const heading = screen.getByRole("heading", { level: 1 });
+    expect(heading.textContent).toBe("匿名の相手");
+    expect(heading.nextElementSibling).toBeNull();
+    expect(screen.queryByRole("img")).toBeNull();
+  });
+
+  function renderPartner(partner: Profile, extra: Partial<ChatPageProps> = {}) {
+    return render(
+      <ChatPage
+        partner={partner}
+        messages={[]}
+        partnerTyping={false}
+        onSend={() => {}}
+        onRetry={() => {}}
+        onTyping={() => {}}
+        onLeave={() => {}}
+        onNext={() => {}}
+        onBlock={() => {}}
+        onReport={() => {}}
+        {...extra}
+      />,
+    );
+  }
+
+  it('shows "Other" without a flag, and a country alone without the age group', () => {
+    const { unmount } = renderPartner({ region: "other" });
+    const heading = screen.getByRole("heading", { level: 1 });
+    expect(heading.nextElementSibling?.textContent).toBe("その他");
+    expect(screen.queryByRole("img")).toBeNull();
+    unmount();
+    renderPartner({ region: "BR" });
+    expect(screen.getByRole("img", { name: "ブラジル" })).toBeTruthy();
+    expect(screen.queryByText("·")).toBeNull();
+  });
+
+  it("names the flag in the display language", () => {
+    render(
+      <LocaleProvider initial="en">
+        <ChatPage
+          partner={{ ageGroup: "50plus", region: "GB" }}
+          messages={[]}
+          partnerTyping={false}
+          onSend={() => {}}
+          onRetry={() => {}}
+          onTyping={() => {}}
+          onLeave={() => {}}
+          onNext={() => {}}
+          onBlock={() => {}}
+          onReport={() => {}}
+        />
+      </LocaleProvider>,
+    );
+    expect(screen.getByRole("img", { name: "United Kingdom" })).toBeTruthy();
+    expect(screen.getByText("50+")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Next: find a new partner" })).toBeTruthy();
+  });
+
+  it("truncates a long nickname and place without pushing Next or the menu away", () => {
+    renderPartner({
+      nickname: "とても長いニックネームとても長いニックネーム",
+      ageGroup: "20s",
+      region: "GB",
+    });
+    expect(screen.getByRole("heading", { level: 1 }).className).toContain("truncate");
+    expect(screen.getByText("イギリス").className).toContain("truncate");
+    expect(screen.getByRole("button", { name: "次の相手をさがす" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "メニュー" })).toBeTruthy();
+  });
+});
+
+describe("ChatPage: Next (UI-08)", () => {
+  it("calls onNext on one tap, with no confirmation", async () => {
+    const onNext = vi.fn();
+    render(
+      <ChatPage
+        messages={[]}
+        partnerTyping={false}
+        onSend={() => {}}
+        onRetry={() => {}}
+        onTyping={() => {}}
+        onLeave={() => {}}
+        onNext={onNext}
+        onBlock={() => {}}
+        onReport={() => {}}
+      />,
+    );
+    const next = screen.getByRole("button", { name: "次の相手をさがす" });
+    await userEvent.click(next);
+    expect(onNext).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it('is disabled once "end chat" was confirmed, so a second leave is never sent', async () => {
+    const onNext = vi.fn();
+    const onLeave = vi.fn();
+    render(
+      <ChatPage
+        messages={[]}
+        partnerTyping={false}
+        onSend={() => {}}
+        onRetry={() => {}}
+        onTyping={() => {}}
+        onLeave={onLeave}
+        onNext={onNext}
+        onBlock={() => {}}
+        onReport={() => {}}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "メニュー" }));
+    await userEvent.click(screen.getByRole("button", { name: "会話を終了する" }));
+    await userEvent.click(screen.getByRole("button", { name: "終了する" }));
+    expect(onLeave).toHaveBeenCalledTimes(1);
+    const next = screen.getByRole("button", { name: "次の相手をさがす" }) as HTMLButtonElement;
+    expect(next.disabled).toBe(true);
+    await userEvent.click(next);
+    expect(onNext).not.toHaveBeenCalled();
   });
 });
 
@@ -607,6 +736,7 @@ describe("ChatPage: report / block progress", () => {
       onRetry: vi.fn(),
       onTyping: vi.fn(),
       onLeave: vi.fn(),
+      onNext: vi.fn(),
       onBlock,
       onReport,
     };

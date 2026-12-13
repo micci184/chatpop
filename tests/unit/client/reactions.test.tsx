@@ -249,6 +249,7 @@ function renderChat(store: ReactionStore, locale: "ja" | "en" = "ja") {
         onRetry={() => {}}
         onTyping={() => {}}
         onLeave={() => {}}
+        onNext={() => {}}
         onBlock={() => {}}
         onReport={() => {}}
         reactions={store}

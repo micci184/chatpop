@@ -98,4 +98,9 @@ export default defineConfig(({ command }) => ({
     securityHeaders(),
     thirdPartyNotices(),
   ],
+  build: {
+    // The CSP allows images from 'self' only (src/server/security/headers.ts): flag SVGs (UI-08) are
+    // always emitted as files, never inlined as `data:` URLs. Other assets keep Vite's default.
+    assetsInlineLimit: (file: string) => (file.includes("/flag-icons/") ? false : undefined),
+  },
 }));

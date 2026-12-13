@@ -38,6 +38,8 @@ export interface ChatPageProps {
   onTyping: (typing: boolean) => void;
   /** The user confirmed ending the chat (`chat.leave`). */
   onLeave: () => void;
+  /** "Next" (UI-08): leave and search again at once. */
+  onNext: () => void;
   /** The user confirmed blocking the partner in the block dialog (`chat.block`, wired by I-21). */
   onBlock: () => void;
   /** The user submitted the report dialog with a reason (`chat.report`, wired by I-21). */
@@ -105,6 +107,7 @@ export function ChatPage({
   onRetry,
   onTyping,
   onLeave,
+  onNext,
   onBlock,
   onReport,
   reportStatus = "available",
@@ -116,6 +119,8 @@ export function ChatPage({
   const keyboardViewport = useKeyboardViewport();
   const [blockOpen, setBlockOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  // "End chat" was confirmed: its `chat.leave` is on the way, so Next must not send a second one.
+  const [leaving, setLeaving] = useState(false);
 
   return (
     <div
@@ -134,7 +139,12 @@ export function ChatPage({
       <main className="flex h-full w-full max-w-content flex-col bg-surface pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] sm:border-x-2 sm:border-accent">
         <ChatHeader
           partner={partner}
-          onLeave={onLeave}
+          onLeave={() => {
+            setLeaving(true);
+            onLeave();
+          }}
+          onNext={onNext}
+          nextDisabled={leaving}
           onBlock={() => setBlockOpen(true)}
           onReport={() => setReportOpen(true)}
           blockStatus={blockStatus}

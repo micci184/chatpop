@@ -57,7 +57,7 @@ export function parseConnectRequest(request: Request): Session | null {
 }
 
 /** Attachment format version; bump it when the shape changes so old sockets are recognised on restore. */
-export const ATTACHMENT_VERSION = 4;
+export const ATTACHMENT_VERSION = 5;
 
 /**
  * Everything the DO knows about one connection, stored with `serializeAttachment` on every change so it
@@ -87,6 +87,11 @@ export const ConnectionAttachmentSchema = z.strictObject({
   profile: ProfileSchema.nullable(),
   /** The display language reported with `queue.join`, while `WAITING` only: a matching hint (MATCH-01). */
   locale: MatchLocaleSchema.nullable(),
+  /**
+   * The partner of the chat before this queue entry, while `WAITING` only: paired again only if nobody
+   * else is eligible (UI-08).
+   */
+  previousPartnerSessionId: SessionIdSchema.nullable(),
   /** The session's rate-limit counters and requeue cooldown (I-20). */
   limits: SessionLimitStateSchema,
 });
@@ -98,14 +103,23 @@ export type ConnectionAttachment = z.infer<typeof ConnectionAttachmentSchema>;
  * are read as the current format instead of being closed with `4500`, so they end the normal way (their
  * old client gets `unsupported_version` and reloads).
  *
+ * - v4: no `previousPartnerSessionId` (UI-08).
  * - v3: no `locale`, and the profile may still hold the removed conversation `language` (MATCH-01),
  *   which is dropped.
  * - v2: no `profile` and no `locale`.
  */
+const AttachmentV4Schema = ConnectionAttachmentSchema.omit({
+  av: true,
+  previousPartnerSessionId: true,
+}).extend({
+  av: z.literal(4),
+});
+
 const AttachmentV3Schema = ConnectionAttachmentSchema.omit({
   av: true,
   profile: true,
   locale: true,
+  previousPartnerSessionId: true,
 }).extend({
   av: z.literal(3),
   profile: ProfileObjectSchema.extend({ language: z.string().optional() }).nullable(),
@@ -115,19 +129,25 @@ const AttachmentV2Schema = ConnectionAttachmentSchema.omit({
   av: true,
   profile: true,
   locale: true,
+  previousPartnerSessionId: true,
 }).extend({
   av: z.literal(2),
 });
 
 function isEndedLegacy(raw: unknown): boolean {
   return z
-    .strictObject({ av: z.union([z.literal(2), z.literal(3)]), ended: z.literal(true) })
+    .strictObject({
+      av: z.union([z.literal(2), z.literal(3), z.literal(4)]),
+      ended: z.literal(true),
+    })
     .safeParse(raw).success;
 }
 
 function upgradeAttachment(raw: unknown): ConnectionAttachment | null {
   const current = ConnectionAttachmentSchema.safeParse(raw);
   if (current.success) return current.data;
+  const v4 = AttachmentV4Schema.safeParse(raw);
+  if (v4.success) return { ...v4.data, av: ATTACHMENT_VERSION, previousPartnerSessionId: null };
   const v3 = AttachmentV3Schema.safeParse(raw);
   if (v3.success) {
     const { profile, ...rest } = v3.data;
@@ -136,10 +156,24 @@ function upgradeAttachment(raw: unknown): ConnectionAttachment | null {
       const { language: _dropped, ...fields } = profile;
       kept = fields;
     }
-    return { ...rest, av: ATTACHMENT_VERSION, profile: kept, locale: null };
+    return {
+      ...rest,
+      av: ATTACHMENT_VERSION,
+      profile: kept,
+      locale: null,
+      previousPartnerSessionId: null,
+    };
   }
   const v2 = AttachmentV2Schema.safeParse(raw);
-  return v2.success ? { ...v2.data, av: ATTACHMENT_VERSION, profile: null, locale: null } : null;
+  return v2.success
+    ? {
+        ...v2.data,
+        av: ATTACHMENT_VERSION,
+        profile: null,
+        locale: null,
+        previousPartnerSessionId: null,
+      }
+    : null;
 }
 
 /**
@@ -160,6 +194,7 @@ export function newAttachment(session: Session, limits = emptyLimitState()): Con
     lastPartnerSessionId: null,
     profile: null,
     locale: null,
+    previousPartnerSessionId: null,
     limits,
   };
 }

@@ -55,6 +55,7 @@ function renderFlow(flow: ChatFlow, verification: LandingPageProps["verification
           safety={state.safety}
           onBlock={flow.block}
           onReport={flow.report}
+          onNext={flow.next}
         />
       );
     case "ended":

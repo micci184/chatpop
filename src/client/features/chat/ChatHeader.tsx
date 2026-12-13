@@ -1,9 +1,12 @@
+import { Shuffle } from "lucide-react";
+import type { ReactNode } from "react";
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import type { Profile } from "../../../shared/schemas";
 import { Button, Dialog } from "../../components";
 import { type Locale, type Localized, useCopy, useLocale } from "../../i18n/locale";
 import { cx } from "../../lib/cx";
-import { profileSummary } from "../profile/labels";
+import { Flag } from "../profile/Flag";
+import { ageGroupLabel, placeName } from "../profile/labels";
 import { useSubdivisionNames } from "../profile/subdivisions";
 import { REACTION_COPY } from "../reactions/copy";
 import type { ReactionStore } from "../reactions/store";
@@ -15,6 +18,12 @@ export interface ChatHeaderProps {
   partner?: Profile | undefined;
   /** Confirmed "end chat" (sends `chat.leave`). */
   onLeave: () => void;
+  /** "Next" (UI-08): leave and search again at once, no confirmation. */
+  onNext: () => void;
+  /** Disables Next, e.g. after "end chat" was confirmed and its `chat.leave` is on its way. */
+  nextDisabled?: boolean | undefined;
+  /** The remaining-time slot (TIMER-03, #103); empty and taking no space until then. */
+  time?: ReactNode;
   /** Block entry: the chat screen opens the block confirmation (`BlockDialog`). */
   onBlock: () => void;
   /** Report entry: the chat screen opens the report form (`ReportDialog`). */
@@ -29,7 +38,9 @@ export interface ChatHeaderProps {
 
 export const HEADER_COPY: Localized<{
   anonymous: string;
-  live: string;
+  next: string;
+  /** Next's accessible name; starts with the visible `next` (WCAG 2.5.3 Label in Name). */
+  nextLabel: string;
   menu: string;
   leave: string;
   block: string;
@@ -43,7 +54,8 @@ export const HEADER_COPY: Localized<{
 }> = {
   ja: {
     anonymous: "匿名の相手",
-    live: "チャット中",
+    next: "次の相手",
+    nextLabel: "次の相手をさがす",
     menu: "メニュー",
     leave: "会話を終了する",
     block: "この相手をブロック",
@@ -57,7 +69,8 @@ export const HEADER_COPY: Localized<{
   },
   en: {
     anonymous: "Anonymous",
-    live: "Chatting",
+    next: "Next",
+    nextLabel: "Next: find a new partner",
     menu: "Menu",
     leave: "End chat",
     block: "Block this person",
@@ -80,12 +93,17 @@ const itemClass = cx(
 );
 
 /**
- * Top bar: the anonymous partner and the end menu. The menu is a disclosure (button +
- * list of buttons) rather than an ARIA `menu`, so Tab / Enter / Escape work without extra roles.
+ * Top bar (UI-08): the partner, Next, the remaining time (#103) and the ⋯ menu (end chat, reaction
+ * display, block, report), in that reading and Tab order. One row where it fits; below 480 px two:
+ * partner and ⋯, then Next and the time. The menu is a disclosure (button + list of buttons) rather
+ * than an ARIA `menu`, so Tab / Enter / Escape work without extra roles.
  */
 export function ChatHeader({
   partner = {},
   onLeave,
+  onNext,
+  nextDisabled = false,
+  time,
   onBlock,
   onReport,
   blockStatus = "available",
@@ -95,7 +113,8 @@ export function ChatHeader({
   const copy = useCopy(HEADER_COPY);
   const { locale } = useLocale();
   const subdivisionName = useSubdivisionName(partner, locale);
-  const summary = profileSummary(partner, locale, subdivisionName);
+  const age = partner.ageGroup && ageGroupLabel(partner.ageGroup, locale);
+  const place = placeName(partner, locale, subdivisionName);
   const canBlock = canStartSafetyAction(blockStatus);
   const canReport = canStartSafetyAction(reportStatus);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -142,23 +161,55 @@ export function ChatHeader({
   };
 
   return (
-    <header className="relative z-10 flex items-center gap-3 bg-surface px-5 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2">
-      <div className="flex min-w-0 flex-1 flex-col">
+    <header
+      className={cx(
+        "relative z-10 grid items-center gap-x-2 bg-surface px-4 pt-[max(0.25rem,env(safe-area-inset-top))] pb-1",
+        "grid-cols-[minmax(0,1fr)_auto] [grid-template-areas:'partner_menu'_'actions_actions']",
+        "min-[480px]:grid-cols-[minmax(0,1fr)_auto_auto] min-[480px]:[grid-template-areas:'partner_actions_menu']",
+      )}
+    >
+      <div className="flex min-w-0 flex-col [grid-area:partner]">
         {/* The partner's nickname (plain text) or "anonymous". */}
         <h1 className="truncate text-lead font-bold text-text">
           {partner.nickname ?? copy.anonymous}
         </h1>
-        {/* Connection state (this screen exists only while the chat is live) and what they shared. */}
-        <p className="flex min-w-0 items-center gap-2 text-body text-muted">
+        {/* What they shared: age group, then the flag (named by the country) and the place. */}
+        {(age || place) && (
+          <p className="flex min-w-0 items-center gap-1.5 text-body text-muted">
+            {age && <span className="shrink-0">{age}</span>}
+            {age && place && <span aria-hidden="true">·</span>}
+            {place && (
+              <>
+                <Flag region={partner.region} locale={locale} />
+                <span className="truncate">{place}</span>
+              </>
+            )}
+          </p>
+        )}
+      </div>
+
+      <div className="flex items-center gap-2 [grid-area:actions]">
+        <button
+          type="button"
+          disabled={nextDisabled}
+          onClick={onNext}
+          className="group tap-target -ml-1 grid cursor-pointer place-items-center rounded-pill disabled:cursor-not-allowed min-[480px]:ml-0"
+        >
+          {/* Looks 32 px tall; the button around it is the 44 px target. */}
           <span
-            aria-hidden="true"
-            className="size-2.5 shrink-0 rounded-pill bg-brand ring-2 ring-primary/15"
-          />
-          <span className="truncate">
-            {copy.live}
-            {summary && ` · ${summary}`}
+            className={cx(
+              "inline-flex h-8 items-center gap-1.5 rounded-pill bg-brand px-3 text-body font-bold text-on-brand",
+              "transition-[filter] ease-standard duration-fast group-hover:brightness-95",
+              "group-disabled:opacity-50 group-disabled:group-hover:brightness-100",
+            )}
+          >
+            <Shuffle aria-hidden="true" focusable="false" className="size-4" strokeWidth={2.5} />
+            {/* One text for the accessible name, which starts with the visible label. */}
+            <span aria-hidden="true">{copy.next}</span>
+            <span className="sr-only">{copy.nextLabel}</span>
           </span>
-        </p>
+        </button>
+        {time}
       </div>
 
       <button
@@ -169,7 +220,7 @@ export function ChatHeader({
         aria-controls={menuId}
         onClick={() => setMenuOpen((open) => !open)}
         className={cx(
-          "tap-target grid place-items-center rounded-pill text-primary",
+          "tap-target grid place-items-center rounded-pill text-primary [grid-area:menu]",
           "cursor-pointer transition-colors ease-standard duration-fast hover:bg-accent",
           menuOpen && "bg-accent",
         )}

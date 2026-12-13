@@ -143,7 +143,8 @@ publication approval. During a stop, prefer redeploying stopped (deploy skill §
 data and applied migrations do not roll back.
 
 Rolling back across a change that adds a field to the stored per-session limit state (for example `reactions`,
-added with POP Reactions) closes every connected socket: the older Worker's strict schema refuses the new field, so
+added with POP Reactions) or to the connection attachment (for example `previousPartnerSessionId`, attachment v5,
+UI-08) closes every connected socket: the older Worker's strict schema refuses the new field, so
 it treats those connection attachments as broken (`internal_error`, 4500) and discards the saved limit rows (they
 start empty again). Users reconnect and start over; plan such a rollback for a quiet time, or redeploy forward.
 
