@@ -94,7 +94,7 @@ function ArrowIcon() {
 /**
  * Display-language switch, top right: the current language's name and a chevron, with the native select
  * laid over them (transparent), so the control is exactly as wide as the name shown and still opens the
- * platform's own picker. The focus ring is drawn around the visible part.
+ * platform's own picker. The focus ring (2 px) is drawn around the visible part.
  */
 function LocaleSwitch() {
   const { locale, setLocale } = useLocale();
@@ -106,9 +106,11 @@ function LocaleSwitch() {
     <nav aria-label={copy.displayLanguage}>
       <label
         className={cx(
-          "tap-target relative inline-flex cursor-pointer items-center justify-center gap-1 rounded-pill px-3",
+          // The visible box is a compact 32 px pill; the transparent select reaches 6 px beyond it on
+          // each side, so the tap target is still 44 px tall.
+          "relative inline-flex h-8 cursor-pointer items-center justify-center gap-1 rounded-pill px-2.5",
           "text-body font-bold text-text transition-colors ease-standard duration-fast hover:bg-accent",
-          "has-[select:focus-visible]:outline-3 has-[select:focus-visible]:outline-offset-2 has-[select:focus-visible]:outline-focus has-[select:focus-visible]:outline-solid",
+          "has-[select:focus-visible]:outline-2 has-[select:focus-visible]:outline-offset-1 has-[select:focus-visible]:outline-focus has-[select:focus-visible]:outline-solid",
         )}
       >
         <span className="sr-only">{copy.displayLanguage}</span>
@@ -122,7 +124,7 @@ function LocaleSwitch() {
             const next = event.target.value;
             if (isLocale(next)) setLocale(next);
           }}
-          className="absolute inset-0 size-full cursor-pointer appearance-none opacity-0 focus-visible:outline-none"
+          className="absolute -inset-x-1 -inset-y-1.5 cursor-pointer appearance-none opacity-0 focus-visible:outline-none"
         >
           {LOCALES.map((option) => (
             <option key={option} value={option} lang={option}>

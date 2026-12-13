@@ -53,8 +53,9 @@ The Acid Green screens were checked again after the renewal (#70–#73, #80):
   and the legal page title now use `text-balance` with phrase-aware breaking; the legal title is smaller below the
   `sm` breakpoint).
 - Display-language switch: the native select is laid transparently over the visible language name and chevron, so
-  it keeps the platform picker, its accessible name ("表示言語" etc., sr-only label) and its 44 px tap target, while
-  the visible box is only as wide as the current name; the focus ring is drawn around that visible box
+  it keeps the platform picker, its accessible name ("表示言語" etc., sr-only label) and a 44 px tall tap target
+  (the select reaches beyond the box), while the visible box is a compact 32 px pill as wide as the current name; the
+  2 px focus ring is drawn around that visible box
   (`has-[select:focus-visible]`). The decorative `Languages` icon was removed.
 - Online count (PRESENCE-02): plain text in a small pill under the tagline (number in `text` bold, the rest in
   `muted`, both on `surface`); the Brand dot is decorative (`aria-hidden`), so the meaning never depends on color. It is not a live
