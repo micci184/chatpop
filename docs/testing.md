@@ -10,6 +10,7 @@ How chatpop is tested, and what each suite is responsible for (I-23). All suites
 | Integration: Workers | `pnpm test:integration` | workerd (Workers Vitest integration) | Worker routes and the Coordinator Durable Object over real WebSockets: matching races, relay isolation, malformed frames, lifecycle, expiry via `runDurableObjectAlarm`, rate limits, block / report, hibernation restore, capacity at `maxConnections`, full-lifecycle privacy and log audit (I-24) |
 | Integration: routing | `pnpm test:integration` | Node + local workerd | The Static Assets router (SPA fallback vs. Worker-first paths), headers of a production build |
 | End-to-end | `pnpm test:e2e` | Playwright + Chromium against `vite` dev | Real browsers through the real SPA, Worker and Durable Object |
+| End-to-end, Safari's engine (opt-in) | `pnpm test:e2e:webkit` | Playwright + WebKit against `vite` dev | The same specs in WebKit; local only, not in CI (once: `pnpm exec playwright install webkit`) |
 | Local load (opt-in) | `pnpm test:load` | Playwright runner + Node WebSockets against `vite` dev | Capacity, pairing and relay with latency percentiles; loopback only, never in CI (docs/operations.md §2) |
 
 `pnpm test` runs every Vitest suite; the E2E suite is separate because it needs a browser, and the load run is
@@ -28,6 +29,13 @@ variables only from `.dev.vars` when that file exists (the environment is used o
 would sign sessions with another secret than the fixtures. `playwright.config.ts` therefore refuses to start
 while `.dev.vars` exists (or `.env` defines `SESSION_SECRET` / `TURNSTILE_SECRET_KEY`) and says so; move the file
 aside for the run. Traces of failed tests are kept (`test-results/`) and uploaded by CI as an artifact.
+
+**WebKit** (`pnpm test:e2e:webkit`, the `webkit` project in `playwright.config.ts`) runs the same specs in Safari's
+engine. Two differences are handled in `tests/e2e/fixtures.ts`, and only there: WebKit refuses a `Secure` cookie from
+`Set-Cookie` on `http://localhost` (refusing one from a fulfilled response even crashes its network process), so the
+session cookie is stored through Playwright instead of the fulfilled header; and, like Safari's default setting, Tab
+stops only on text fields, so keyboard tests press `tabKey(page)` (Option+Tab in WebKit). The long-session memory
+measurement uses the Chrome DevTools Protocol and runs in Chromium only.
 
 Every user is its own browser context, i.e. its own cookie jar and anonymous session, so a test with several
 users is several independent browsers. Tests run one at a time: they share the single Matching Coordinator, and

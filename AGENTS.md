@@ -22,6 +22,7 @@ WebSocket Hibernation) with a React / TypeScript / Vite client. Nonprofit, no ad
 | Component tests only (happy-dom) | `pnpm test:client` |
 | Integration tests only (workerd: routing, Worker, Durable Objects) | `pnpm test:integration` |
 | End-to-end tests (Playwright, real browsers against `vite` dev; once: `pnpm exec playwright install chromium`) | `pnpm test:e2e` |
+| The same E2E tests in WebKit, Safari's engine (opt-in, not in CI; once: `pnpm exec playwright install webkit`) | `pnpm test:e2e:webkit` |
 | Local load run (opt-in, loopback only, not in CI; see `docs/operations.md`) | `pnpm test:load` |
 | Lint (Biome; `pnpm lint:fix` to apply safe fixes) | `pnpm lint` |
 | Format / check formatting | `pnpm format` / `pnpm format:check` |

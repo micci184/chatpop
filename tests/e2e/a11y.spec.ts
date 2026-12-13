@@ -2,7 +2,7 @@ import { createRequire } from "node:module";
 import type { Page } from "@playwright/test";
 import { ENDED_COPY } from "../../src/client/features/ended/endedView";
 import { WAITING_COPY } from "../../src/client/features/matching/copy";
-import { expect, test } from "./fixtures";
+import { expect, tabKey, test } from "./fixtures";
 
 // Accessibility in a real browser (#74, WCAG 2.2 AA as the target). The component tests run axe in
 // happy-dom, which cannot compute colors or layout; here every screen is checked in Chromium, including
@@ -57,7 +57,7 @@ async function setTextScale(page: Page, percent: number): Promise<void> {
 async function expectVisibleFocus(page: Page, label: string, steps: number): Promise<void> {
   const seen: string[] = [];
   for (let i = 0; i < steps; i++) {
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(tabKey(page));
     const focus = await page.evaluate(() => {
       const el = document.activeElement as HTMLElement | null;
       if (!el || el === document.body) return null;

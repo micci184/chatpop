@@ -6,7 +6,7 @@ import {
   type Page,
 } from "@playwright/test";
 import { LIMITS } from "../../src/config/limits";
-import { serializeSessionCookie } from "../../src/server/session/cookie";
+import { SESSION_COOKIE_NAME, serializeSessionCookie } from "../../src/server/session/cookie";
 import { createSessionToken } from "../../src/server/session/token";
 import { PROTOCOL_VERSION } from "../../src/shared/protocol/constants";
 import { TURNSTILE_DUMMY_TOKEN, TURNSTILE_ORIGIN } from "../../src/shared/turnstile";
@@ -78,16 +78,37 @@ async function isolate(context: BrowserContext, blocked: string[]): Promise<void
     const request = route.request();
     if (request.method() !== "POST") return route.continue();
     expect(request.postDataJSON()).toEqual({ turnstileToken: TURNSTILE_DUMMY_TOKEN });
-    // Signed exactly as the Worker signs it, and set through the same `Set-Cookie` header.
+    // Signed exactly as the Worker signs it, and set through the same `Set-Cookie` header (Chromium).
     const { token, session } = await createSessionToken(
       E2E_SESSION_SECRET,
       Date.now(),
       LIMITS.sessionTtlMs,
     );
+    // Playwright's WebKit refuses a `Secure` cookie from `Set-Cookie` on http://localhost, and refusing one
+    // from a fulfilled response crashes its network process. There the same cookie is stored through
+    // Playwright instead (the deployed site is HTTPS, where Safari keeps the header's cookie); everything
+    // after this request stays real.
+    const webkit = context.browser()?.browserType().name() === "webkit";
+    if (webkit) {
+      await context.addCookies([
+        {
+          name: SESSION_COOKIE_NAME,
+          value: token,
+          url: `${E2E_BASE_URL}/`,
+          secure: true,
+          httpOnly: true,
+          sameSite: "Strict",
+          expires: Math.floor(session.expiresAt / 1000),
+        },
+      ]);
+    }
     return route.fulfill({
       status: 201,
       contentType: "application/json",
-      headers: { "Set-Cookie": serializeSessionCookie(token), "Cache-Control": "no-store" },
+      headers: {
+        ...(webkit ? {} : { "Set-Cookie": serializeSessionCookie(token) }),
+        "Cache-Control": "no-store",
+      },
       body: JSON.stringify({ v: PROTOCOL_VERSION, sessionExpiresAt: session.expiresAt }),
     });
   });
@@ -158,6 +179,15 @@ export class User {
   async expectEnded(title: string): Promise<void> {
     await expect(this.heading()).toHaveText(title);
   }
+}
+
+/**
+ * The key that moves focus to the next element of any kind. WebKit, like Safari's default setting, stops
+ * only on text fields with Tab; Option+Tab (Alt) reaches buttons and links too.
+ */
+export function tabKey(page: Page, options: { back?: boolean } = {}): string {
+  const webkit = page.context().browser()?.browserType().name() === "webkit";
+  return `${options.back ? "Shift+" : ""}${webkit ? "Alt+" : ""}Tab`;
 }
 
 export const test = base.extend<{

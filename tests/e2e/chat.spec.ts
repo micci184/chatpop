@@ -5,7 +5,7 @@ import {
   REPORT_COPY,
   REPORT_REASON_LABELS,
 } from "../../src/client/features/safety/copy";
-import { expect, test, type User } from "./fixtures";
+import { expect, tabKey, test, type User } from "./fixtures";
 
 // Main flows between independent browsers (I-23): match, plain-text chat, every user-visible way a
 // chat ends, block / report, takeover by another tab. Each user is its own browser context, i.e. its
@@ -113,10 +113,10 @@ test("Next ends the chat for both and the Next side finds a new partner, by keyb
 
   // Keyboard path (UI-08): the first Tab stop on the chat screen is Next; Enter, no confirmation.
   await a.composer.click();
-  await a.page.keyboard.press("Shift+Tab");
+  await a.page.keyboard.press(tabKey(a.page, { back: true }));
   const next = a.page.getByRole("button", { name: "次の相手をさがす" });
   for (let i = 0; i < 10 && !(await next.evaluate((el) => el === document.activeElement)); i++) {
-    await a.page.keyboard.press("Shift+Tab");
+    await a.page.keyboard.press(tabKey(a.page, { back: true }));
   }
   await expect(next).toBeFocused();
   await a.page.keyboard.press("Enter");
