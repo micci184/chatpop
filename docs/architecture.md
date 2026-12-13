@@ -217,6 +217,16 @@ count, and a refusal echoes the `clientReactionId`. The partner receives a fresh
 `clientReactionId`. Reactions are not logged, not kept in the chat, and add no storage writes, alarms or outbound
 requests. Client controls and animations: #83; design: [pop-reactions-plan.md](pop-reactions-plan.md).
 
+On the client, one store per match (`src/client/features/reactions/store.ts`) holds what is on screen, outside React
+state: a reaction is drawn only on the server's answer (`chat.reacted` for the sender, `chat.reaction` for the
+partner), each event once (bounded memory of seen ids), at most `reactionMaxConcurrent` at once (the rest are
+dropped, never queued), each removed on `animationend` or a fallback timer. The buttons wait for the same limit as
+the server (`aria-disabled` with a visible reason, also after `rate_limited`), never block messages, and keep focus
+in the composer. `chat.ended` for the match, unmounting or turning received reactions off removes every node and
+timer. Validation (#85): `tests/e2e/reactions.spec.ts` in two browsers, `tests/integration/workerd/reaction.test.ts`
+(limits across tabs, reconnects, hibernation; flooding closes with `4008`; no reaction after `chat.ended`) and the
+local load run (docs/operations.md §2).
+
 ### Expiry and cleanup (I-12)
 
 A Durable Object has exactly one alarm, so every deadline is multiplexed into it. `src/server/matching/expiry.ts`

@@ -53,6 +53,12 @@ third user still matches; a second tab taking the session over; six simultaneous
 every pair hearing only itself; malformed and forged frames from another browser (binary, non-JSON, unknown event,
 wrong state, guessed match id, client-chosen destination, wrong version → `4000`) leaving a running pair untouched.
 
+POP Reactions (`tests/e2e/reactions.spec.ts`, #85): all five kinds both ways, drawn once on each side; rapid
+tapping (one sent, visible wait reason, messages unaffected); both sides at once never above the concurrency cap;
+scrolling, typing and focus unaffected; cleanup when the chat ends; received reactions off; Reduced Motion; English;
+320 / 375 / 390 / 768 / 1440 px; and a long session whose DOM nodes, listeners and heap stay flat (measured with the
+Chrome DevTools Protocol, printed as `[REACT-04]`). Set `REACTION_SCREENSHOTS_DIR` to save a screenshot per width.
+
 ## Writing deterministic tests
 
 - No real-time sleeps where a clock can be injected (`now` parameters in pure code) or the alarm can be run

@@ -307,4 +307,85 @@ describe("POP reactions", () => {
     await settle();
     expect(c.frames).toEqual([]);
   });
+
+  it("keeps the limit across a hibernation restore and a full disconnect (REACT-04)", async () => {
+    const stub = freshCoordinator();
+    const [a, b, c] = [await connect(stub), await connect(stub), await connect(stub)];
+    const matchId = await pair(a, b);
+    await setLimits(stub, {
+      requeueCooldownMs: 0,
+      reactionMinIntervalMs: 0,
+      reactionRate: { count: 1, windowMs: 60_000 },
+    });
+    react(a, matchId, "laugh");
+    expect((await a.next()).type).toBe("chat.reacted");
+    expect((await b.next()).type).toBe("chat.reaction");
+
+    // Hibernation: memory is rebuilt from the attachments; the accepted time comes back with them.
+    await runInDurableObject(stub, (instance: MatchingCoordinator) => {
+      instance.restoreConnections();
+    });
+    react(a, matchId, "celebrate");
+    expect(await a.next()).toMatchObject({ code: "rate_limited", rejected: "chat.react" });
+
+    // A full disconnect: the limit state waits in DO storage and the next connection picks it up.
+    await a.close();
+    expect(await b.next()).toMatchObject({ type: "chat.ended", reason: "partner_disconnected" });
+    const a2 = await connect(stub, a.session);
+    const matchId2 = await pair(a2, c);
+    react(a2, matchId2, "pop");
+    expect(await a2.next()).toMatchObject({ code: "rate_limited", rejected: "chat.react" });
+    await settle();
+    expect(c.frames).toEqual([]);
+  });
+
+  it("closes a client that keeps sending refused reactions with policy_violation / 4008", async () => {
+    const stub = freshCoordinator();
+    const [a, b] = [await connect(stub), await connect(stub)];
+    const matchId = await pair(a, b);
+    await setLimits(stub, {
+      reactionMinIntervalMs: 60_000,
+      reactionIntervalToleranceMs: 0,
+      violationRate: { count: 3, windowMs: 60_000 },
+    });
+    react(a, matchId, "good");
+    expect((await a.next()).type).toBe("chat.reacted");
+    expect((await b.next()).type).toBe("chat.reaction");
+    // A modified client ignoring the limit: every refusal counts as a violation.
+    for (let i = 0; i < 10; i++) react(a, matchId, REACTIONS[i % REACTIONS.length]);
+    expect((await a.closed).code).toBe(CloseCode.policyViolation);
+    // The partner only learns that the chat ended; none of the refused reactions reached it.
+    const seen: ServerEvent[] = [];
+    for (;;) {
+      const event = await b.next().catch(() => null);
+      if (!event) break;
+      seen.push(event);
+    }
+    expect(seen.map((event) => event.type)).toEqual(["chat.ended"]);
+  });
+
+  it("never relays a reaction after chat.ended when it crosses the partner's leave", async () => {
+    const stub = freshCoordinator();
+    const [a, b] = [await connect(stub), await connect(stub)];
+    const matchId = await pair(a, b);
+    // Sent back to back: whichever is handled first decides; a reaction never follows chat.ended.
+    b.send(JSON.stringify({ v: 8, type: "chat.leave", matchId }));
+    react(a, matchId, "heart");
+    expect(await b.next()).toMatchObject({ type: "chat.ended", reason: "left" });
+    expect(await a.next()).toMatchObject({ type: "chat.ended", reason: "partner_left" });
+    expect(await a.next()).toMatchObject({ code: "stale_match", rejected: "chat.react" });
+    await settle();
+    expect(a.frames).toEqual([]);
+    expect(b.frames).toEqual([]);
+
+    // The other order: the reaction is relayed first, then the chat ends.
+    const [c, d] = [await connect(stub), await connect(stub)];
+    const matchId2 = await pair(c, d);
+    react(c, matchId2, "pop");
+    d.send(JSON.stringify({ v: 8, type: "chat.leave", matchId: matchId2 }));
+    expect((await d.next()).type).toBe("chat.reaction");
+    expect(await d.next()).toMatchObject({ type: "chat.ended", reason: "left" });
+    expect((await c.next()).type).toBe("chat.reacted");
+    expect(await c.next()).toMatchObject({ type: "chat.ended", reason: "partner_left" });
+  });
 });
