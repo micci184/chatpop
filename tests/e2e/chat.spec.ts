@@ -193,3 +193,44 @@ test("opening chatpop in another tab of the same browser takes the session over"
   expect(ready).toBe("session.ready");
   await expect(a.heading()).toHaveText(ERROR_COPY.replaced.title);
 });
+
+test("users whose browsers are in Korean and Traditional Chinese chat in their own languages", async ({
+  newUser,
+}) => {
+  const a = await newUser("minji", { locale: "ko-KR" });
+  const b = await newUser("weiting", { locale: "zh-TW" });
+
+  // The first visit follows the browser's language (I18N-01), with every shipped locale (I18N-02).
+  await a.page.goto("/");
+  await expect(a.page.locator("html")).toHaveAttribute("lang", "ko");
+  await a.page.getByLabel("닉네임").fill("민지");
+  await a.page.getByLabel("국가·지역").selectOption("KR");
+  const korean = a.page.getByRole("combobox", { name: "시·도" });
+  await expect(korean).toBeEnabled();
+  await korean.selectOption("KR-11");
+  await a.page.getByRole("button", { name: "시작하기" }).click();
+  await expect(a.heading()).toHaveText("누군가를 찾고 있어요");
+
+  await b.page.goto("/");
+  await expect(b.page.locator("html")).toHaveAttribute("lang", "zh-Hant");
+  await b.page.getByRole("button", { name: "開始" }).click();
+
+  const aComposer = a.page.getByRole("textbox", { name: "메시지" });
+  const bComposer = b.page.getByRole("textbox", { name: "訊息" });
+  await expect(aComposer).toBeVisible();
+  await expect(bComposer).toBeVisible();
+  // b reads a's profile in Traditional Chinese: the flag named 南韓 / 韓國 and Seoul as 首爾.
+  await expect(b.heading()).toHaveText("민지");
+  await expect(b.page.getByText("首爾")).toBeVisible();
+  await expect(a.heading()).toHaveText("익명의 상대");
+
+  await aComposer.fill("안녕하세요");
+  await a.page.getByRole("button", { name: "보내기", exact: true }).click();
+  await expect(
+    b.page.getByRole("region", { name: "聊天內容" }).locator("p", { hasText: "안녕하세요" }),
+  ).toBeVisible();
+
+  await b.page.getByRole("button", { name: "下一位：尋找新的聊天對象" }).click();
+  await expect(b.heading()).toHaveText("正在尋找聊天對象…");
+  await expect(a.heading()).toHaveText("상대가 대화를 종료했습니다");
+});

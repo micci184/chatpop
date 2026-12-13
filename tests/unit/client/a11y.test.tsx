@@ -431,10 +431,8 @@ describe("keyboard operation", () => {
   it("landing: language, profile fields, start, then the footer links, in reading order", async () => {
     const user = userEvent.setup();
     render(<LandingPage onStart={noop} />);
-    for (const name of ["日本語", "English"]) {
-      await tab(user);
-      expect(document.activeElement).toBe(screen.getByRole("button", { name }));
-    }
+    await tab(user);
+    expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "表示言語" }));
     for (const name of ["ニックネーム", "年代", "国・地域"]) {
       await tab(user);
       expect(document.activeElement).toBe(screen.getByLabelText(name));

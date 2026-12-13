@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -7,11 +7,14 @@ import { MessageList } from "../../../src/client/features/chat/MessageList";
 import { ENDED_ACTIONS, ENDED_COPY } from "../../../src/client/features/ended/endedView";
 import { APP_ERROR_COPY, ERROR_HOME_LABEL } from "../../../src/client/features/errors/errorView";
 import { WAITING_COPY } from "../../../src/client/features/matching/copy";
+import { BlockDialog } from "../../../src/client/features/safety/BlockDialog";
 import { REPORT_COPY } from "../../../src/client/features/safety/copy";
 import { ReportDialog } from "../../../src/client/features/safety/ReportDialog";
 import { LocaleProvider } from "../../../src/client/i18n/locale";
+import { ChatPage } from "../../../src/client/pages/ChatPage";
 import { EndedPage } from "../../../src/client/pages/EndedPage";
 import { ErrorPage } from "../../../src/client/pages/ErrorPage";
+import { LandingPage } from "../../../src/client/pages/LandingPage";
 import { WaitingPage } from "../../../src/client/pages/WaitingPage";
 
 afterEach(cleanup);
@@ -91,5 +94,109 @@ describe("screens in English", () => {
     expect(screen.getByText("They're typing…")).toBeTruthy();
     expect(screen.getByText(/^Don't share your name/)).toBeTruthy();
     expect(document.body.textContent).not.toMatch(JAPANESE);
+  });
+});
+
+// I18N-02: every screen complete in Korean, Simplified and Traditional Chinese, with nothing falling
+// back to Japanese (kana) or English (Latin words other than the brand, keys and reaction names).
+const KANA = /[぀-ヿ]/u;
+const LATIN_ALLOWED = new Set([
+  "chatpop",
+  "ID",
+  "Enter",
+  "Shift",
+  "Good",
+  "Heart",
+  "Laugh",
+  "Celebrate",
+  "POP",
+]);
+
+function expectNoFallback(text: string) {
+  expect(text.match(new RegExp(KANA.source, "gu")) ?? []).toEqual([]);
+  const latin = (text.match(/[A-Za-z]{2,}/g) ?? []).filter((word) => !LATIN_ALLOWED.has(word));
+  expect(latin).toEqual([]);
+}
+
+describe.each(["ko", "zh-Hans", "zh-Hant"] as const)("screens in %s", (locale) => {
+  const inLocale = (ui: ReactNode) =>
+    render(<LocaleProvider initial={locale}>{ui}</LocaleProvider>);
+
+  it("sets the document language", () => {
+    inLocale(<p>.</p>);
+    expect(document.documentElement.lang).toBe(locale);
+  });
+
+  it("landing, waiting, end and error screens", () => {
+    for (const ui of [
+      <LandingPage key="l" onStart={noop} />,
+      <WaitingPage
+        key="w"
+        state={{ status: "waiting", cancelling: false }}
+        onCancel={noop}
+        onRetry={noop}
+        onHome={noop}
+      />,
+      <WaitingPage
+        key="x"
+        state={{ status: "expired" }}
+        onCancel={noop}
+        onRetry={noop}
+        onHome={noop}
+      />,
+      <EndedPage
+        key="e"
+        reason="blocked"
+        requeue="cooldown"
+        onSearchAgain={noop}
+        onHome={noop}
+        onBlock={noop}
+        onReport={noop}
+      />,
+      <ErrorPage key="r" kind="replaced" onRetry={noop} onHome={noop} />,
+    ]) {
+      const view = inLocale(ui);
+      // The landing page's language switch names each language in itself, so it is left out.
+      const text = [...view.container.querySelectorAll("body *:not(option)")]
+        .filter((el) => el.children.length === 0)
+        .map((el) => el.textContent ?? "")
+        .join(" ");
+      expectNoFallback(text);
+      view.unmount();
+    }
+  });
+
+  it("chat screen with the menu, the report and block dialogs", async () => {
+    const user = userEvent.setup();
+    const view = inLocale(
+      <ChatPage
+        partner={{ nickname: "x", ageGroup: "20s", region: "KR", subdivision: "KR-11" }}
+        messages={[]}
+        partnerTyping
+        onSend={noop}
+        onRetry={noop}
+        onTyping={noop}
+        onLeave={noop}
+        onNext={noop}
+        onBlock={noop}
+        onReport={noop}
+      />,
+    );
+    const header = view.container.querySelector("header") as HTMLElement;
+    await user.click(within(header).getAllByRole("button").at(-1) as HTMLElement);
+    const withoutNickname = (view.container.textContent ?? "").replace(/\bx\b/, "");
+    expectNoFallback(withoutNickname);
+    expect(document.title).not.toMatch(KANA);
+  });
+
+  it("report and block dialogs", () => {
+    for (const ui of [
+      <ReportDialog key="r" open onClose={noop} onSubmit={vi.fn()} />,
+      <BlockDialog key="b" open onClose={noop} onConfirm={noop} chatActive />,
+    ]) {
+      const view = inLocale(ui);
+      expectNoFallback(screen.getByRole("dialog").textContent ?? "");
+      view.unmount();
+    }
   });
 });

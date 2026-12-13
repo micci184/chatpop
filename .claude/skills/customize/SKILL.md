@@ -24,7 +24,7 @@ The reference is `docs/customization.md`; read it before larger changes.
 
 | What | File | Validated by |
 |---|---|---|
-| Name, taglines (en / ja), description, repository link, logo, icons | `src/config/branding.ts` (`BRANDING`) | `BrandingSchema` |
+| Name, taglines (en / ja / ko / zh-Hans / zh-Hant), description, repository link, logo, icons | `src/config/branding.ts` (`BRANDING`) | `BrandingSchema` |
 | Colors and all other design tokens | `public/assets/theme.css` (or another stylesheet) | `checkTheme` in `src/config/theme.ts`, at build and dev start |
 | Which stylesheet, browser theme color token | `src/config/theme.ts` (`THEME`) | the build |
 | Screen copy | `src/client/features/*/copy.ts`, `src/client/features/errors/errorView.ts`, `src/client/features/ended/endedView.ts` | type check and tests |
@@ -32,7 +32,7 @@ The reference is `docs/customization.md`; read it before larger changes.
 
 ## Name, taglines, description, repository link
 
-Edit `BRANDING` in `src/config/branding.ts`. Rules: `name` ≤ 32 characters, `tagline` / `taglineJa` ≤ 80,
+Edit `BRANDING` in `src/config/branding.ts`. Rules: `name` ≤ 32 characters, `tagline` / `taglineJa` / `taglineKo` / `taglineZhHans` / `taglineZhHant` ≤ 80,
 `description` ≤ 160; plain text only (no `<`, `>` or control characters); `repositoryUrl` must be `https:`.
 The page title, meta description, logo alt text, `"<screen> | <name>"` titles and copy that names the
 service all follow from it; `index.html` names no brand (the `chatpop:brand-head` Vite plugin fills the head).

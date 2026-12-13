@@ -23,7 +23,13 @@ import {
 export const KNOWN_LOCALES = ["ja", "en", "ko", "zh-Hans", "zh-Hant"] as const;
 export type KnownLocale = (typeof KNOWN_LOCALES)[number];
 
-export const LOCALES = ["ja", "en"] as const satisfies readonly KnownLocale[];
+export const LOCALES = [
+  "ja",
+  "en",
+  "ko",
+  "zh-Hans",
+  "zh-Hant",
+] as const satisfies readonly KnownLocale[];
 export type Locale = (typeof LOCALES)[number];
 
 /** Used when neither a stored choice nor a browser language picks a shipped locale (§16: operator). */

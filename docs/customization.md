@@ -21,9 +21,10 @@ The default is chatpop with its approved palette and logo. Changing them for cha
 
 ### Display languages
 
-The interface ships in the languages listed in `LOCALES` (today `ja` and `en`); `KNOWN_LOCALES` lists every language
-the app is being prepared for (`ja`, `en`, `ko`, `zh-Hans`, `zh-Hant`), which is also what the server accepts as a
-matching hint. The first visit starts in the stored manual choice, else the first of the browser's preferred
+The interface ships in the languages listed in `LOCALES` (`ja`, `en`, `ko`, `zh-Hans`, `zh-Hant`); `KNOWN_LOCALES`
+lists every language the app is prepared for, which is also what the server accepts as a matching hint. The top
+screen switches them with a native select (the names are written in their own language). Translation and review
+status: [i18n.md](i18n.md). The first visit starts in the stored manual choice, else the first of the browser's preferred
 languages that ships (`zh-TW` / `zh-HK` / `zh-MO` / `zh-Hant*` → Traditional Chinese, other `zh*` → Simplified,
 `ko*`, `en*`, `ja*`), else `DEFAULT_LOCALE` (`ja`). Only a manual switch is stored, under the one `chatpop.locale`
 key.
@@ -47,7 +48,7 @@ the right glyphs. The legal texts stay Japanese; other languages show a note tha
 - document titles through `documentTitle(screen)` → `"<screen> | <name>"` (the landing page uses the bare name);
 - copy that names the service, the landing page taglines and the source code link.
 
-Rules (`BrandingSchema`): name ≤ 32, taglines ≤ 80, description ≤ 160 characters, all plain text without
+Rules (`BrandingSchema`): name ≤ 32, taglines (`tagline`, `taglineJa`, `taglineKo`, `taglineZhHans`, `taglineZhHant`, one per display language) ≤ 80, description ≤ 160 characters, all plain text without
 `<`, `>` or control characters; `repositoryUrl` must be `https:`; logo, icons and `ogImage` (the 1200×630 link preview) must be files under
 `public/assets` (`/assets/<file>.svg|png|ico|webp`, no `..`), so nothing loads from another origin (the CSP
 allows only self-hosted images anyway, docs/security-headers.md).

@@ -28,6 +28,9 @@ export const CHAT_SAFETY_NOTE =
 export const CHAT_SAFETY_NOTE_I18N: Localized<string> = {
   ja: CHAT_SAFETY_NOTE,
   en: "Don't share your name or contact details. Dating, harassment and solicitation are not allowed.",
+  ko: "이름이나 연락처는 보내지 마세요. 만남 목적, 괴롭힘, 권유는 금지입니다.",
+  "zh-Hans": "请勿发送姓名或联系方式。禁止交友约会、骚扰和招揽。",
+  "zh-Hant": "請勿傳送姓名或聯絡方式。禁止交友約會、騷擾和招攬。",
 };
 
 /** Within this distance of the bottom the list counts as "at the bottom" and follows new messages. */
@@ -77,6 +80,54 @@ export const MESSAGE_LIST_COPY: Localized<MessageListCopy> = {
     empty: "You're matched. Go ahead and say hi.",
     typing: "They're typing…",
     newMessages: (count) => (count === 1 ? "1 new message" : `${count} new messages`),
+  },
+  ko: {
+    failure: {
+      rate_limited: "연속으로 보내서 전송되지 않았습니다. 잠시 후 다시 보낼 수 있습니다.",
+      ended: "대화가 종료되어 전송되지 않았습니다.",
+      invalid: "보낼 수 없는 내용이라 전송되지 않았습니다.",
+      error: "전송하지 못했습니다.",
+      disconnected: "연결이 끊겨 전송되지 않았습니다.",
+    },
+    sending: "보내는 중…",
+    sent: "전송됨",
+    retry: "다시 보내기",
+    region: "대화",
+    empty: "매칭되었습니다. 가볍게 인사해 보세요.",
+    typing: "상대가 입력 중…",
+    newMessages: (count) => `새 메시지 ${count}개`,
+  },
+  "zh-Hans": {
+    failure: {
+      rate_limited: "发送过于频繁，未能发送。稍等片刻即可重新发送。",
+      ended: "聊天已结束，未能发送。",
+      invalid: "内容无法发送。",
+      error: "发送失败。",
+      disconnected: "连接已断开，未能发送。",
+    },
+    sending: "发送中…",
+    sent: "已发送",
+    retry: "重新发送",
+    region: "聊天内容",
+    empty: "匹配成功。打个招呼吧。",
+    typing: "对方正在输入…",
+    newMessages: (count) => `${count} 条新消息`,
+  },
+  "zh-Hant": {
+    failure: {
+      rate_limited: "傳送過於頻繁，未能傳送。稍等一下即可重新傳送。",
+      ended: "聊天已結束，未能傳送。",
+      invalid: "內容無法傳送。",
+      error: "傳送失敗。",
+      disconnected: "連線已中斷，未能傳送。",
+    },
+    sending: "傳送中…",
+    sent: "已傳送",
+    retry: "重新傳送",
+    region: "聊天內容",
+    empty: "配對成功。打個招呼吧。",
+    typing: "對方正在輸入…",
+    newMessages: (count) => `${count} 則新訊息`,
   },
 };
 

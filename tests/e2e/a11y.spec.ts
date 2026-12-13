@@ -85,11 +85,22 @@ test("landing, legal and error screens pass axe, reflow and visible focus", asyn
     await audit(page, `landing ${width}px`);
     await expectNoHorizontalScroll(page, `landing ${width}px`);
 
-    await page.getByRole("button", { name: "English" }).click();
-    await expect(page.getByRole("button", { name: "Start" })).toBeVisible();
-    await audit(page, `landing en ${width}px`);
-    await expectNoHorizontalScroll(page, `landing en ${width}px`);
-    await page.getByRole("button", { name: "日本語" }).click();
+    // Every shipped display language (I18N-02) passes axe and reflows.
+    for (const [locale, start] of [
+      ["en", "Start"],
+      ["ko", "시작하기"],
+      ["zh-Hans", "开始"],
+      ["zh-Hant", "開始"],
+    ] as const) {
+      await page
+        .getByRole("combobox", { name: /表示言語|Display language|표시 언어|显示语言|顯示語言/ })
+        .selectOption(locale);
+      await expect(page.getByRole("button", { name: start })).toBeVisible();
+      await expect(page.locator("html")).toHaveAttribute("lang", locale);
+      await audit(page, `landing ${locale} ${width}px`);
+      await expectNoHorizontalScroll(page, `landing ${locale} ${width}px`);
+    }
+    await page.getByRole("combobox", { name: "顯示語言" }).selectOption("ja");
 
     for (const path of ["/terms", "/privacy", "/contact"]) {
       await page.goto(path);

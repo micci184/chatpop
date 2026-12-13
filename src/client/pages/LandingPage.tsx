@@ -1,3 +1,4 @@
+import { Languages } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
 import { BRANDING, documentTitle } from "../../config/branding";
 import {
@@ -19,8 +20,24 @@ import {
 import { subdivisionFieldLabel, useSubdivisionNames } from "../features/profile/subdivisions";
 import { HumanCheck, type HumanCheckProps } from "../features/turnstile/HumanCheck";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
-import { LOCALE_NAMES, LOCALES, useCopy, useLocale } from "../i18n/locale";
+import {
+  isLocale,
+  LOCALE_NAMES,
+  LOCALES,
+  type Localized,
+  useCopy,
+  useLocale,
+} from "../i18n/locale";
 import { cx } from "../lib/cx";
+
+/** The landing tagline in each display language (BRANDING, docs/customization.md). */
+export const TAGLINES: Localized<string> = {
+  ja: BRANDING.taglineJa,
+  en: BRANDING.tagline,
+  ko: BRANDING.taglineKo,
+  "zh-Hans": BRANDING.taglineZhHans,
+  "zh-Hant": BRANDING.taglineZhHant,
+};
 
 export interface LandingPageProps {
   /**
@@ -71,23 +88,32 @@ function ArrowIcon() {
 function LocaleSwitch() {
   const { locale, setLocale } = useLocale();
   const copy = useCopy(LANDING_COPY_I18N);
+  // A native select (I18N-02): five language names do not fit in one row of buttons at 320 px. Each
+  // name is written in its own language, so it is found without reading the current one.
   return (
-    <nav aria-label={copy.displayLanguage} className="flex items-center">
-      {LOCALES.map((option) => (
-        <button
-          key={option}
-          type="button"
-          lang={option}
-          aria-pressed={locale === option}
-          onClick={() => setLocale(option)}
+    // Kept in a labelled landmark (as the earlier button row was), so no content sits outside one.
+    <nav aria-label={copy.displayLanguage}>
+      <label className="flex items-center gap-1 text-body text-muted">
+        <Languages aria-hidden="true" focusable="false" className="size-5 shrink-0" />
+        <span className="sr-only">{copy.displayLanguage}</span>
+        <select
+          value={locale}
+          onChange={(event) => {
+            const next = event.target.value;
+            if (isLocale(next)) setLocale(next);
+          }}
           className={cx(
-            "tap-target rounded-control px-2 text-body transition-colors ease-standard duration-fast hover:bg-accent",
-            locale === option ? "font-bold text-text" : "text-muted",
+            "tap-target cursor-pointer rounded-control bg-transparent px-2 text-body font-bold text-text",
+            "transition-colors ease-standard duration-fast hover:bg-accent",
           )}
         >
-          {LOCALE_NAMES[option]}
-        </button>
-      ))}
+          {LOCALES.map((option) => (
+            <option key={option} value={option} lang={option}>
+              {LOCALE_NAMES[option]}
+            </option>
+          ))}
+        </select>
+      </label>
     </nav>
   );
 }
@@ -215,7 +241,7 @@ export function LandingPage({ onStart, verification }: LandingPageProps) {
               lang={locale}
               className="font-display text-[2rem] leading-tight font-extrabold text-balance text-text [word-break:auto-phrase] sm:text-[2.5rem]"
             >
-              {locale === "ja" ? BRANDING.taglineJa : BRANDING.tagline}
+              {TAGLINES[locale]}
             </p>
           </header>
 

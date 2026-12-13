@@ -45,6 +45,33 @@ export const LEGAL_CHROME_COPY: Localized<LegalChromeCopy> = {
     footerNav: "Site information",
     titles: { "/terms": "Terms of Use", "/privacy": "Privacy Policy", "/contact": "Contact" },
   },
+  ko: {
+    draftNotice:
+      "이 문서는 초안입니다. ‘運営者が決定’(운영자가 결정)으로 표시된 부분은 법률 검토 후 확정됩니다. 그때까지 내용이 바뀔 수 있습니다.",
+    japaneseOnly: "이 문서는 일본어로만 제공됩니다. 일본어판이 정본입니다.",
+    backToTopHidden: "(맨 위로)",
+    backToTop: "맨 위로",
+    footerNav: "사이트 정보",
+    titles: { "/terms": "이용약관", "/privacy": "개인정보 처리방침", "/contact": "문의" },
+  },
+  "zh-Hans": {
+    draftNotice:
+      "本文件为草案。标有“運営者が決定”（由运营方决定）的部分将在法律审查后确定，在此之前内容可能会有变动。",
+    japaneseOnly: "本文件仅提供日文版本，以日文版本为准。",
+    backToTopHidden: "（返回顶部）",
+    backToTop: "返回顶部",
+    footerNav: "网站信息",
+    titles: { "/terms": "使用条款", "/privacy": "隐私政策", "/contact": "联系我们" },
+  },
+  "zh-Hant": {
+    draftNotice:
+      "本文件為草案。標有「運営者が決定」（由營運方決定）的部分將在法律審查後確定，在此之前內容可能會有變動。",
+    japaneseOnly: "本文件僅提供日文版本，以日文版本為準。",
+    backToTopHidden: "（回到頂部）",
+    backToTop: "回到頂部",
+    footerNav: "網站資訊",
+    titles: { "/terms": "使用條款", "/privacy": "隱私權政策", "/contact": "聯絡我們" },
+  },
 };
 
 const linkClass = cx(

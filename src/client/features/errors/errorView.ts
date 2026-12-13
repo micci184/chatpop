@@ -197,15 +197,183 @@ export const APP_ERROR_COPY_I18N: Localized<Record<AppErrorKind, AppErrorCopy>> 
       home: true,
     },
   },
+  ko: {
+    session: {
+      title: "다시 시작해 주세요",
+      body: "연결을 확인하지 못했습니다. 번거로우시겠지만 확인을 다시 거쳐 시작해 주세요.",
+      retry: { label: "다시 시작하기", intent: "verify" },
+      home: true,
+    },
+    replaced: {
+      title: "다른 탭에서 열려 있습니다",
+      body: `${BRANDING.name}는 한 번에 하나의 탭에서만 사용할 수 있습니다. 이 탭에서 사용하려면 다시 시작해 주세요.`,
+      retry: { label: "이 탭에서 사용하기", intent: "takeover" },
+      home: true,
+    },
+    outdated: {
+      title: `${BRANDING.name}가 업데이트되었습니다`,
+      body: "새 버전을 사용하려면 페이지를 새로고침해 주세요.",
+      retry: { label: "새로고침", intent: "reload" },
+      home: false,
+    },
+    unavailable: {
+      title: "지금은 쉬는 중입니다",
+      body: "점검 등으로 현재 이용할 수 없습니다. 잠시 후 다시 방문해 주세요.",
+      retry: null,
+      home: true,
+    },
+    busy: {
+      title: "지금은 사용자가 많습니다",
+      body: "잠시 후 다시 시도해 주세요.",
+      retry: { label: "다시 시도", intent: "search" },
+      home: true,
+    },
+    too_many_starts: {
+      title: "잠시만 기다려 주세요",
+      body: "짧은 시간에 여러 번 시작할 수 없습니다. 잠시 후 다시 시도해 주세요.",
+      retry: { label: "다시 시도", intent: "verify" },
+      home: true,
+    },
+    connection: {
+      title: "연결이 끊겼습니다",
+      body: "연결이 불안정한 것 같습니다. 신호가 좋은 곳에서 다시 시도해 주세요.",
+      retry: { label: "다시 시도", intent: "search" },
+      home: true,
+    },
+    unknown: {
+      title: "문제가 발생했습니다",
+      body: "문제가 생겨 계속할 수 없었습니다. 잠시 후 다시 시도해 주세요.",
+      retry: { label: "다시 시도", intent: "search" },
+      home: true,
+    },
+  },
+  "zh-Hans": {
+    session: {
+      title: "请重新开始",
+      body: "无法确认你的连接。抱歉，请重新完成验证后开始。",
+      retry: { label: "重新开始", intent: "verify" },
+      home: true,
+    },
+    replaced: {
+      title: "已在其他标签页中打开",
+      body: `${BRANDING.name} 一次只能在一个标签页中使用。要在此标签页中使用，请重新开始。`,
+      retry: { label: "在此标签页使用", intent: "takeover" },
+      home: true,
+    },
+    outdated: {
+      title: `${BRANDING.name} 已更新`,
+      body: "请刷新页面以使用新版本。",
+      retry: { label: "刷新", intent: "reload" },
+      home: false,
+    },
+    unavailable: {
+      title: "暂停服务中",
+      body: "由于维护等原因，目前无法使用。请稍后再来。",
+      retry: null,
+      home: true,
+    },
+    busy: {
+      title: "当前人数较多",
+      body: "请稍等片刻后再试。",
+      retry: { label: "再试一次", intent: "search" },
+      home: true,
+    },
+    too_many_starts: {
+      title: "请稍等一下",
+      body: "短时间内无法多次开始。请稍等片刻后再试。",
+      retry: { label: "再试一次", intent: "verify" },
+      home: true,
+    },
+    connection: {
+      title: "连接已断开",
+      body: "网络似乎不稳定。请在信号较好的地方再试一次。",
+      retry: { label: "再试一次", intent: "search" },
+      home: true,
+    },
+    unknown: {
+      title: "出了点问题",
+      body: "发生问题，无法继续。请稍等片刻后再试。",
+      retry: { label: "再试一次", intent: "search" },
+      home: true,
+    },
+  },
+  "zh-Hant": {
+    session: {
+      title: "請重新開始",
+      body: "無法確認你的連線。抱歉，請重新完成驗證後開始。",
+      retry: { label: "重新開始", intent: "verify" },
+      home: true,
+    },
+    replaced: {
+      title: "已在其他分頁中開啟",
+      body: `${BRANDING.name} 一次只能在一個分頁中使用。要在此分頁中使用，請重新開始。`,
+      retry: { label: "在此分頁使用", intent: "takeover" },
+      home: true,
+    },
+    outdated: {
+      title: `${BRANDING.name} 已更新`,
+      body: "請重新整理頁面以使用新版本。",
+      retry: { label: "重新整理", intent: "reload" },
+      home: false,
+    },
+    unavailable: {
+      title: "暫停服務中",
+      body: "由於維護等原因，目前無法使用。請稍後再來。",
+      retry: null,
+      home: true,
+    },
+    busy: {
+      title: "目前人數較多",
+      body: "請稍等一下再試。",
+      retry: { label: "再試一次", intent: "search" },
+      home: true,
+    },
+    too_many_starts: {
+      title: "請稍等一下",
+      body: "短時間內無法多次開始。請稍等一下再試。",
+      retry: { label: "再試一次", intent: "verify" },
+      home: true,
+    },
+    connection: {
+      title: "連線已中斷",
+      body: "網路似乎不穩定。請在訊號較好的地方再試一次。",
+      retry: { label: "再試一次", intent: "search" },
+      home: true,
+    },
+    unknown: {
+      title: "發生了一些問題",
+      body: "發生問題，無法繼續。請稍等一下再試。",
+      retry: { label: "再試一次", intent: "search" },
+      home: true,
+    },
+  },
 };
 
-export const ERROR_HOME_LABEL_I18N: Localized<string> = { ja: ERROR_HOME_LABEL, en: "Home" };
+export const ERROR_HOME_LABEL_I18N: Localized<string> = {
+  ja: ERROR_HOME_LABEL,
+  en: "Home",
+  ko: "홈으로",
+  "zh-Hans": "返回首页",
+  "zh-Hant": "回到首頁",
+};
 
 export const ERROR_RETRY_COPY_I18N: Localized<Record<keyof typeof ERROR_RETRY_COPY, string>> = {
   ja: ERROR_RETRY_COPY,
   en: {
     wait: "You can try again after a short wait.",
     ready: "You can try again now.",
+  },
+  ko: {
+    wait: "잠시 후 다시 시도할 수 있습니다.",
+    ready: "이제 다시 시도할 수 있습니다.",
+  },
+  "zh-Hans": {
+    wait: "稍等片刻后即可再试。",
+    ready: "现在可以再试了。",
+  },
+  "zh-Hant": {
+    wait: "稍等一下即可再試。",
+    ready: "現在可以再試了。",
   },
 };
 
