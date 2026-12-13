@@ -11,6 +11,8 @@ import {
 } from "../../shared/schemas";
 import { Button, Logo } from "../components";
 import { LANDING_COPY_I18N } from "../features/landing/copy";
+import { OnlineCount } from "../features/presence/OnlineCount";
+import { useOnlineCount } from "../features/presence/useOnlineCount";
 import {
   AGE_GROUP_OPTIONS,
   ageGroupLabel,
@@ -48,6 +50,11 @@ export interface LandingPageProps {
   onStart: (profile: Profile) => void;
   /** Test seams for the human check (sitekey, session creation). */
   verification?: Omit<HumanCheckProps, "onVerified"> | undefined;
+  /**
+   * Loads the online count (PRESENCE-02; default `fetchOnline`, `GET /api/online`). Test seam; must keep
+   * its identity across renders.
+   */
+  loadOnline?: (() => Promise<number | null>) | undefined;
 }
 
 const linkClass = cx(
@@ -172,8 +179,9 @@ function Select<T extends string>({
  * group and country / region side by side), the start CTA and the consent line. Every
  * profile field is optional; the chat starts without any of them. No online count (none exists).
  */
-export function LandingPage({ onStart, verification }: LandingPageProps) {
+export function LandingPage({ onStart, verification, loadOnline }: LandingPageProps) {
   const { locale } = useLocale();
+  const online = useOnlineCount(loadOnline);
   const copy = useCopy(LANDING_COPY_I18N);
   // The human check runs after the CTA.
   const [started, setStarted] = useState(false);
@@ -243,6 +251,8 @@ export function LandingPage({ onStart, verification }: LandingPageProps) {
             >
               {TAGLINES[locale]}
             </p>
+            {/* Close under the tagline: pulls back part of the header gap. */}
+            <OnlineCount count={online} className="-mt-3 sm:-mt-5" />
           </header>
 
           <form noValidate onSubmit={submit} className="mt-8 flex flex-col gap-6 sm:mt-10">

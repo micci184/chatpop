@@ -101,6 +101,16 @@ Next skips the end screen, which is where a partner can be reported or blocked a
 during the chat, and nothing is offered for that partner after Next (operator decision, #113). The server prefers
 someone other than the previous partner for the next match (architecture.md "Matching").
 
+### Online count on the landing page (PRESENCE-02)
+
+`useOnlineCount` (`src/client/features/presence`) fetches `GET /api/online` when the landing page mounts and every
+60 s while the document is visible; a hidden tab stops the interval, and becoming visible fetches at once and
+restarts it. `fetchOnline` returns a number only for a `200` whose body matches `OnlineResponseSchema` and whose `at`
+is at most 2 minutes old; anything else (network error, 10 s timeout, other status, invalid body, stale value) is
+`null`, and `null` empties the line: a failed refresh hides an earlier number rather than keeping it. Only the
+validated number reaches the DOM, formatted with `Intl.NumberFormat` for the display language. The request carries no
+credentials and the count never gates the start button.
+
 ### Cancel crossing `match.found`
 
 If `match.found` arrives after the user pressed cancel (protocol §5), the user's wish wins: the client sends

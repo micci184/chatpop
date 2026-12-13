@@ -12,6 +12,7 @@ export type ProtocolVersion = typeof PROTOCOL_VERSION;
 /** Same-origin API paths. */
 export const API_PATHS = {
   session: "/api/session",
+  online: "/api/online",
   websocket: "/api/ws",
 } as const;
 

@@ -52,7 +52,12 @@ The Acid Green screens were checked again after the renewal (#70–#73, #80):
   the PR, not committed). Fixed: headings that broke one or two characters onto a new line at 320px (dialog titles
   and the legal page title now use `text-balance` with phrase-aware breaking; the legal title is smaller below the
   `sm` breakpoint).
-- Kept on purpose, unlike the reference: no phone frame or status bar, no online count, timer or feature-icon row
+- Online count (PRESENCE-02): plain text under the tagline (number in `text` bold, note in `muted`, both on
+  `background`); the Brand dot is decorative (`aria-hidden`), so the meaning never depends on color. It is not a live
+  region: the 60 s refreshes are not announced. Its height is reserved, so the page does not shift when it appears,
+  and it has no fade (a half-transparent line would drop below the contrast minimum). Checked by axe at every width
+  with the count shown (E2E).
+- Kept on purpose, unlike the reference: no phone frame or status bar, timer or feature-icon row
   (unapproved or marketing-only), no reaction buttons yet (POP Reactions, #82–#85), and a darker input border
   (`border` token) because the reference's light border is under 3:1 non-text contrast.
 
