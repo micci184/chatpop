@@ -425,6 +425,21 @@ describe("server events", () => {
     expect(new Set(validServerEvents.map((e) => e.type))).toEqual(new Set(SERVER_EVENT_TYPES));
   });
 
+  it("refuses the removed timed-chat fields (v7: endsAt, serverNow, reason expired) in v8 and as v7", () => {
+    const found = { v, type: "match.found", matchId: MATCH_ID, partner: {} };
+    expect(decodeServerEvent(frame(found)).ok).toBe(true);
+    for (const extra of [{ endsAt: 1 }, { serverNow: 1 }, { endsAt: 1, serverNow: 1 }]) {
+      expect(decodeServerEvent(frame({ ...found, ...extra })).ok).toBe(false);
+      expect(decodeServerEvent(frame({ ...found, ...extra, v: 7 }))).toEqual({
+        ok: false,
+        code: "unsupported_version",
+      });
+    }
+    expect(
+      decodeServerEvent(frame({ v, type: "chat.ended", matchId: MATCH_ID, reason: "expired" })).ok,
+    ).toBe(false);
+  });
+
   it("rejects unknown, extra-field, wrong-version and bad-payload events", () => {
     expect(decodeServerEvent(frame({ v, type: "chat.send" }))).toEqual({
       ok: false,

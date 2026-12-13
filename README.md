@@ -20,11 +20,12 @@ deploy to your own Cloudflare account, with Agent Skills that guide each step.
 
 ## Features
 
-- Random 1:1 matching through a single server-side queue; the server decides every pairing and every delivery.
+- Random 1:1 matching through a single server-side queue; the server decides every pairing and every delivery. A "Next" button ends the chat and finds someone new.
+- The top screen shows how many people are online (a total only; nothing per person).
 - Text chat with typing indicator, end of chat, requeue, and a "partner left" notice.
 - POP Reactions: five one-tap reactions (Good, Heart, Laugh, Celebrate, POP) that float up briefly on both screens; rate-limited per session, never stored, can be hidden, and reduced to a fade under Reduced Motion.
 - Block (the pair is not matched again) and report (an explicit, time-limited record for the operator).
-- Anonymous sessions: no account. An optional nickname, age group, country / region and state / province are shown to the partner and never stored. Matching is random, with a light preference for someone using the same display language that never makes anyone wait more than 10 s longer. A Cloudflare Turnstile check starts each session.
+- Anonymous sessions: no account. An optional nickname, age group, country / region (searchable, with flags) and state / province are shown to the partner and never stored. Matching is random, with a light preference for someone using the same display language that never makes anyone wait more than 10 s longer. A Cloudflare Turnstile check starts each session.
 - Display language: Japanese, English, Korean, Simplified Chinese or Traditional Chinese, switchable on the top screen (translations other than Japanese are not yet reviewed by native speakers, see [docs/i18n.md](docs/i18n.md)).
 - Message bodies are relayed, never stored, and never written to logs.
 - Rate limits, connection caps and an emergency stop for the operator.
