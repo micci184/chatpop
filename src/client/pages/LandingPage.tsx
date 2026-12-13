@@ -377,18 +377,17 @@ export function LandingPage({ onStart, verification, loadOnline }: LandingPagePr
           <LocaleSwitch />
         </div>
         <main className="flex flex-1 flex-col lg:justify-center">
-          <header className="mt-4 flex flex-col items-center gap-6 text-center sm:gap-8">
+          <header className="mt-4 flex flex-col items-center gap-4 text-center sm:gap-5">
             <h1 className="m-0">
               <Logo width={220} className="w-44 sm:w-52" />
             </h1>
             <p
               lang={locale}
-              className="font-display text-[2rem] leading-tight font-extrabold text-balance text-text [word-break:auto-phrase] sm:text-[2.5rem]"
+              className="text-lead font-medium text-balance text-text [word-break:auto-phrase] sm:text-[1.25rem]"
             >
               {TAGLINES[locale]}
             </p>
-            {/* Close under the tagline: pulls back part of the header gap. */}
-            <OnlineCount count={online} className="-mt-3 sm:-mt-5" />
+            <OnlineCount count={online} />
           </header>
 
           <form noValidate onSubmit={submit} className="mt-8 flex flex-col gap-6 sm:mt-10">
