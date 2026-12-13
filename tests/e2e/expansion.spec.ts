@@ -52,7 +52,8 @@ test("the profile survives a language switch, and Simplified Chinese meets Engli
   await choose(a.page, "国・地域", "日本", "日本");
   await expect(a.page.getByRole("combobox", { name: "都道府県" })).toBeEnabled();
   await choose(a.page, "都道府県", "東京", "東京都");
-  await a.page.getByRole("combobox", { name: "表示言語" }).selectOption("zh-Hans");
+  await a.page.getByRole("button", { name: "日本語 (表示言語)" }).click();
+  await a.page.getByRole("button", { name: "简体中文" }).click();
   await expect(a.page.locator("html")).toHaveAttribute("lang", "zh-Hans");
   await expect(a.page.getByRole("combobox", { name: "国家/地区" })).toHaveValue("日本");
   await expect(a.page.getByRole("combobox", { name: "都道府县" })).toHaveValue("东京都");

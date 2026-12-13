@@ -1,5 +1,13 @@
-import { ChevronDown } from "lucide-react";
-import { type FormEvent, useId, useMemo, useState } from "react";
+import { Check, ChevronDown } from "lucide-react";
+import {
+  type FormEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { BRANDING, documentTitle } from "../../config/branding";
 import {
   type AgeGroup,
@@ -21,9 +29,9 @@ import { subdivisionFieldLabel, useSubdivisionNames } from "../features/profile/
 import { HumanCheck, type HumanCheckProps } from "../features/turnstile/HumanCheck";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import {
-  isLocale,
   LOCALE_NAMES,
   LOCALES,
+  type Locale,
   type Localized,
   useCopy,
   useLocale,
@@ -93,47 +101,146 @@ function ArrowIcon() {
 }
 
 /**
- * Display-language switch, top right: the current language's name and a chevron, with the native select
- * laid over them (transparent), so the control is exactly as wide as the name shown and still opens the
- * platform's own picker. The focus ring (2 px) is drawn around the visible part.
+ * Display-language switch, top right: the current language's name and a chevron. It opens a short list
+ * below it (a disclosure: button + list of buttons, like the chat menu), so the list always drops down
+ * from the switch. A native select was used before, but the macOS picker lays the list over the switch
+ * with the chosen entry on it, so with a late entry (ไทย) chosen the list rose off the top of the screen.
+ * The current language is marked with a check and bold text, not color alone; each name is in its own
+ * language, so it is found without reading the current one.
  */
 function LocaleSwitch() {
   const { locale, setLocale } = useLocale();
   const copy = useCopy(LANDING_COPY_I18N);
-  // A native select (I18N-02): five language names do not fit in one row of buttons at 320 px. Each
-  // name is written in its own language, so it is found without reading the current one.
+  const [open, setOpen] = useState(false);
+  const listId = useId();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    listRef.current?.querySelector<HTMLButtonElement>("[aria-current]")?.focus();
+    const outside = (target: EventTarget | null) =>
+      target instanceof Node &&
+      !listRef.current?.contains(target) &&
+      !triggerRef.current?.contains(target);
+    const onPointerDown = (event: PointerEvent) => {
+      if (outside(event.target)) setOpen(false);
+    };
+    // Tabbing out closes it, so it never covers the form unattended.
+    const onFocusIn = (event: FocusEvent) => {
+      if (outside(event.target)) setOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      triggerRef.current?.focus();
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("focusin", onFocusIn);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("focusin", onFocusIn);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
+  // ↑ / ↓ (wrapping), Home and End move between the entries; Tab works as usual.
+  const onListKeyDown = (event: ReactKeyboardEvent<HTMLUListElement>) => {
+    const items = [...(listRef.current?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
+    const index = items.indexOf(document.activeElement as HTMLButtonElement);
+    const next =
+      event.key === "ArrowDown"
+        ? (index + 1) % items.length
+        : event.key === "ArrowUp"
+          ? (index - 1 + items.length) % items.length
+          : event.key === "Home"
+            ? 0
+            : event.key === "End"
+              ? items.length - 1
+              : -1;
+    if (next < 0) return;
+    event.preventDefault();
+    items[next]?.focus();
+  };
+
+  const choose = (next: Locale) => {
+    triggerRef.current?.focus();
+    setOpen(false);
+    setLocale(next);
+  };
+
   return (
     // Kept in a labelled landmark (as the earlier button row was), so no content sits outside one.
-    <nav aria-label={copy.displayLanguage}>
-      <label
+    <nav aria-label={copy.displayLanguage} className="relative">
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-expanded={open}
+        aria-controls={open ? listId : undefined}
+        onClick={() => setOpen((value) => !value)}
         className={cx(
-          // The visible box is a compact 32 px pill; the transparent select reaches 6 px beyond it on
-          // each side, so the tap target is still 44 px tall.
-          "relative inline-flex h-8 cursor-pointer items-center justify-center gap-1 rounded-pill px-2.5",
-          "text-body font-bold text-text transition-colors ease-standard duration-fast hover:bg-accent",
-          "has-[select:focus-visible]:outline-2 has-[select:focus-visible]:outline-offset-1 has-[select:focus-visible]:outline-focus has-[select:focus-visible]:outline-solid",
+          // Looks like a compact 32 px pill; the button around it is the 44 px tap target.
+          "group tap-target grid cursor-pointer place-items-center rounded-pill",
+          "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus focus-visible:outline-solid",
         )}
       >
-        <span className="sr-only">{copy.displayLanguage}</span>
-        <span aria-hidden="true" lang={locale}>
-          {LOCALE_NAMES[locale]}
-        </span>
-        <ChevronDown aria-hidden="true" focusable="false" className="size-4 shrink-0" />
-        <select
-          value={locale}
-          onChange={(event) => {
-            const next = event.target.value;
-            if (isLocale(next)) setLocale(next);
-          }}
-          className="absolute -inset-x-1 -inset-y-1.5 cursor-pointer appearance-none opacity-0 focus-visible:outline-none"
+        <span
+          className={cx(
+            "inline-flex h-8 items-center gap-1 rounded-pill px-2.5 text-body font-bold text-text",
+            "transition-colors ease-standard duration-fast group-hover:bg-accent",
+            open && "bg-accent",
+          )}
         >
-          {LOCALES.map((option) => (
-            <option key={option} value={option} lang={option}>
-              {LOCALE_NAMES[option]}
-            </option>
-          ))}
-        </select>
-      </label>
+          {/* The name starts with the visible label (the language), then says what it switches. */}
+          <span lang={locale}>{LOCALE_NAMES[locale]}</span>
+          <span className="sr-only">{` (${copy.displayLanguage})`}</span>
+          <ChevronDown
+            aria-hidden="true"
+            focusable="false"
+            className={cx("size-4 shrink-0", open && "rotate-180")}
+          />
+        </span>
+      </button>
+      {/* Rendered only while open, so its entries are never in the Tab order when closed. */}
+      {open && (
+        <ul
+          ref={listRef}
+          id={listId}
+          onKeyDown={onListKeyDown}
+          className={cx(
+            // Same look as the search lists (UI-09): Surface with a thin border, no shadow or animation.
+            "absolute top-full right-0 z-20 mt-1 min-w-44 overflow-y-auto overscroll-contain",
+            "max-h-[calc(100dvh-5rem)] rounded-[0.5rem] border border-border bg-surface py-1",
+          )}
+        >
+          {LOCALES.map((option) => {
+            const current = option === locale;
+            return (
+              <li key={option}>
+                <button
+                  type="button"
+                  lang={option}
+                  aria-current={current || undefined}
+                  onClick={() => choose(option)}
+                  className={cx(
+                    "tap-target flex w-full cursor-pointer items-center gap-2 px-3 text-left text-body text-text",
+                    "hover:bg-accent focus-visible:bg-accent focus-visible:outline-none",
+                    current && "font-bold",
+                  )}
+                >
+                  <Check
+                    aria-hidden="true"
+                    focusable="false"
+                    className={cx("size-4 shrink-0", !current && "invisible")}
+                  />
+                  {LOCALE_NAMES[option]}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </nav>
   );
 }

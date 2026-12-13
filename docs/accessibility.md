@@ -52,10 +52,12 @@ The Acid Green screens were checked again after the renewal (#70–#73, #80):
   the PR, not committed). Fixed: headings that broke one or two characters onto a new line at 320px (dialog titles
   and the legal page title now use `text-balance` with phrase-aware breaking; the legal title is smaller below the
   `sm` breakpoint).
-- Display-language switch: the native select is laid transparently over the visible language name and chevron, so
-  it keeps the platform picker, its accessible name ("表示言語" etc., sr-only label) and a 44 px tall tap target
-  (the select reaches beyond the box), while the visible box is a compact 32 px pill as wide as the current name; the
-  2 px focus ring is drawn around that visible box
+- Display-language switch: a disclosure button (`aria-expanded`) whose name starts with the visible language name,
+  then the purpose in parentheses ("日本語 (表示言語)"), with a 44 px tap target around a compact 32 px pill. It opens a
+  list of buttons below it, inside the viewport (the native select it replaced opened upwards off screen on macOS
+  with a late entry chosen). Each entry carries its own `lang`, is 44 px tall, and the current one has a check, bold
+  text and `aria-current`. Focus moves to the current entry on open; ↑ / ↓ (wrapping), Home and End move; Escape
+  closes and returns focus to the button; Tab out or a click outside closes it
   (`has-[select:focus-visible]`). The decorative `Languages` icon was removed.
 - Online count (PRESENCE-02): plain text in a small pill under the tagline (number in `text` bold, the rest in
   `muted`, both on `surface`); the Brand dot is decorative (`aria-hidden`), so the meaning never depends on color. It is not a live
@@ -166,7 +168,7 @@ target; conformance is not claimed.
 
 ### Screen readers
 
-- [x] `<html lang>` follows the display language (`ja`, `en`, `ko`, `zh-Hans`, `zh-Hant`), from a manual switch on the landing page (a native select whose options carry their own `lang`) or, on a first visit, the browser's languages; the legal texts, which are Japanese only, keep `lang="ja"`.
+- [x] `<html lang>` follows the display language (`ja`, `en`, `ko`, `zh-Hans`, `zh-Hant`), from a manual switch on the landing page (a list whose entries carry their own `lang`) or, on a first visit, the browser's languages; the legal texts, which are Japanese only, keep `lang="ja"`.
 - [x] One `<h1>` per screen (landing: the logo, alt "chatpop"); `<main>` on every screen; landing and legal pages
   also have a header / footer, the footer links a labelled `<nav>`.
 - [x] Document title per screen: "chatpop" (landing), "<screen> | chatpop" elsewhere; the waiting title follows its

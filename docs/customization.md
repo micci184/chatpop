@@ -21,9 +21,9 @@ The default is chatpop with its approved palette and logo. Changing them for cha
 
 ### Display languages
 
-The interface ships in the languages listed in `LOCALES` (`ja`, `en`, `ko`, `zh-Hans`, `zh-Hant`); `KNOWN_LOCALES`
+The interface ships in the languages listed in `LOCALES` (`ja`, `en`, `ko`, `zh-Hans`, `zh-Hant`, `es`, `fr`, `th`); `KNOWN_LOCALES`
 lists every language the app is prepared for, which is also what the server accepts as a matching hint. The top
-screen switches them with a native select (the names are written in their own language). Translation and review
+screen switches them with a short list that opens below the current language (the names are written in their own language). Translation and review
 status: [i18n.md](i18n.md). The first visit starts in the stored manual choice, else the first of the browser's preferred
 languages that ships (`zh-TW` / `zh-HK` / `zh-MO` / `zh-Hant*` → Traditional Chinese, other `zh*` → Simplified,
 `ko*`, `en*`, `ja*`), else `DEFAULT_LOCALE` (`ja`). Only a manual switch is stored, under the one `chatpop.locale`

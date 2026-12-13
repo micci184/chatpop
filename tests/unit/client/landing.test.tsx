@@ -12,6 +12,12 @@ import { DRAFT_NOTICE } from "../../../src/client/pages/LegalPage";
 import { BRANDING } from "../../../src/config/branding";
 import { FakeWebSocket } from "./fake-socket";
 
+/** Opens the display-language switch (top right) and picks a language by its own name. */
+async function switchLanguage(user: ReturnType<typeof userEvent.setup>, from: string, to: string) {
+  await user.click(screen.getByRole("button", { name: new RegExp(`\\(${from}\\)$`) }));
+  await user.click(screen.getByRole("button", { name: to }));
+}
+
 /** A stand-in for the Turnstile global: records widgets so tests can fire their callbacks. */
 function installTurnstile() {
   const widgets: TurnstileRenderOptions[] = [];
@@ -128,7 +134,7 @@ describe("LandingPage", () => {
 
     // Reading order: display language, the optional profile fields, then the CTA.
     await userEvent.tab();
-    expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "表示言語" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "日本語 (表示言語)" }));
     for (const name of ["ニックネーム", "年代", "国・地域"]) {
       await userEvent.tab();
       expect(document.activeElement).toBe(screen.getByLabelText(name));
@@ -173,7 +179,7 @@ describe("LandingPage: optional profile and display language", () => {
     const onStart = vi.fn();
     const user = userEvent.setup();
     render(<LandingPage onStart={onStart} />);
-    const second = () => screen.getAllByRole("combobox")[3] as HTMLInputElement;
+    const second = () => screen.getAllByRole("combobox")[2] as HTMLInputElement;
     // No country yet: the second field says why it is disabled.
     expect(second().disabled).toBe(true);
     expect(second().labels?.[0]?.textContent).toBe("都道府県・州など");
@@ -225,7 +231,7 @@ describe("LandingPage: optional profile and display language", () => {
     const country = screen.getByRole("combobox", { name: "国・地域" }) as HTMLInputElement;
     expect(country.value).toBe("");
     expect(document.activeElement).toBe(country);
-    expect((screen.getAllByRole("combobox")[3] as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getAllByRole("combobox")[2] as HTMLInputElement).disabled).toBe(true);
     await user.click(getCta());
     await passTurnstile();
     expect(onStart).toHaveBeenCalledWith({});
@@ -238,7 +244,7 @@ describe("LandingPage: optional profile and display language", () => {
     const prefecture = await screen.findByRole("combobox", { name: "都道府県" });
     await waitFor(() => expect((prefecture as HTMLInputElement).disabled).toBe(false));
     await choose(user, "都道府県", "東京", "東京都");
-    await user.selectOptions(screen.getByRole("combobox", { name: "表示言語" }), "en");
+    await switchLanguage(user, "表示言語", "English");
     const country = screen.getByRole("combobox", { name: "Country / region" }) as HTMLInputElement;
     expect(country.value).toBe("Japan");
     const english = (await screen.findByRole("combobox", {
@@ -263,25 +269,67 @@ describe("LandingPage: optional profile and display language", () => {
   it("switches the display language from the top right and remembers it", async () => {
     const user = userEvent.setup();
     render(<App path="/" />);
-    await user.selectOptions(screen.getByRole("combobox", { name: "表示言語" }), "en");
+    const trigger = screen.getByRole("button", { name: "日本語 (表示言語)" });
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    await user.click(trigger);
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    const list = document.getElementById(
+      trigger.getAttribute("aria-controls") ?? "",
+    ) as HTMLElement;
+    // Every shipped language is offered, each named in itself and marked with its language; the
+    // current one has focus and aria-current.
+    const entries = [...list.querySelectorAll("button")];
+    expect(entries.map((b) => [b.textContent, b.lang])).toEqual([
+      ["日本語", "ja"],
+      ["English", "en"],
+      ["한국어", "ko"],
+      ["简体中文", "zh-Hans"],
+      ["繁體中文", "zh-Hant"],
+      ["Español", "es"],
+      ["Français", "fr"],
+      ["ไทย", "th"],
+    ]);
+    expect(entries.filter((b) => b.getAttribute("aria-current") === "true")).toEqual([entries[0]]);
+    expect(document.activeElement).toBe(entries[0]);
+    await user.click(screen.getByRole("button", { name: "English" }));
     expect(screen.getByRole("button", { name: "Start" })).toBeTruthy();
     expect(screen.getByText(BRANDING.tagline)).toBeTruthy();
     expect(screen.getByLabelText("Nickname")).toBeTruthy();
-    const language = screen.getByRole("combobox", {
-      name: "Display language",
-    }) as HTMLSelectElement;
-    expect(language.value).toBe("en");
-    // Every shipped language is offered, each named in itself and marked with its language.
-    expect([...language.options].map((o) => [o.value, o.textContent, o.lang])).toEqual([
-      ["ja", "日本語", "ja"],
-      ["en", "English", "en"],
-      ["ko", "한국어", "ko"],
-      ["zh-Hans", "简体中文", "zh-Hans"],
-      ["zh-Hant", "繁體中文", "zh-Hant"],
-      ["es", "Español", "es"],
-      ["fr", "Français", "fr"],
-      ["th", "ไทย", "th"],
-    ]);
+    // Closed again, with focus back on the switch, which now names the new language.
+    expect(list.isConnected).toBe(false);
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "English (Display language)" }),
+    );
+    expect(document.documentElement.lang).toBe("en");
+    expect(localStorage.getItem("chatpop.locale")).toBe("en");
+  });
+
+  it("works the language list with the keyboard and closes it on Escape, Tab or a click outside", async () => {
+    const user = userEvent.setup();
+    render(<App path="/" />);
+    const trigger = screen.getByRole("button", { name: "日本語 (表示言語)" });
+    trigger.focus();
+    await user.keyboard("{Enter}");
+    expect(document.activeElement?.textContent).toBe("日本語");
+    await user.keyboard("{ArrowUp}");
+    expect(document.activeElement?.textContent).toBe("ไทย");
+    await user.keyboard("{ArrowDown}");
+    expect(document.activeElement?.textContent).toBe("日本語");
+    await user.keyboard("{End}{ArrowUp}");
+    expect(document.activeElement?.textContent).toBe("Français");
+    await user.keyboard("{Home}{ArrowDown}");
+    expect(document.activeElement?.textContent).toBe("English");
+    await user.keyboard("{Escape}");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(trigger);
+    expect(document.documentElement.lang).toBe("ja");
+
+    await user.click(trigger);
+    await user.click(screen.getByLabelText("ニックネーム"));
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+
+    await user.click(trigger);
+    await user.keyboard("{ArrowDown}{Enter}");
     expect(document.documentElement.lang).toBe("en");
     expect(localStorage.getItem("chatpop.locale")).toBe("en");
   });
@@ -291,10 +339,10 @@ describe("LandingPage: optional profile and display language", () => {
     render(<App path="/" />);
     await user.type(screen.getByLabelText("ニックネーム"), "ぽぷ");
     await user.selectOptions(screen.getByLabelText("年代"), "20s");
-    await user.selectOptions(screen.getByRole("combobox", { name: "表示言語" }), "en");
+    await switchLanguage(user, "表示言語", "English");
     expect((screen.getByLabelText("Nickname") as HTMLInputElement).value).toBe("ぽぷ");
     expect((screen.getByLabelText("Age") as HTMLSelectElement).value).toBe("20s");
-    await user.selectOptions(screen.getByRole("combobox", { name: "Display language" }), "ja");
+    await switchLanguage(user, "Display language", "日本語");
     expect((screen.getByLabelText("ニックネーム") as HTMLInputElement).value).toBe("ぽぷ");
     expect(document.documentElement.lang).toBe("ja");
     expect(FakeWebSocket.instances).toHaveLength(0);
