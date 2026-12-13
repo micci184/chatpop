@@ -107,8 +107,7 @@ changing it means adding a pinned font package (docs/dependencies.md).
   messageMaxCodePoints`, and `frameRate` leaves room for a normal client: in one `frameRate` window, the
   worst-case `messageRate` burst plus a typing update every `typingMinIntervalMs` plus 4 other frames, so
   legitimate users are never cut off with `policy_violation`. `requeueCooldownMs` is at least 1 s (0 would
-  turn the protection off). `chatDurationMs` (the length of a chat, 30 s–1 h, default 5 min) is shorter than
-  `sessionTtlMs`.
+  turn the protection off).
 - the POP reaction limits: `reactionRate` (1–30 per window of 1 s–1 min) and `reactionMinIntervalMs`
   (100 ms–10 s) with `reactionIntervalToleranceMs` (smaller than the interval: the jitter the server forgives), where `reactionMinIntervalMs × reactionRate.count` must fit in the window (or the count would
   never apply); the `frameRate` check above also leaves room for a full reaction burst. Client only:

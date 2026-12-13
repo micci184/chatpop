@@ -39,7 +39,7 @@ beforeEach(() => {
     "fetch",
     vi.fn(
       async () =>
-        new Response(JSON.stringify({ v: 7, sessionExpiresAt: Date.now() + 1 }), { status: 201 }),
+        new Response(JSON.stringify({ v: 8, sessionExpiresAt: Date.now() + 1 }), { status: 201 }),
     ),
   );
 });

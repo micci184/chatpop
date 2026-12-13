@@ -87,14 +87,7 @@ const MOCK_EVENTS: Array<[label: string, action: MatchingAction]> = [
   ["left: expired", { v, type: "queue.left", reason: "expired" }],
   [
     "match.found",
-    {
-      v,
-      type: "match.found",
-      matchId: "00000000-0000-4000-8000-000000000000",
-      partner: {},
-      endsAt: 300_000,
-      serverNow: 0,
-    },
+    { v, type: "match.found", matchId: "00000000-0000-4000-8000-000000000000", partner: {} },
   ],
   [
     "queue_full",

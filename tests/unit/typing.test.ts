@@ -36,7 +36,6 @@ function joinContext(): JoinContext<Key> {
     queueMaxLength: 100,
     queueFullRetryAfterMs: 10_000,
     localePreferenceMs: 10_000,
-    chatDurationMs: 300_000,
     randomIndex: () => 0,
     newMatchId: () => `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`,
     isExcluded: noExclusion,
@@ -62,7 +61,7 @@ function twoPairs(): MatchingState<Key> {
 }
 
 function typing(matchId: string, value = true): ChatTypingEvent {
-  return { v: 7, type: "chat.typing", matchId, typing: value };
+  return { v: 8, type: "chat.typing", matchId, typing: value };
 }
 
 function ctx(overrides: Partial<TypingContext<Key>> = {}): TypingContext<Key> {
@@ -126,7 +125,7 @@ describe("relayTyping", () => {
       expect(result).toEqual({
         kind: "forward",
         to: "b",
-        event: { v: 7, type: "chat.typing", matchId: MATCH_1, typing: value },
+        event: { v: 8, type: "chat.typing", matchId: MATCH_1, typing: value },
         forwarded: { matchId: MATCH_1, at: NOW },
       });
       if (result.kind !== "forward") throw new Error("not forwarded");

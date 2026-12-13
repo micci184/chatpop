@@ -36,7 +36,6 @@ function context(overrides: Partial<JoinContext<Key>> = {}): JoinContext<Key> {
     queueMaxLength: 100,
     queueFullRetryAfterMs: 10_000,
     localePreferenceMs: 10_000,
-    chatDurationMs: 300_000,
     randomIndex: () => 0,
     newMatchId: sequentialIds(),
     isExcluded: noExclusion,
@@ -71,10 +70,10 @@ function matched(...others: Key[]): { state: MatchingState<Key>; matchId: string
   return { state, matchId };
 }
 
-const ended = (matchId: string, reason: string) => ({ v: 7, type: "chat.ended", matchId, reason });
+const ended = (matchId: string, reason: string) => ({ v: 8, type: "chat.ended", matchId, reason });
 
 function send(matchId: string, clientMsgId = "m1") {
-  return { v: 7 as const, type: "chat.send" as const, matchId, clientMsgId, text: "hi" };
+  return { v: 8 as const, type: "chat.send" as const, matchId, clientMsgId, text: "hi" };
 }
 
 const relayCtx = { now: NOW, isAvailable: () => true };
@@ -107,7 +106,6 @@ describe("chat.leave", () => {
         profile: null,
         locale: null,
         previousPartnerSessionId: null,
-        endsAt: null,
       });
       expect(isConsistentRecord(record as never)).toBe(true);
     }

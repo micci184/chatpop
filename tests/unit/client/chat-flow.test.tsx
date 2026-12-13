@@ -81,7 +81,7 @@ async function matchInto(socket: FakeWebSocket, matchId: string) {
   server(
     socket,
     { v, type: "queue.waiting", expiresAt: Date.now() + LIMITS.queueTimeoutMs },
-    { v, type: "match.found", matchId, partner: {}, endsAt: 300_000, serverNow: 0 },
+    { v, type: "match.found", matchId, partner: {} },
   );
   await screen.findByRole("heading", { level: 1, name: "匿名の相手" });
 }
@@ -114,14 +114,7 @@ describe("optional profile", () => {
     server(
       socket,
       { v, type: "queue.waiting", expiresAt: Date.now() + LIMITS.queueTimeoutMs },
-      {
-        v,
-        type: "match.found",
-        matchId: MATCH_A,
-        partner: { nickname: "うみ", region: "JP" },
-        endsAt: 300_000,
-        serverNow: 0,
-      },
+      { v, type: "match.found", matchId: MATCH_A, partner: { nickname: "うみ", region: "JP" } },
     );
     await screen.findByRole("heading", { level: 1, name: "うみ" });
     expect(screen.getByText(/日本/)).toBeTruthy();
@@ -153,10 +146,10 @@ describe("optional profile", () => {
 });
 
 describe("connecting and matching", () => {
-  it("opens exactly the shared /api/ws?v=7 URL and joins the queue once the socket is open", async () => {
+  it("opens exactly the shared /api/ws?v=8 URL and joins the queue once the socket is open", async () => {
     const { socket } = await startChatFlow();
     expect(socket.url).toBe(websocketUrl(window.location));
-    expect(new URL(socket.url).search).toBe("?v=7");
+    expect(new URL(socket.url).search).toBe("?v=8");
     expect(socket.types()).toEqual(["queue.join"]);
     expect(heading().textContent).toBe("誰かをさがしてるよ");
     // The landing page created a fresh session; no preflight is needed.
@@ -184,7 +177,7 @@ describe("connecting and matching", () => {
     const { socket } = await startChatFlow();
     server(
       socket,
-      { v, type: "match.found", matchId: MATCH_A, partner: {}, endsAt: 300_000, serverNow: 0 },
+      { v, type: "match.found", matchId: MATCH_A, partner: {} },
       { v, type: "chat.message", matchId: MATCH_A, text: "early-bird-k3x", sentAt: Date.now() },
     );
     await screen.findByRole("heading", { level: 1, name: "匿名の相手" });
@@ -216,7 +209,7 @@ describe("connecting and matching", () => {
 
     server(
       socket,
-      { v, type: "match.found", matchId: MATCH_A, partner: {}, endsAt: 300_000, serverNow: 0 },
+      { v, type: "match.found", matchId: MATCH_A, partner: {} },
       { v, type: "error", code: "invalid_state", fatal: false, rejected: "queue.cancel" },
     );
     expect(socket.events().at(-1)).toEqual({ v, type: "chat.leave", matchId: MATCH_A });
@@ -476,16 +469,7 @@ describe("errors and reconnecting", () => {
   it("ignores frames that fail the shared schema by ending the connection", async () => {
     const { socket } = await startChatFlow();
     act(() =>
-      socket.receiveRaw(
-        JSON.stringify({
-          v,
-          type: "match.found",
-          matchId: "m1",
-          partner: {},
-          endsAt: 300_000,
-          serverNow: 0,
-        }),
-      ),
+      socket.receiveRaw(JSON.stringify({ v, type: "match.found", matchId: "m1", partner: {} })),
     );
     expect(heading().textContent).toBe("接続が切れました");
     expect(socket.closedByClient).toBe(1000);
@@ -532,7 +516,7 @@ describe("POP reactions (#83)", () => {
     const { socket } = await startChatFlow();
     server(
       socket,
-      { v, type: "match.found", matchId: MATCH_A, partner: {}, endsAt: 300_000, serverNow: 0 },
+      { v, type: "match.found", matchId: MATCH_A, partner: {} },
       {
         v,
         type: "chat.reaction",

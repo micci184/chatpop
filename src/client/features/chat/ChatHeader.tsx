@@ -1,5 +1,4 @@
 import { Shuffle } from "lucide-react";
-import type { ReactNode } from "react";
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import type { Profile } from "../../../shared/schemas";
 import { Button, Dialog } from "../../components";
@@ -22,8 +21,6 @@ export interface ChatHeaderProps {
   onNext: () => void;
   /** Disables Next, e.g. after "end chat" was confirmed and its `chat.leave` is on its way. */
   nextDisabled?: boolean | undefined;
-  /** The remaining-time slot (TIMER-03, #103); empty and taking no space until then. */
-  time?: ReactNode;
   /** Block entry: the chat screen opens the block confirmation (`BlockDialog`). */
   onBlock: () => void;
   /** Report entry: the chat screen opens the report form (`ReportDialog`). */
@@ -138,17 +135,16 @@ const itemClass = cx(
 );
 
 /**
- * Top bar (UI-08): the partner, Next, the remaining time (#103) and the ⋯ menu (end chat, reaction
- * display, block, report), in that reading and Tab order. One row where it fits; below 480 px two:
- * partner and ⋯, then Next and the time. The menu is a disclosure (button + list of buttons) rather
- * than an ARIA `menu`, so Tab / Enter / Escape work without extra roles.
+ * Top bar (UI-08): the partner on the left, Next and the ⋯ menu (end chat, reaction display, block,
+ * report) on the right, in that reading and Tab order, in one row at every width (the partner's
+ * nickname and place truncate). The menu is a disclosure (button + list of buttons) rather than an
+ * ARIA `menu`, so Tab / Enter / Escape work without extra roles.
  */
 export function ChatHeader({
   partner = {},
   onLeave,
   onNext,
   nextDisabled = false,
-  time,
   onBlock,
   onReport,
   blockStatus = "available",
@@ -209,8 +205,7 @@ export function ChatHeader({
     <header
       className={cx(
         "relative z-10 grid items-center gap-x-2 bg-surface px-5 pt-[max(0.25rem,env(safe-area-inset-top))] pb-1",
-        "grid-cols-[minmax(0,1fr)_auto] [grid-template-areas:'partner_menu'_'actions_actions']",
-        "min-[480px]:grid-cols-[minmax(0,1fr)_auto_auto] min-[480px]:[grid-template-areas:'partner_actions_menu']",
+        "grid-cols-[minmax(0,1fr)_auto_auto] [grid-template-areas:'partner_actions_menu']",
       )}
     >
       <div className="flex min-w-0 flex-col [grid-area:partner]">
@@ -238,7 +233,7 @@ export function ChatHeader({
           type="button"
           disabled={nextDisabled}
           onClick={onNext}
-          className="group tap-target -ml-1 grid cursor-pointer place-items-center rounded-pill disabled:cursor-not-allowed min-[480px]:ml-0"
+          className="group tap-target grid cursor-pointer place-items-center rounded-pill disabled:cursor-not-allowed"
         >
           {/* Looks 32 px tall; the button around it is the 44 px target. */}
           <span
@@ -254,7 +249,6 @@ export function ChatHeader({
             <span className="sr-only">{copy.nextLabel}</span>
           </span>
         </button>
-        {time}
       </div>
 
       <button
