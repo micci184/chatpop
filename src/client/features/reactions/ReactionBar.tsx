@@ -22,7 +22,8 @@ export function ReactionBar({ store }: { store: ReactionStore }) {
   return (
     <fieldset className="flex min-w-0 shrink-0 flex-col bg-surface px-5 pt-2">
       <legend className="sr-only">{copy.group}</legend>
-      <div className="flex h-13 items-center gap-2 sm:gap-3">
+      {/* Centred over the composer, like the notice and system lines of the conversation. */}
+      <div className="flex h-13 items-center justify-center gap-2 sm:gap-3">
         {REACTIONS.map((reaction) => {
           const name = copy.names[reaction];
           return (
@@ -61,7 +62,7 @@ export function ReactionBar({ store }: { store: ReactionStore }) {
           );
         })}
       </div>
-      <p id={reasonId} className="h-6 min-w-0 truncate text-body text-muted leading-6">
+      <p id={reasonId} className="h-6 min-w-0 truncate text-center text-body text-muted leading-6">
         {waiting ? copy.wait : ""}
       </p>
     </fieldset>
