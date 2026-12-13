@@ -1,4 +1,4 @@
-import { Languages } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
 import { BRANDING, documentTitle } from "../../config/branding";
 import {
@@ -11,6 +11,8 @@ import {
 } from "../../shared/schemas";
 import { Button, Logo } from "../components";
 import { LANDING_COPY_I18N } from "../features/landing/copy";
+import { OnlineCount } from "../features/presence/OnlineCount";
+import { useOnlineCount } from "../features/presence/useOnlineCount";
 import {
   AGE_GROUP_OPTIONS,
   ageGroupLabel,
@@ -48,6 +50,11 @@ export interface LandingPageProps {
   onStart: (profile: Profile) => void;
   /** Test seams for the human check (sitekey, session creation). */
   verification?: Omit<HumanCheckProps, "onVerified"> | undefined;
+  /**
+   * Loads the online count (PRESENCE-02; default `fetchOnline`, `GET /api/online`). Test seam; must keep
+   * its identity across renders.
+   */
+  loadOnline?: (() => Promise<number | null>) | undefined;
 }
 
 const linkClass = cx(
@@ -84,7 +91,11 @@ function ArrowIcon() {
   );
 }
 
-/** Display-language switch, top right: plain text buttons, the current one marked by weight and `aria-pressed`. */
+/**
+ * Display-language switch, top right: the current language's name and a chevron, with the native select
+ * laid over them (transparent), so the control is exactly as wide as the name shown and still opens the
+ * platform's own picker. The focus ring (2 px) is drawn around the visible part.
+ */
 function LocaleSwitch() {
   const { locale, setLocale } = useLocale();
   const copy = useCopy(LANDING_COPY_I18N);
@@ -93,19 +104,27 @@ function LocaleSwitch() {
   return (
     // Kept in a labelled landmark (as the earlier button row was), so no content sits outside one.
     <nav aria-label={copy.displayLanguage}>
-      <label className="flex items-center gap-1 text-body text-muted">
-        <Languages aria-hidden="true" focusable="false" className="size-5 shrink-0" />
+      <label
+        className={cx(
+          // The visible box is a compact 32 px pill; the transparent select reaches 6 px beyond it on
+          // each side, so the tap target is still 44 px tall.
+          "relative inline-flex h-8 cursor-pointer items-center justify-center gap-1 rounded-pill px-2.5",
+          "text-body font-bold text-text transition-colors ease-standard duration-fast hover:bg-accent",
+          "has-[select:focus-visible]:outline-2 has-[select:focus-visible]:outline-offset-1 has-[select:focus-visible]:outline-focus has-[select:focus-visible]:outline-solid",
+        )}
+      >
         <span className="sr-only">{copy.displayLanguage}</span>
+        <span aria-hidden="true" lang={locale}>
+          {LOCALE_NAMES[locale]}
+        </span>
+        <ChevronDown aria-hidden="true" focusable="false" className="size-4 shrink-0" />
         <select
           value={locale}
           onChange={(event) => {
             const next = event.target.value;
             if (isLocale(next)) setLocale(next);
           }}
-          className={cx(
-            "tap-target cursor-pointer rounded-control bg-transparent px-2 text-body font-bold text-text",
-            "transition-colors ease-standard duration-fast hover:bg-accent",
-          )}
+          className="absolute -inset-x-1 -inset-y-1.5 cursor-pointer appearance-none opacity-0 focus-visible:outline-none"
         >
           {LOCALES.map((option) => (
             <option key={option} value={option} lang={option}>
@@ -172,8 +191,9 @@ function Select<T extends string>({
  * group and country / region side by side), the start CTA and the consent line. Every
  * profile field is optional; the chat starts without any of them. No online count (none exists).
  */
-export function LandingPage({ onStart, verification }: LandingPageProps) {
+export function LandingPage({ onStart, verification, loadOnline }: LandingPageProps) {
   const { locale } = useLocale();
+  const online = useOnlineCount(loadOnline);
   const copy = useCopy(LANDING_COPY_I18N);
   // The human check runs after the CTA.
   const [started, setStarted] = useState(false);
@@ -243,6 +263,8 @@ export function LandingPage({ onStart, verification }: LandingPageProps) {
             >
               {TAGLINES[locale]}
             </p>
+            {/* Close under the tagline: pulls back part of the header gap. */}
+            <OnlineCount count={online} className="-mt-3 sm:-mt-5" />
           </header>
 
           <form noValidate onSubmit={submit} className="mt-8 flex flex-col gap-6 sm:mt-10">

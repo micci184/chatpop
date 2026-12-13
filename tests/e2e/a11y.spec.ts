@@ -61,7 +61,11 @@ async function expectVisibleFocus(page: Page, label: string, steps: number): Pro
     const focus = await page.evaluate(() => {
       const el = document.activeElement as HTMLElement | null;
       if (!el || el === document.body) return null;
-      const style = getComputedStyle(el);
+      // A transparent control laid over its visible box (the display-language select) has its ring
+      // drawn on that box, its parent.
+      const own = getComputedStyle(el);
+      const style =
+        own.opacity === "0" && el.parentElement ? getComputedStyle(el.parentElement) : own;
       return {
         name: `${el.tagName.toLowerCase()} ${el.getAttribute("aria-label") ?? el.textContent?.trim().slice(0, 20) ?? ""}`,
         outline: style.outlineStyle !== "none" ? Number.parseFloat(style.outlineWidth) : 0,
