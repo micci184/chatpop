@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { type SubdivisionType, subdivisionsOf, subdivisionTypeOf } from "../../../shared/geo";
-import { subdivisionNames } from "../../geo/names";
+import { subdivisionNames, subdivisionNameTable } from "../../geo/names";
 import type { Locale, Localized } from "../../i18n/locale";
 
 /**
@@ -88,7 +88,13 @@ export type SubdivisionNames =
   | { status: "none" }
   | { status: "loading" }
   | { status: "error" }
-  | { status: "ready"; names: ReadonlyMap<string, string>; options: readonly string[] };
+  | {
+      status: "ready";
+      names: ReadonlyMap<string, string>;
+      /** Every shipped language's name per code, for search (UI-09). */
+      allNames: ReadonlyMap<string, readonly string[]>;
+      options: readonly string[];
+    };
 
 const collators = new Map<string, Intl.Collator>();
 function collator(locale: Locale): Intl.Collator {
@@ -129,12 +135,17 @@ export function useSubdivisionNames(country: string, locale: Locale): Subdivisio
   useEffect(() => {
     if (!hasData) return;
     let cancelled = false;
-    subdivisionNames(country, locale).then(
-      (names) => {
+    Promise.all([subdivisionNames(country, locale), subdivisionNameTable(country)]).then(
+      ([names, allNames]) => {
         if (cancelled) return;
         setState({
           key,
-          value: { status: "ready", names, options: orderSubdivisions(country, names, locale) },
+          value: {
+            status: "ready",
+            names,
+            allNames,
+            options: orderSubdivisions(country, names, locale),
+          },
         });
       },
       () => {

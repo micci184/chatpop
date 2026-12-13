@@ -13,6 +13,16 @@ and committed. Nothing is fetched at runtime, and the dataset contains no person
 | Subdivision names in `ja`, `en`, `ko`, `zh-Hans`, `zh-Hant` | `src/shared/geo/generated/names/<country>.json` | 355 kB in all, 0.1–25 kB each | client only, one chunk per country loaded when it is chosen (`src/client/geo/names.ts`) |
 
 Country names are not shipped: the client uses the browser's `Intl.DisplayNames(locale, { type: "region" })`.
+
+**Search (UI-09).** The country / region and subdivision fields on the top screen are searchable
+(`src/client/features/profile/search.ts`). A country is found by its name in every shipped display language
+(`Intl.DisplayNames`), its ISO code and a short reviewed alias list (`src/client/features/profile/aliases.ts`: short
+forms the names do not contain, such as `USA`, `UK`, `한국`, `南韩`, about 20 countries; extended on request, each
+alias with its language). A subdivision is found by its name in every shipped language (the same per-country chunk)
+and its ISO 3166-2 code. Matching is substring, case-, width- and Latin-accent-insensitive (NFKC, combining marks
+dropped, kana voicing kept); exact matches first, then prefixes (of the name or a word), then the rest, each in
+display order, with "Other" last. Only these fixed lists are offered: the typed text is never submitted, stored or
+rendered as markup. A new display language (#98) adds its names to the chunks and its short forms to the aliases.
 `src/shared/geo/index.ts` is the API (`isCountryCode`, `subdivisionsOf`, `isSubdivisionOf`, `subdivisionTypeOf`).
 
 ## Sources

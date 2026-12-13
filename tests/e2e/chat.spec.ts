@@ -5,7 +5,8 @@ import {
   REPORT_COPY,
   REPORT_REASON_LABELS,
 } from "../../src/client/features/safety/copy";
-import { expect, tabKey, test, type User } from "./fixtures";
+import { LIMITS } from "../../src/config/limits";
+import { choose, expect, tabKey, test, type User } from "./fixtures";
 
 // Main flows between independent browsers (I-23): match, plain-text chat, every user-visible way a
 // chat ends, block / report, takeover by another tab. Each user is its own browser context, i.e. its
@@ -59,10 +60,9 @@ test("a country and its subdivision reach the partner, named in the partner's la
   const b = await newUser("bob");
   await a.page.goto("/");
   await a.page.getByLabel("ニックネーム").fill("みかん");
-  await a.page.getByLabel("国・地域").selectOption("JP");
-  const prefecture = a.page.getByRole("combobox", { name: "都道府県" });
-  await expect(prefecture).toBeEnabled();
-  await prefecture.selectOption("JP-47");
+  await choose(a.page, "国・地域", "日本", "日本");
+  await expect(a.page.getByRole("combobox", { name: "都道府県" })).toBeEnabled();
+  await choose(a.page, "都道府県", "沖縄", "沖縄県");
   await a.page.getByRole("button", { name: "はじめる" }).click();
   await expect(a.heading()).toHaveText(WAITING_COPY.title);
   await b.start();
@@ -218,10 +218,9 @@ test("users whose browsers are in Korean and Traditional Chinese chat in their o
   await a.page.goto("/");
   await expect(a.page.locator("html")).toHaveAttribute("lang", "ko");
   await a.page.getByLabel("닉네임").fill("민지");
-  await a.page.getByLabel("국가·지역").selectOption("KR");
-  const korean = a.page.getByRole("combobox", { name: "시·도" });
-  await expect(korean).toBeEnabled();
-  await korean.selectOption("KR-11");
+  await choose(a.page, "국가·지역", "한국", "대한민국");
+  await expect(a.page.getByRole("combobox", { name: "시·도" })).toBeEnabled();
+  await choose(a.page, "시·도", "서울", "서울특별시");
   await a.page.getByRole("button", { name: "시작하기" }).click();
   await expect(a.heading()).toHaveText("누군가를 찾고 있어요");
 
@@ -231,7 +230,9 @@ test("users whose browsers are in Korean and Traditional Chinese chat in their o
 
   const aComposer = a.page.getByRole("textbox", { name: "메시지" });
   const bComposer = b.page.getByRole("textbox", { name: "訊息" });
-  await expect(aComposer).toBeVisible();
+  // Different display languages: each first waits for someone with its own language, for up to
+  // `matchLocalePreferenceMs` (MATCH-01), so this match takes about that long.
+  await expect(aComposer).toBeVisible({ timeout: LIMITS.matchLocalePreferenceMs + 5_000 });
   await expect(bComposer).toBeVisible();
   // b reads a's profile in Traditional Chinese: the flag named 南韓 / 韓國 and Seoul as 首爾.
   await expect(b.heading()).toHaveText("민지");

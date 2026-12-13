@@ -190,6 +190,22 @@ export function tabKey(page: Page, options: { back?: boolean } = {}): string {
   return `${options.back ? "Shift+" : ""}${webkit ? "Alt+" : ""}Tab`;
 }
 
+/** Types into a searchable country / subdivision field (UI-09) and clicks the option named `option`. */
+export async function choose(
+  page: Page,
+  field: string,
+  text: string,
+  option: string,
+): Promise<void> {
+  const input = page.getByRole("combobox", { name: field, exact: true });
+  await input.fill(text);
+  await page
+    .getByRole("listbox", { name: field, exact: true })
+    .getByRole("option", { name: option, exact: true })
+    .click();
+  await expect(input).toHaveValue(option);
+}
+
 export const test = base.extend<{
   /** A user in its own browser context; `locale` sets the browser's language (default ja-JP). */
   newUser: (name: string, options?: { locale?: string }) => Promise<User>;

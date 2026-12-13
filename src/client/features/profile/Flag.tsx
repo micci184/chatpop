@@ -27,19 +27,25 @@ export interface FlagProps {
   region: Region | undefined;
   locale: Locale;
   className?: string | undefined;
+  /**
+   * Beside text that already names the country (an option of the country field, UI-09): `alt=""`, and
+   * loaded only when scrolled into view, so an open list of 250 countries fetches the visible flags only.
+   */
+  decorative?: boolean | undefined;
 }
 
 /**
  * A country's flag, named by the country in the viewer's language so screen readers read the
  * country, not "flag" or two letters. Nothing for `other`, an unset region or a code without a flag.
  */
-export function Flag({ region, locale, className }: FlagProps) {
+export function Flag({ region, locale, className, decorative }: FlagProps) {
   const src = flagUrl(region);
   if (!src || !region) return null;
   return (
     <img
       src={src}
-      alt={regionLabel(region, locale)}
+      alt={decorative ? "" : regionLabel(region, locale)}
+      loading={decorative ? "lazy" : undefined}
       width={20}
       height={15}
       draggable={false}

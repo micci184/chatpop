@@ -88,6 +88,18 @@ test("landing, legal and error screens pass axe, reflow and visible focus", asyn
     await expect(page.getByRole("button", { name: "はじめる" })).toBeVisible();
     await audit(page, `landing ${width}px`);
     await expectNoHorizontalScroll(page, `landing ${width}px`);
+    // The searchable country field (UI-09) with its list open, filtered, and with no match.
+    const country = page.getByRole("combobox", { name: "国・地域" });
+    await country.click();
+    await expect(page.getByRole("listbox", { name: "国・地域" })).toBeVisible();
+    await audit(page, `landing country list ${width}px`);
+    await expectNoHorizontalScroll(page, `landing country list ${width}px`);
+    await country.fill("kor");
+    await audit(page, `landing country search ${width}px`);
+    await country.fill("zzz");
+    await audit(page, `landing country no match ${width}px`);
+    await country.press("Escape");
+    await country.press("Escape");
 
     // Every shipped display language (I18N-02) passes axe and reflows.
     for (const [locale, start] of [
