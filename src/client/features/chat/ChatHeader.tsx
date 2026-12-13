@@ -208,7 +208,7 @@ export function ChatHeader({
   return (
     <header
       className={cx(
-        "relative z-10 grid items-center gap-x-2 bg-surface px-4 pt-[max(0.25rem,env(safe-area-inset-top))] pb-1",
+        "relative z-10 grid items-center gap-x-2 bg-surface px-5 pt-[max(0.25rem,env(safe-area-inset-top))] pb-1",
         "grid-cols-[minmax(0,1fr)_auto] [grid-template-areas:'partner_menu'_'actions_actions']",
         "min-[480px]:grid-cols-[minmax(0,1fr)_auto_auto] min-[480px]:[grid-template-areas:'partner_actions_menu']",
       )}
@@ -265,7 +265,8 @@ export function ChatHeader({
         aria-controls={menuId}
         onClick={() => setMenuOpen((open) => !open)}
         className={cx(
-          "tap-target grid place-items-center rounded-pill text-primary [grid-area:menu]",
+          // Pulled out by the icon's inset, so the dots line up with the content's right edge (px-5).
+          "tap-target -mr-2.5 grid place-items-center rounded-pill text-primary [grid-area:menu]",
           "cursor-pointer transition-colors ease-standard duration-fast hover:bg-accent",
           menuOpen && "bg-accent",
         )}
