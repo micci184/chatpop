@@ -28,6 +28,7 @@ type Key = string;
 
 const NOW = 1_000_000;
 const TIMEOUT = 300_000;
+const DURATION = 300_000;
 
 /** Deterministic match ids that still satisfy MatchIdSchema. */
 function sequentialIds(): () => string {
@@ -58,6 +59,7 @@ function context(overrides: Partial<JoinContext<Key>> = {}): JoinContext<Key> {
     queueMaxLength: 100,
     queueFullRetryAfterMs: 10_000,
     localePreferenceMs: 10_000,
+    chatDurationMs: DURATION,
     randomIndex: () => 0,
     newMatchId: sequentialIds(),
     isExcluded: noExclusion,
@@ -135,6 +137,7 @@ describe("connections", () => {
     const state = withConnections("a");
     expect(record(state, "a")).toEqual(idleRecord(sid("a")));
     expect(Object.keys(record(state, "a")).sort()).toEqual([
+      "endsAt",
       "lastMatchId",
       "lastPartnerSessionId",
       "locale",
@@ -159,7 +162,7 @@ describe("queue.join", () => {
     const result = ok(join(withConnections("a"), "a", context()));
     expect(result.changed).toEqual(["a"]);
     expect(result.send).toEqual([
-      { to: "a", event: { v: 6, type: "queue.waiting", expiresAt: NOW + TIMEOUT } },
+      { to: "a", event: { v: 7, type: "queue.waiting", expiresAt: NOW + TIMEOUT } },
     ]);
     expect(record(result.state, "a")).toEqual({
       ...idleRecord(sid("a")),
@@ -178,9 +181,29 @@ describe("queue.join", () => {
 
     expect(result.changed).toEqual(["b", "a"]);
     expect(result.send).toEqual([
-      { to: "b", event: { v: 6, type: "queue.waiting", expiresAt: NOW + TIMEOUT } },
-      { to: "b", event: { v: 6, type: "match.found", matchId: "match-1", partner: {} } },
-      { to: "a", event: { v: 6, type: "match.found", matchId: "match-1", partner: {} } },
+      { to: "b", event: { v: 7, type: "queue.waiting", expiresAt: NOW + TIMEOUT } },
+      {
+        to: "b",
+        event: {
+          v: 7,
+          type: "match.found",
+          matchId: "match-1",
+          partner: {},
+          endsAt: NOW + DURATION,
+          serverNow: NOW,
+        },
+      },
+      {
+        to: "a",
+        event: {
+          v: 7,
+          type: "match.found",
+          matchId: "match-1",
+          partner: {},
+          endsAt: NOW + DURATION,
+          serverNow: NOW,
+        },
+      },
     ]);
     expect(result.state.queue).toEqual([]);
     expect(result.state.pairs.get("match-1")).toEqual(["a", "b"]);
@@ -473,7 +496,7 @@ describe("queue.cancel", () => {
     const state = ok(join(withConnections("a", "b"), "a", context())).state;
     const result = ok(cancel(state, "a"));
     expect(result.send).toEqual([
-      { to: "a", event: { v: 6, type: "queue.left", reason: "cancelled" } },
+      { to: "a", event: { v: 7, type: "queue.left", reason: "cancelled" } },
     ]);
     expect(record(result.state, "a")).toEqual(idleRecord(sid("a")));
     expect(result.state.queue).toEqual([]);
@@ -520,7 +543,7 @@ describe("removeConnection", () => {
     expect(result.send).toEqual([
       {
         to: "a",
-        event: { v: 6, type: "chat.ended", matchId: "match-1", reason: "partner_disconnected" },
+        event: { v: 7, type: "chat.ended", matchId: "match-1", reason: "partner_disconnected" },
       },
     ]);
     expect(record(result.state, "a")).toEqual({
@@ -560,11 +583,25 @@ describe("profile (top-screen form)", () => {
     const result = ok(join(waiting, "b", context({ newMatchId: () => "m" }), pb));
     expect(result.send).toContainEqual({
       to: "b",
-      event: { v: 6, type: "match.found", matchId: "m", partner: pa },
+      event: {
+        v: 7,
+        type: "match.found",
+        matchId: "m",
+        partner: pa,
+        endsAt: NOW + DURATION,
+        serverNow: NOW,
+      },
     });
     expect(result.send).toContainEqual({
       to: "a",
-      event: { v: 6, type: "match.found", matchId: "m", partner: pb },
+      event: {
+        v: 7,
+        type: "match.found",
+        matchId: "m",
+        partner: pb,
+        endsAt: NOW + DURATION,
+        serverNow: NOW,
+      },
     });
     expect(record(result.state, "a").profile).toBeNull();
     expect(record(result.state, "b").profile).toBeNull();
@@ -654,7 +691,7 @@ describe("display-language preference (MATCH-01)", () => {
     const result = ok(join(state, "b", context({ now: NOW + 9_999 }), {}, "ja"));
     expect(result.state.queue).toEqual(["a", "b"]);
     expect(result.send).toEqual([
-      { to: "b", event: { v: 6, type: "queue.waiting", expiresAt: NOW + 9_999 + TIMEOUT } },
+      { to: "b", event: { v: 7, type: "queue.waiting", expiresAt: NOW + 9_999 + TIMEOUT } },
     ]);
     expect(nextPreferenceEnd(result.state, NOW + 9_999, 10_000)).toBe(NOW + 10_000);
     // Nothing is due yet; at the end of a's window the two are paired.
@@ -754,6 +791,7 @@ describe("restore", () => {
     state: "MATCHED",
     matchId,
     partnerSessionId: sid(partner),
+    endsAt: NOW + DURATION,
   });
 
   it("round-trips a state built by transitions", () => {
@@ -814,7 +852,7 @@ describe("restore", () => {
     expect(restored.send).toEqual(
       entries.map(([key]) => ({
         to: key,
-        event: { v: 6, type: "chat.ended", matchId: "m1", reason: "partner_disconnected" },
+        event: { v: 7, type: "chat.ended", matchId: "m1", reason: "partner_disconnected" },
       })),
     );
     expectConsistent(restored.state);

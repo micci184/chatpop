@@ -3,12 +3,15 @@ import {
   type Applied,
   addConnection,
   cancel,
+  earliestChatEnd,
   earliestQueueExpiry,
   emptyMatchingState,
+  expireChats,
   expireWaiters,
   isConsistentRecord,
   type JoinContext,
   join,
+  leave,
   type MatchingState,
   nextDeadline,
   noCooldown,
@@ -25,7 +28,7 @@ type Key = string;
 
 const T0 = 1_000_000;
 const TIMEOUT = 300_000;
-const LEFT_EXPIRED = { v: 6, type: "queue.left", reason: "expired" };
+const LEFT_EXPIRED = { v: 7, type: "queue.left", reason: "expired" };
 
 function sequentialIds(): () => string {
   let n = 0;
@@ -39,6 +42,7 @@ function context(now: number, overrides: Partial<JoinContext<Key>> = {}): JoinCo
     queueMaxLength: 100,
     queueFullRetryAfterMs: 10_000,
     localePreferenceMs: 10_000,
+    chatDurationMs: 300_000,
     randomIndex: () => 0,
     newMatchId: sequentialIds(),
     // Keep the joiners apart so they all wait (unless a test overrides it).
@@ -183,7 +187,7 @@ describe("expiry races", () => {
   it("expiry vs. cancel: cancel first → cancelled, the alarm finds nothing", () => {
     const state = waiting(["a"]);
     const cancelled = ok(cancel(state, "a"));
-    expect(cancelled.send[0]?.event).toEqual({ v: 6, type: "queue.left", reason: "cancelled" });
+    expect(cancelled.send[0]?.event).toEqual({ v: 7, type: "queue.left", reason: "cancelled" });
     expect(expireWaiters(cancelled.state, T0 + TIMEOUT)).toBeNull();
   });
 
@@ -264,5 +268,127 @@ describe("nextDeadline", () => {
     const now = T0 + TIMEOUT + 600;
     const after = (expireWaiters(many, now) as Applied<Key>).state;
     expect(nextDeadline([now + 1], after) as number).toBeGreaterThan(now);
+  });
+});
+
+// Timed chat (TIMER-02, docs/protocol.md §11): the end of a chat on the pure engine.
+
+const DURATION = 300_000;
+const EXPIRED = (matchId: string) => ({ v: 7, type: "chat.ended", matchId, reason: "expired" });
+
+/** `a` and `b` paired at `at`; returns the state and the match id. */
+function chatting(
+  at = T0,
+  keys: [Key, Key] = ["a", "b"],
+): { state: MatchingState<Key>; matchId: string } {
+  const pairing = { isExcluded: noExclusion, chatDurationMs: DURATION };
+  let state = withConnections(...keys);
+  state = ok(join(state, keys[0], context(at, pairing))).state;
+  const result = ok(join(state, keys[1], context(at, pairing)));
+  const [matchId] = [...result.state.pairs.keys()];
+  return { state: result.state, matchId: matchId as string };
+}
+
+describe("expireChats", () => {
+  it("sets the same endsAt = now + chatDurationMs on both sides and keeps the records consistent", () => {
+    const { state } = chatting();
+    for (const key of ["a", "b"]) {
+      const record = state.records.get(key);
+      expect(record?.endsAt).toBe(T0 + DURATION);
+      expect(isConsistentRecord(record as never)).toBe(true);
+    }
+    expect(earliestChatEnd(state)).toBe(T0 + DURATION);
+  });
+
+  it("does nothing before endsAt and ends both sides with expired at endsAt exactly", () => {
+    const { state, matchId } = chatting();
+    expect(expireChats(state, T0 + DURATION - 1)).toBeNull();
+    const result = expireChats(state, T0 + DURATION);
+    expect(result?.send).toEqual([
+      { to: "a", event: EXPIRED(matchId) },
+      { to: "b", event: EXPIRED(matchId) },
+    ]);
+    expect(result?.changed).toEqual(["a", "b"]);
+    expect(result?.state.pairs.size).toBe(0);
+    for (const key of ["a", "b"]) {
+      const record = result?.state.records.get(key);
+      expect(record).toMatchObject({ state: "ENDED", lastMatchId: matchId, endsAt: null });
+      expect(isConsistentRecord(record as never)).toBe(true);
+    }
+    expect(earliestChatEnd(result?.state as MatchingState<Key>)).toBeNull();
+  });
+
+  it("is idempotent: a repeated or late run ends nothing more", () => {
+    const { state } = chatting();
+    const once = expireChats(state, T0 + DURATION) as Applied<Key>;
+    expect(expireChats(once.state, T0 + 10 * DURATION)).toBeNull();
+  });
+
+  it("ends only the pairs that are due, in one run for all of them", () => {
+    let state = withConnections("a", "b", "c", "d", "e", "f");
+    const pairing = {
+      isExcluded: noExclusion,
+      chatDurationMs: DURATION,
+      newMatchId: sequentialIds(),
+    };
+    for (const [key, at] of [
+      ["a", T0],
+      ["b", T0],
+      ["c", T0 + 10],
+      ["d", T0 + 10],
+      ["e", T0 + 1_000],
+      ["f", T0 + 1_000],
+    ] as const) {
+      state = ok(join(state, key, context(at, pairing))).state;
+    }
+    expect(earliestChatEnd(state)).toBe(T0 + DURATION);
+    const result = expireChats(state, T0 + DURATION + 10) as Applied<Key>;
+    expect([...result.changed].sort()).toEqual(["a", "b", "c", "d"]);
+    expect(result.state.pairs.size).toBe(1);
+    expect(earliestChatEnd(result.state)).toBe(T0 + 1_000 + DURATION);
+  });
+
+  it("never ends a chat that already ended another way", () => {
+    const { state, matchId } = chatting();
+    const left = leave(state, "a", matchId);
+    if (!left.ok) throw new Error("leave rejected");
+    expect(expireChats(left.state, T0 + DURATION)).toBeNull();
+  });
+});
+
+describe("nextDeadline with chats", () => {
+  it("includes the earliest chat end", () => {
+    const { state } = chatting();
+    expect(nextDeadline([T0 + 2 * DURATION], state)).toBe(T0 + DURATION);
+    expect(nextDeadline([T0 + 1], state)).toBe(T0 + 1);
+  });
+});
+
+describe("restore with chats", () => {
+  it("keeps a pair with the same endsAt and ends one whose sides disagree", () => {
+    const { state, matchId } = chatting();
+    const kept = restore([...state.records]);
+    expect(kept.state.pairs.get(matchId)).toEqual(["a", "b"]);
+    expect(earliestChatEnd(kept.state)).toBe(T0 + DURATION);
+
+    const a = state.records.get("a");
+    const b = state.records.get("b");
+    if (!a || !b) throw new Error("no records");
+    const broken = restore<Key>([
+      ["a", a],
+      ["b", { ...b, endsAt: T0 + DURATION + 1 }],
+    ]);
+    expect(broken.state.pairs.size).toBe(0);
+    expect(broken.state.records.get("a")?.state).toBe("ENDED");
+  });
+
+  it("treats a MATCHED record without endsAt, or another state with one, as inconsistent", () => {
+    const { state } = chatting();
+    const a = state.records.get("a");
+    if (!a) throw new Error("no record");
+    expect(isConsistentRecord({ ...a, endsAt: null })).toBe(false);
+    const idle = withConnections("x").records.get("x");
+    if (!idle) throw new Error("no record");
+    expect(isConsistentRecord({ ...idle, endsAt: T0 })).toBe(false);
   });
 });

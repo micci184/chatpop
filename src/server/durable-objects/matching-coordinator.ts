@@ -20,9 +20,11 @@ import {
   type Applied,
   addConnection,
   cancel,
+  earliestChatEnd,
   earliestQueueExpiry,
   emptyMatchingState,
   endChat,
+  expireChats,
   expireWaiters,
   type JoinContext,
   join,
@@ -233,6 +235,12 @@ export class MatchingCoordinator extends DurableObject<Env> {
   localePreferenceMs: number = LIMITS.matchLocalePreferenceMs;
 
   /**
+   * Length of a chat (`LIMITS.chatDurationMs`, TIMER-02).
+   * @internal Test seam only, like `queueTimeoutMs`.
+   */
+  chatDurationMs: number = LIMITS.chatDurationMs;
+
+  /**
    * How long a counted online total is reused (`ONLINE_REUSE_MS`, PRESENCE-01).
    * @internal Test seam only, like `queueTimeoutMs`.
    */
@@ -246,6 +254,12 @@ export class MatchingCoordinator extends DurableObject<Env> {
    * `apply`, so a frame skips the queue scan until a waiter is actually due.
    */
   private nextQueueExpiry: number | null = null;
+
+  /**
+   * Earliest `endsAt` of a chat in memory (`earliestChatEnd`), kept in step with `this.matching` by
+   * `apply`, so a frame skips the pair scan until a chat is actually due (TIMER-02).
+   */
+  private nextChatEnd: number | null = null;
 
   /** Block and report records (I-21) in this object's SQLite storage. */
   private readonly safety: SafetyStore;
@@ -292,6 +306,7 @@ export class MatchingCoordinator extends DurableObject<Env> {
     for (const ws of open) sendFatalAndClose(ws, "service_unavailable");
     this.matching = emptyMatchingState();
     this.nextQueueExpiry = null;
+    this.nextChatEnd = null;
   }
 
   /**
@@ -421,9 +436,10 @@ export class MatchingCoordinator extends DurableObject<Env> {
    * / `4401` whatever its state (a waiter leaves the queue, a chat ends with the partner's
    * `chat.ended{partner_disconnected}`, an `ENDED` side's last match is dropped with its record);
    * (2) connections memory still holds although their socket is no longer live are swept like a lost
-   * connection, so no orphaned queue entry or half pair outlives a missed close event; (3) waiters past
-   * `queueExpiresAt` get `queue.left{expired}` and return to `IDLE`; (4) blocks and reports past `expires_at`
-   * are deleted (I-21). Idempotent: nothing is handled twice.
+   * connection, so no orphaned queue entry or half pair outlives a missed close event; (3) chats past
+   * `endsAt` end with `chat.ended{expired}` on both sides (TIMER-02); (4) waiters past `queueExpiresAt`
+   * get `queue.left{expired}` and return to `IDLE`; (5) blocks and reports past `expires_at` are deleted
+   * (I-21). Idempotent: nothing is handled twice.
    */
   override async alarm(): Promise<void> {
     const now = Date.now();
@@ -434,6 +450,7 @@ export class MatchingCoordinator extends DurableObject<Env> {
       if (attachment && attachment.sessionExpiresAt <= now) this.expire(ws);
     }
     this.sweepOrphans();
+    this.expireDueChats(now);
     this.expireQueue(now);
     this.pairOverdueWaiters(now);
     this.safety.purgeExpired(now);
@@ -546,6 +563,10 @@ export class MatchingCoordinator extends DurableObject<Env> {
     // crossing the timeout is answered `invalid_state` after `queue.left{expired}`.
     this.expireQueue(now);
     this.pairOverdueWaiters(now);
+    // Chats past `endsAt` end before any frame is looked at (TIMER-02), whether or not the alarm has run
+    // yet: a message, typing, reaction or leave for such a chat then finds it ended (`stale_match`), and
+    // block / report target it as the last match. Nothing is relayed at or after `endsAt`.
+    this.expireDueChats(now);
 
     // Frame budget (`frameRate`), before any decoding: a frame over it is dropped unread and counts as a
     // violation; only the first one per window is answered, so a flood gets one reply.
@@ -650,6 +671,17 @@ export class MatchingCoordinator extends DurableObject<Env> {
     if (this.nextQueueExpiry === null || this.nextQueueExpiry > now) return;
     // A queue expiry leaves the queue: `apply` starts each expired session's requeue cooldown.
     const result = expireWaiters(this.matching, now);
+    if (result) this.apply(result, now);
+  }
+
+  /**
+   * End every chat past its `endsAt` with `chat.ended{expired}` on both sides (TIMER-02, `expireChats`).
+   * Skips the scan while no chat is due (`nextChatEnd`). Ending starts both sessions' requeue cooldown
+   * (`apply`), as every end of a chat does.
+   */
+  private expireDueChats(now: number): void {
+    if (this.nextChatEnd === null || this.nextChatEnd > now) return;
+    const result = expireChats(this.matching, now);
     if (result) this.apply(result, now);
   }
 
@@ -884,6 +916,7 @@ export class MatchingCoordinator extends DurableObject<Env> {
       queueMaxLength: LIMITS.queueMaxLength,
       queueFullRetryAfterMs: LIMITS.queueFullRetryAfterMs,
       localePreferenceMs: this.localePreferenceMs,
+      chatDurationMs: this.chatDurationMs,
       randomIndex: secureRandomIndex,
       newMatchId,
       // Blocks (I-21) keep both sides apart, whoever blocked whom.
@@ -949,6 +982,7 @@ export class MatchingCoordinator extends DurableObject<Env> {
     }
     this.matching = result.state;
     this.nextQueueExpiry = earliestQueueExpiry(result.state);
+    this.nextChatEnd = earliestChatEnd(result.state);
     for (const { to, event } of result.send) {
       if (!broken.has(to)) this.send(to, event);
     }

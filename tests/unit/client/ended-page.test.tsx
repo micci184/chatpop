@@ -143,6 +143,14 @@ describe("EndedPage: search again and home", () => {
 });
 
 describe("EndedPage: report and block", () => {
+  it("offers both after a chat that ran out of time (TIMER-02)", () => {
+    setup({ reason: "expired" });
+    expect(screen.getByRole("heading", { level: 1, name: ENDED_COPY.expired.title })).toBeTruthy();
+    const section = safetySection();
+    expect(within(section).getByRole("button", { name: SAFETY_SECTION_COPY.report })).toBeTruthy();
+    expect(within(section).getByRole("button", { name: SAFETY_SECTION_COPY.block })).toBeTruthy();
+  });
+
   it("offers both for the last partner by default", () => {
     setup({ reason: "partner_left" });
     const section = safetySection();
