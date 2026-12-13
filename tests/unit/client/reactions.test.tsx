@@ -353,6 +353,53 @@ describe("reaction bar and overlay", () => {
     expect(container.querySelectorAll("[data-reaction]")).toHaveLength(1);
   });
 
+  it("raises an own reaction from above the button that sent it, a received one from the lower right", () => {
+    const store = makeStore();
+    const { container } = renderChat(store);
+    const rect = (left: number, width: number) =>
+      ({
+        left,
+        width,
+        top: 0,
+        right: left + width,
+        bottom: 0,
+        height: 0,
+        x: left,
+        y: 0,
+      }) as DOMRect;
+    // happy-dom has no layout: give the overlay and the Heart button a box (overlay 10–410, button 200–248).
+    const heart = button("Heartを送る");
+    const layer = container.querySelector(
+      "[aria-hidden='true'].pointer-events-none",
+    ) as HTMLElement;
+    vi.spyOn(layer, "getBoundingClientRect").mockReturnValue(rect(10, 400));
+    vi.spyOn(heart, "getBoundingClientRect").mockReturnValue(rect(200, 48));
+    fireEvent.click(heart);
+    act(() => {
+      store.receive(reacted("r-1", "heart"));
+      store.receive(partner(1, "good"));
+    });
+    const [own, received] = [...container.querySelectorAll<HTMLElement>("[data-reaction]")];
+    // Centred over the button: 200 + 24 − 10 − 28 = 186 px from the overlay's left edge.
+    expect(own?.getAttribute("data-origin")).toBe("button");
+    expect(own?.style.left).toBe("186px");
+    expect(own?.className).not.toContain("right-5");
+    expect(received?.getAttribute("data-origin")).toBe("corner");
+    expect(received?.className).toContain("right-5");
+  });
+
+  it("falls back to the lower right when the button cannot be measured", () => {
+    const store = makeStore();
+    const { container } = renderChat(store);
+    fireEvent.click(button("Goodを送る"));
+    act(() => {
+      store.receive(reacted("r-1", "good"));
+    });
+    const own = container.querySelector<HTMLElement>("[data-reaction]");
+    expect(own?.getAttribute("data-origin")).toBe("corner");
+    expect(own?.className).toContain("right-5");
+  });
+
   it("gives every kind its own entrance animation and outline icon", () => {
     const store = makeStore();
     const { container } = renderChat(store);
