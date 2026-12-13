@@ -1,5 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { LIMITS } from "../../config/limits";
+import { OPENING_HOURS, type OpeningHours } from "../../config/opening-hours";
+import { openingStatus } from "../../shared/opening-hours";
 import {
   CloseCode,
   decodeClientEvent,
@@ -98,8 +100,8 @@ export type ConnectionEndCause =
 
 /**
  * Error codes that count as a protocol violation (`LIMITS.violationRate`): malformed or rejected events
- * and limit hits. `queue_full` (the service is busy, not the client) and `internal_error` (a server
- * fault) do not.
+ * and limit hits. `queue_full` (the service is busy, not the client), `closed` (outside the opening
+ * hours, HOURS-01) and `internal_error` (a server fault) do not.
  */
 const VIOLATIONS: ReadonlySet<ProtocolErrorCode> = new Set<ProtocolErrorCode>([
   "invalid_frame",
@@ -237,6 +239,12 @@ export class MatchingCoordinator extends DurableObject<Env> {
    * @internal Test seam only, like `queueTimeoutMs`.
    */
   onlineReuseMs: number = ONLINE_REUSE_MS;
+
+  /**
+   * The opening hours (`OPENING_HOURS`, HOURS-01): outside them `queue.join` is refused with `closed`.
+   * @internal Test seam only, like `queueTimeoutMs`.
+   */
+  openingHours: OpeningHours = OPENING_HOURS;
 
   /** The last online total and when it was counted; reused for `onlineReuseMs`. */
   private lastOnline: OnlineResponse | null = null;
@@ -883,6 +891,7 @@ export class MatchingCoordinator extends DurableObject<Env> {
       queueTimeoutMs: this.queueTimeoutMs,
       queueMaxLength: LIMITS.queueMaxLength,
       queueFullRetryAfterMs: LIMITS.queueFullRetryAfterMs,
+      opensInMs: opensInMs(this.openingHours, now),
       localePreferenceMs: this.localePreferenceMs,
       randomIndex: secureRandomIndex,
       newMatchId,
@@ -1038,6 +1047,12 @@ export class MatchingCoordinator extends DurableObject<Env> {
  */
 function blockExclusion(joiner: string, peers: ReadonlySet<string>): PairExclusion {
   return (a, b) => (a === joiner && peers.has(b)) || (b === joiner && peers.has(a));
+}
+
+/** Milliseconds until the service opens, `0` while it is open (HOURS-01). */
+function opensInMs(hours: OpeningHours, now: number): number {
+  const status = openingStatus(hours, now);
+  return status.open ? 0 : status.opensAt - now;
 }
 
 /** Whether a connection in this state is in the queue or a chat (leaving it starts the cooldown). */

@@ -1,5 +1,8 @@
 import { BRANDING } from "../../../config/branding";
-import type { Locale, Localized } from "../../i18n/locale";
+import { OPENING_HOURS } from "../../../config/opening-hours";
+import type { KnownLocale, Locale, Localized } from "../../i18n/locale";
+import { HOURS_COPY_I18N } from "../hours/copy";
+import { currentWindow, formatClock } from "../hours/format";
 import type { MatchingErrorKind, MatchingViewState, RetryIntent } from "./matchingState";
 
 /**
@@ -16,7 +19,29 @@ export interface ErrorCopy {
   home: boolean;
 }
 
+/**
+ * The waiting screen after a search was refused outside the opening hours (HOURS-01): the daily window
+ * in the visitor's local time. No retry: searching again before it opens is refused again.
+ */
+function closedCopy(locale: KnownLocale): ErrorCopy {
+  const copy = HOURS_COPY_I18N[locale];
+  const window = currentWindow(OPENING_HOURS, Date.now());
+  return {
+    title: copy.closedTitle,
+    body:
+      window === null
+        ? copy.closedBodyUnknown
+        : copy.closedBody(
+            formatClock(window.opensAt, locale),
+            formatClock(window.closesAt, locale),
+          ),
+    retry: null,
+    home: true,
+  };
+}
+
 export const ERROR_COPY: Record<MatchingErrorKind, ErrorCopy> = {
+  closed: closedCopy("ja"),
   busy: {
     title: "いまは混み合っています",
     body: "少し時間をおいて、もう一度お試しください。",
@@ -68,6 +93,7 @@ export const ERROR_COPY: Record<MatchingErrorKind, ErrorCopy> = {
 };
 
 export const ERROR_COPY_EN: Record<MatchingErrorKind, ErrorCopy> = {
+  closed: closedCopy("en"),
   busy: {
     title: "It's busy right now",
     body: "Please wait a little and try again.",
@@ -119,6 +145,7 @@ export const ERROR_COPY_EN: Record<MatchingErrorKind, ErrorCopy> = {
 };
 
 export const ERROR_COPY_KO: Record<MatchingErrorKind, ErrorCopy> = {
+  closed: closedCopy("ko"),
   busy: {
     title: "지금은 사용자가 많습니다",
     body: "잠시 후 다시 시도해 주세요.",
@@ -170,6 +197,7 @@ export const ERROR_COPY_KO: Record<MatchingErrorKind, ErrorCopy> = {
 };
 
 export const ERROR_COPY_ZH_HANS: Record<MatchingErrorKind, ErrorCopy> = {
+  closed: closedCopy("zh-Hans"),
   busy: {
     title: "当前人数较多",
     body: "请稍等片刻后再试。",
@@ -221,6 +249,7 @@ export const ERROR_COPY_ZH_HANS: Record<MatchingErrorKind, ErrorCopy> = {
 };
 
 export const ERROR_COPY_ZH_HANT: Record<MatchingErrorKind, ErrorCopy> = {
+  closed: closedCopy("zh-Hant"),
   busy: {
     title: "目前人數較多",
     body: "請稍等一下再試。",
@@ -272,6 +301,7 @@ export const ERROR_COPY_ZH_HANT: Record<MatchingErrorKind, ErrorCopy> = {
 };
 
 export const ERROR_COPY_ES: Record<MatchingErrorKind, ErrorCopy> = {
+  closed: closedCopy("es"),
   busy: {
     title: "Hay mucha gente ahora",
     body: "Espera un poco y vuelve a intentarlo.",
@@ -323,6 +353,7 @@ export const ERROR_COPY_ES: Record<MatchingErrorKind, ErrorCopy> = {
 };
 
 export const ERROR_COPY_FR: Record<MatchingErrorKind, ErrorCopy> = {
+  closed: closedCopy("fr"),
   busy: {
     title: "Il y a beaucoup de monde",
     body: "Patientez un peu et réessayez.",
@@ -374,6 +405,7 @@ export const ERROR_COPY_FR: Record<MatchingErrorKind, ErrorCopy> = {
 };
 
 export const ERROR_COPY_TH: Record<MatchingErrorKind, ErrorCopy> = {
+  closed: closedCopy("th"),
   busy: {
     title: "ขณะนี้มีผู้ใช้จำนวนมาก",
     body: "กรุณารอสักครู่แล้วลองอีกครั้ง",

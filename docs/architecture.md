@@ -260,6 +260,17 @@ session expiry of the live connections or `queueExpiresAt` of the waiters in `st
   such a socket stays until the edge closes it or its session expires (24 h). Heartbeat-based sweeping
   (`getWebSocketAutoResponseTimestamp`) would need periodic wake-ups and is left for later if this is seen in practice.
 
+### Opening hours (HOURS-01)
+
+`OPENING_HOURS` (`src/config/opening-hours.ts`) is `null` (always open, the default) or one daily window on a fixed
+UTC offset. `openingStatus` (`src/shared/opening-hours.ts`) is pure arithmetic shared by the Worker and the SPA.
+The Coordinator asks it inside `queue.join` (`joinContext` → `opensInMs`) and the engine refuses a join outside the
+window with `closed` and the time until opening, after the state check and before the cooldown. Nothing else is
+gated: sessions, connections, chats in progress and waiters that joined while open go on, so closing time never
+cuts a conversation. No state is stored and no timer is added. The client computes the same status from its own
+clock only to choose what the landing page shows; a wrong clock at worst leads to a refused join, which the
+waiting screen explains.
+
 ### Online count (PRESENCE-01)
 
 `MatchingCoordinator.online()` (an RPC method; the Worker calls it from `GET /api/online`, `src/server/routes/online.ts`)

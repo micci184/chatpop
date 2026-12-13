@@ -30,7 +30,7 @@ sequenceDiagram
     W-->>C: 201 {v, sessionExpiresAt} + Set-Cookie (HttpOnly)
     C->>W: GET /api/session  (preflight)
     W-->>C: 200 {v, sessionExpiresAt}
-    C->>W: GET /api/ws?v=9  Upgrade: websocket  (Origin + cookie)
+    C->>W: GET /api/ws?v=10  Upgrade: websocket  (Origin + cookie)
     W->>W: validate Origin, version, session, capacity, stop switch
     W->>D: forward upgrade with the internal sessionId
     D-->>C: 101, then session.ready (state IDLE)
@@ -128,10 +128,10 @@ already updates and a hibernation wake-up rebuilds once from `getWebSockets()`; 
 whose close event has not run yet is not counted. A client shows nothing (not `0`) when the request fails or `at` is
 older than 2 minutes (landing UI: #100).
 
-### `GET /api/ws?v=9` — WebSocket upgrade
+### `GET /api/ws?v=10` — WebSocket upgrade
 
 Clients build the URL with `websocketUrl(location)` (`src/shared/protocol`, `WEBSOCKET_QUERY`): exactly
-`wss://<host>/api/ws?v=9`, never with extra query parameters, which are rejected (`unsupported_version`, below).
+`wss://<host>/api/ws?v=10`, never with extra query parameters, which are rejected (`unsupported_version`, below).
 
 Plain HTTP errors are used only where no legitimate browser client needs to react:
 
@@ -258,7 +258,10 @@ Rejected events never change state. After decoding (§6), the server authorizes 
    is the current `matchId` if `MATCHED`; for `chat.block` / `chat.report` only, the `lastMatchId` if `ENDED`;
    otherwise there is none. `matchId` ≠ target (or no target) → `stale_match`. These events never get `invalid_state`.
 2. **Queue events** (`queue.join`, `queue.cancel`): wrong state → `invalid_state`.
-3. **Limits**: cooldown / rate limits → `rate_limited`; queue cap → `queue_full`. Both carry `retryAfterMs`.
+3. **Opening hours** (HOURS-01): `queue.join` outside the daily window → `closed`, with the time until the next
+   opening as `retryAfterMs`. Only joins are refused: chats in progress and connections already waiting go on.
+   Without a configured window (`OPENING_HOURS` is `null`, the default) the service is always open.
+4. **Limits**: cooldown / rate limits → `rate_limited`; queue cap → `queue_full`. Both carry `retryAfterMs`.
 
 Before any of this, every frame that reaches the server counts toward the session's frame budget (§8 "Rate limits");
 a frame over it is dropped without being decoded.
@@ -375,6 +378,7 @@ The DO processes frames one at a time per object, so each event sees a consisten
 | `stale_match` | no | `matchId` is not the target match (§5 rule 1) |
 | `rate_limited` | no | Limit hit; retry after `retryAfterMs` (required). Without `rejected` when the frame was dropped undecoded (frame budget, §8). |
 | `queue_full` | no | Too many sessions waiting; retry after `retryAfterMs` (required) |
+| `closed` | no | `queue.join` outside the opening hours (HOURS-01); the service opens after `retryAfterMs` (required) |
 | `internal_error` | no | Unexpected failure while handling one event |
 | `unsupported_version` | **yes** → `4000` | Version mismatch (frame or upgrade URL). Reload the app. |
 | `policy_violation` | **yes** → `4008` | Repeated malformed or rejected events (`LIMITS.violationRate`, §8). Show a notice; reconnect only on user action. |
@@ -388,7 +392,7 @@ Non-fatal error replies are capped per session (`LIMITS.errorReplyRate`, §8): b
 still rejected, but no `error` frame is sent. A well-behaved client never gets near it.
 
 `fatal` is fixed per code (`FATAL_ERROR_CLOSE_CODES`) and `retryAfterMs` is present exactly for `rate_limited`,
-`queue_full` and `server_busy`; the schema rejects other combinations. `rejected` names the client event type when it
+`queue_full`, `closed` and `server_busy`; the schema rejects other combinations. `rejected` names the client event type when it
 was recognizable; `clientMsgId` is echoed for `chat.send` and `clientReactionId` for `chat.react` when well formed.
 
 A missing or non-numeric `v` is a malformed event (`invalid_event`), not a version mismatch; only a numeric `v`
@@ -446,7 +450,7 @@ rationale and validation: docs/operations.md §3 (I-24).
 | Relayed POP reactions (all kinds together) | `reactionRate` (5 per 10 s, sliding window) and `reactionMinIntervalMs` (700 ms between two; accepted from 500 ms with `reactionIntervalToleranceMs` 200 ms for jitter) — provisional | `chat.react` → `rate_limited` + `retryAfterMs` + `clientReactionId`; not relayed. Clients wait the full `reactionMinIntervalMs` |
 | Stored reports (I-21) | `reportRate` (5 per hour, sliding window); a repeat for the same match is acked and not counted | `chat.report` → `rate_limited` + `retryAfterMs`; not stored |
 | Non-fatal `error` replies | `errorReplyRate` (10 per 10 s) | Further errors in the window are not sent (the event is still rejected) |
-| Violations: malformed or rejected events (`invalid_frame`, `frame_too_large`, `unknown_event`, `invalid_event`, `message_invalid`, `invalid_state`, `stale_match`, `rate_limited`) and dropped frames | `violationRate` (30 per 60 s) | `error{policy_violation, fatal}` + close `4008`. `queue_full` and `internal_error` do not count. |
+| Violations: malformed or rejected events (`invalid_frame`, `frame_too_large`, `unknown_event`, `invalid_event`, `message_invalid`, `invalid_state`, `stale_match`, `rate_limited`) and dropped frames | `violationRate` (30 per 60 s) | `error{policy_violation, fatal}` + close `4008`. `queue_full`, `closed` and `internal_error` do not count. |
 | Accepted connections | `connectRate` (10 per 60 s) | Upgrade refused: `server_busy` + `retryAfterMs`, close `4429` |
 | Open connections (all sessions) | `maxConnections` (100) | Upgrade refused: `server_busy`, close `4429` |
 | Waiting sessions | `queueMaxLength` (100) | `queue.join` → `queue_full` |
@@ -494,3 +498,4 @@ or on its next frame and must reload.
 | `7` | Timed chat: `match.found{endsAt, serverNow}`, `chat.ended{reason: expired}` (#102). Never released. |
 | `8` | Timed chat removed again (on hold, [timed-chat.md](timed-chat.md)): `match.found` without `endsAt` / `serverNow`, `chat.ended` without `expired`; the wire is that of `6` under a new number, so tabs of `7` reload. |
 | `9` | Display languages: `queue.join{locale}` also accepts `es`, `fr` and `th` (I18N-03). |
+| `10` | Opening hours: error code `closed` for a `queue.join` outside the daily window, with `retryAfterMs` (HOURS-01). |

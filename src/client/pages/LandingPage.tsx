@@ -18,6 +18,8 @@ import {
   type Subdivision,
 } from "../../shared/schemas";
 import { Button, Logo } from "../components";
+import { OpeningNotice } from "../features/hours/OpeningNotice";
+import { useOpeningStatus } from "../features/hours/useOpeningStatus";
 import { LANDING_COPY_I18N } from "../features/landing/copy";
 import { OnlineCount } from "../features/presence/OnlineCount";
 import { useOnlineCount } from "../features/presence/useOnlineCount";
@@ -359,9 +361,14 @@ export function LandingPage({ onStart, verification, loadOnline }: LandingPagePr
             ? copy.subdivisionLoadFailed
             : copy.unset;
 
+  // Opening hours (HOURS-01): while closed the notice replaces the profile form and the start button; the
+  // server refuses a search anyway.
+  const opening = useOpeningStatus();
+  const closed = !opening.status.open;
+
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (started) return;
+    if (started || closed) return;
     if (!nicknameValid) {
       setShowNicknameError(true);
       document.getElementById(nicknameId)?.focus();
@@ -387,90 +394,101 @@ export function LandingPage({ onStart, verification, loadOnline }: LandingPagePr
             >
               {TAGLINES[locale]}
             </p>
-            <OnlineCount count={online} />
+            {/* While closed nobody can be searching, so a count would only read as "empty". */}
+            <OnlineCount count={closed ? null : online} />
           </header>
 
           <form noValidate onSubmit={submit} className="mt-8 flex flex-col gap-6 sm:mt-10">
-            <fieldset className="flex flex-col gap-3">
-              <legend className="mb-3 text-body text-muted">{copy.profileLegend}</legend>
-              <div className="flex flex-col gap-1">
-                <label htmlFor={nicknameId} className={labelClass}>
-                  {copy.nickname}
-                </label>
-                <input
-                  id={nicknameId}
-                  type="text"
-                  value={nickname}
-                  autoComplete="off"
-                  maxLength={NICKNAME_MAX_CODE_POINTS * 2}
-                  placeholder={copy.nicknamePlaceholder}
-                  aria-invalid={showNicknameError && !nicknameValid ? true : undefined}
-                  aria-describedby={
-                    showNicknameError && !nicknameValid ? `${nicknameId}-error` : undefined
-                  }
-                  onChange={(event) => setNickname(event.target.value)}
-                  onBlur={() => setShowNicknameError(true)}
-                  className={cx(controlClass, "placeholder:text-muted")}
+            {/* While closed only the notice is shown: a profile form without a start button would mislead. */}
+            {!closed && (
+              <fieldset className="flex flex-col gap-3">
+                <legend className="mb-3 text-body text-muted">{copy.profileLegend}</legend>
+                <div className="flex flex-col gap-1">
+                  <label htmlFor={nicknameId} className={labelClass}>
+                    {copy.nickname}
+                  </label>
+                  <input
+                    id={nicknameId}
+                    type="text"
+                    value={nickname}
+                    autoComplete="off"
+                    maxLength={NICKNAME_MAX_CODE_POINTS * 2}
+                    placeholder={copy.nicknamePlaceholder}
+                    aria-invalid={showNicknameError && !nicknameValid ? true : undefined}
+                    aria-describedby={
+                      showNicknameError && !nicknameValid ? `${nicknameId}-error` : undefined
+                    }
+                    onChange={(event) => setNickname(event.target.value)}
+                    onBlur={() => setShowNicknameError(true)}
+                    className={cx(controlClass, "placeholder:text-muted")}
+                  />
+                  {showNicknameError && !nicknameValid && (
+                    <p id={`${nicknameId}-error`} className="font-bold text-danger">
+                      {copy.nicknameInvalid}
+                    </p>
+                  )}
+                </div>
+                <Select
+                  label={copy.ageGroup}
+                  value={ageGroup}
+                  options={AGE_GROUP_OPTIONS}
+                  optionLabel={(option) => ageGroupLabel(option, locale)}
+                  unset={copy.unset}
+                  onChange={setAgeGroup}
                 />
-                {showNicknameError && !nicknameValid && (
-                  <p id={`${nicknameId}-error`} className="font-bold text-danger">
-                    {copy.nicknameInvalid}
-                  </p>
-                )}
-              </div>
-              <Select
-                label={copy.ageGroup}
-                value={ageGroup}
-                options={AGE_GROUP_OPTIONS}
-                optionLabel={(option) => ageGroupLabel(option, locale)}
-                unset={copy.unset}
-                onChange={setAgeGroup}
-              />
-              {/* Country, then its subdivision: side by side from `sm`, stacked on phones. */}
-              {/* Searchable comboboxes (UI-09); only values from the fixed ISO lists can be chosen. */}
-              <div className="flex flex-col gap-3 sm:flex-row">
-                <Combobox
-                  label={copy.region}
-                  value={region}
-                  items={countrySearchItems(locale)}
-                  icon={(code) => <Flag region={code} locale={locale} decorative />}
-                  unsetLabel={copy.unset}
-                  copy={comboboxCopy}
-                  onChange={setRegion}
-                />
-                <Combobox
-                  label={subdivisionFieldLabel(region === "other" ? "" : region, locale)}
-                  value={subdivisions.status === "ready" ? subdivision : ""}
-                  items={subdivisionItems}
-                  unsetLabel={copy.unset}
-                  disabledReason={subdivisionPlaceholder}
-                  disabled={subdivisions.status !== "ready"}
-                  copy={comboboxCopy}
-                  onChange={setSubdivision}
-                />
-              </div>
-            </fieldset>
+                {/* Country, then its subdivision: side by side from `sm`, stacked on phones. */}
+                {/* Searchable comboboxes (UI-09); only values from the fixed ISO lists can be chosen. */}
+                <div className="flex flex-col gap-3 sm:flex-row">
+                  <Combobox
+                    label={copy.region}
+                    value={region}
+                    items={countrySearchItems(locale)}
+                    icon={(code) => <Flag region={code} locale={locale} decorative />}
+                    unsetLabel={copy.unset}
+                    copy={comboboxCopy}
+                    onChange={setRegion}
+                  />
+                  <Combobox
+                    label={subdivisionFieldLabel(region === "other" ? "" : region, locale)}
+                    value={subdivisions.status === "ready" ? subdivision : ""}
+                    items={subdivisionItems}
+                    unsetLabel={copy.unset}
+                    disabledReason={subdivisionPlaceholder}
+                    disabled={subdivisions.status !== "ready"}
+                    copy={comboboxCopy}
+                    onChange={setSubdivision}
+                  />
+                </div>
+              </fieldset>
+            )}
 
             <div className="flex flex-col items-center gap-3">
+              <OpeningNotice status={opening.status} now={opening.now} />
               {/* While the check runs the CTA stays focusable (aria-disabled), so keyboard focus is not lost. */}
-              <Button
-                type="submit"
-                size="lg"
-                block
-                className="relative aria-disabled:cursor-wait"
-                aria-disabled={started || undefined}
-                aria-describedby={consentId}
-              >
-                {copy.cta}
-                <ArrowIcon />
-              </Button>
-              <p
-                id={consentId}
-                className="text-center text-body text-balance text-muted [word-break:auto-phrase]"
-              >
-                {copy.consent}
-              </p>
-              {started && <HumanCheck {...verification} onVerified={() => onStart(profile())} />}
+              {!closed && (
+                <Button
+                  type="submit"
+                  size="lg"
+                  block
+                  className="relative aria-disabled:cursor-wait"
+                  aria-disabled={started || undefined}
+                  aria-describedby={consentId}
+                >
+                  {copy.cta}
+                  <ArrowIcon />
+                </Button>
+              )}
+              {!closed && (
+                <p
+                  id={consentId}
+                  className="text-center text-body text-balance text-muted [word-break:auto-phrase]"
+                >
+                  {copy.consent}
+                </p>
+              )}
+              {started && !closed && (
+                <HumanCheck {...verification} onVerified={() => onStart(profile())} />
+              )}
             </div>
           </form>
         </main>

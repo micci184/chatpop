@@ -101,6 +101,17 @@ const MOCK_EVENTS: Array<[label: string, action: MatchingAction]> = [
     },
   ],
   [
+    "closed",
+    {
+      v,
+      type: "error",
+      code: "closed",
+      fatal: false,
+      rejected: "queue.join",
+      retryAfterMs: 7_200_000,
+    },
+  ],
+  [
     "rate_limited",
     {
       v,

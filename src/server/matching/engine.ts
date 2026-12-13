@@ -96,7 +96,7 @@ export type Rejection =
   | { readonly ok: false; readonly code: "invalid_state" }
   | {
       readonly ok: false;
-      readonly code: "rate_limited" | "queue_full";
+      readonly code: "rate_limited" | "queue_full" | "closed";
       readonly retryAfterMs: number;
     };
 
@@ -128,6 +128,11 @@ export interface JoinContext<K> {
   readonly queueMaxLength: number;
   /** `retryAfterMs` sent with `queue_full`. */
   readonly queueFullRetryAfterMs: number;
+  /**
+   * Milliseconds until the service opens (HOURS-01), `0` while it is open. Outside the opening hours a
+   * join is refused with `closed` and this as `retryAfterMs`.
+   */
+  readonly opensInMs: number;
   /**
    * After this long in the queue a waiter is paired with the next joiner whatever their display
    * languages (`LIMITS.matchLocalePreferenceMs`); before it, same-language waiters are preferred.
@@ -181,7 +186,7 @@ export function addConnection<K>(
 
 /**
  * `queue.join` (protocol §5): allowed in `IDLE` and `ENDED`. Rule order: wrong state → `invalid_state`;
- * cooldown → `rate_limited`; then the connection is paired with an eligible waiting connection chosen by
+ * outside the opening hours → `closed`; cooldown → `rate_limited`; then the connection is paired with an eligible waiting connection chosen by
  * `pickPartner`, or else waits — unless `queueMaxLength` connections already wait (`queue_full`). The cap only applies
  * to connections that would have to wait: one that can be paired at once never grows the queue.
  *
@@ -200,6 +205,7 @@ export function join<K>(
   if (!record || (record.state !== "IDLE" && record.state !== "ENDED")) {
     return { ok: false, code: "invalid_state" };
   }
+  if (ctx.opensInMs > 0) return { ok: false, code: "closed", retryAfterMs: ctx.opensInMs };
   const cooldown = ctx.requeueCooldownMs(record.sessionId, ctx.now);
   if (cooldown > 0) return { ok: false, code: "rate_limited", retryAfterMs: cooldown };
 

@@ -22,6 +22,7 @@ deploy to your own Cloudflare account, with Agent Skills that guide each step.
 
 - Random 1:1 matching through a single server-side queue; the server decides every pairing and every delivery. A "Next" button ends the chat and finds someone new.
 - The top screen shows how many people are online (a total only; nothing per person).
+- Optional opening hours: a daily window (always open by default). Outside it no new search is accepted and the top screen shows when the service opens.
 - Text chat with typing indicator, end of chat, requeue, and a "partner left" notice.
 - POP Reactions: five one-tap reactions (Good, Heart, Laugh, Celebrate, POP) that float up briefly on both screens; rate-limited per session, never stored, can be hidden, and reduced to a fade under Reduced Motion.
 - Block (the pair is not matched again) and report (an explicit, time-limited record for the operator).

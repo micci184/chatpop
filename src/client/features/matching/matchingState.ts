@@ -6,6 +6,7 @@ import type { ErrorEvent, MatchId, ServerEvent } from "../../../shared/types";
  * the user may take; internal codes, ids and details are never shown.
  *
  * - `busy`: `queue_full` / `server_busy`, too many people at once; retry later.
+ * - `closed`: `closed`, outside the opening hours (HOURS-01); come back when it opens, no retry offered.
  * - `rate_limited`: `queue.join` too soon (requeue cooldown or rate limit); retry later.
  * - `session`: `session_invalid` / `session_expired`; the client must verify again.
  * - `replaced`: `session_replaced`; chatpop was opened in another tab (docs/protocol.md §7).
@@ -18,6 +19,7 @@ import type { ErrorEvent, MatchId, ServerEvent } from "../../../shared/types";
  */
 export type MatchingErrorKind =
   | "busy"
+  | "closed"
   | "rate_limited"
   | "session"
   | "replaced"
@@ -153,6 +155,8 @@ function nonFatalErrorTransition(
       return state;
     case "queue_full":
       return { status: "error", kind: "busy", retryAfterMs: error.retryAfterMs };
+    case "closed":
+      return { status: "error", kind: "closed", retryAfterMs: error.retryAfterMs };
     case "rate_limited":
       return { status: "error", kind: "rate_limited", retryAfterMs: error.retryAfterMs };
     default:

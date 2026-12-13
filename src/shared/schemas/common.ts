@@ -160,6 +160,7 @@ export const ProtocolErrorCodeSchema = z.enum([
   "stale_match",
   "rate_limited",
   "queue_full",
+  "closed",
   "server_busy",
   "policy_violation",
   "session_invalid",

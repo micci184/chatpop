@@ -25,7 +25,7 @@ type Key = string;
 
 const T0 = 1_000_000;
 const TIMEOUT = 300_000;
-const LEFT_EXPIRED = { v: 9, type: "queue.left", reason: "expired" };
+const LEFT_EXPIRED = { v: 10, type: "queue.left", reason: "expired" };
 
 function sequentialIds(): () => string {
   let n = 0;
@@ -38,6 +38,7 @@ function context(now: number, overrides: Partial<JoinContext<Key>> = {}): JoinCo
     queueTimeoutMs: TIMEOUT,
     queueMaxLength: 100,
     queueFullRetryAfterMs: 10_000,
+    opensInMs: 0,
     localePreferenceMs: 10_000,
     randomIndex: () => 0,
     newMatchId: sequentialIds(),
@@ -183,7 +184,7 @@ describe("expiry races", () => {
   it("expiry vs. cancel: cancel first → cancelled, the alarm finds nothing", () => {
     const state = waiting(["a"]);
     const cancelled = ok(cancel(state, "a"));
-    expect(cancelled.send[0]?.event).toEqual({ v: 9, type: "queue.left", reason: "cancelled" });
+    expect(cancelled.send[0]?.event).toEqual({ v: 10, type: "queue.left", reason: "cancelled" });
     expect(expireWaiters(cancelled.state, T0 + TIMEOUT)).toBeNull();
   });
 

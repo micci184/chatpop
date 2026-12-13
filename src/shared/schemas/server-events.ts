@@ -137,7 +137,7 @@ export const ErrorEventSchema = z
     clientMsgId: ClientMessageIdSchema.optional(),
     /** Echoed for a rejected `chat.react`, so the client knows which reaction was refused. */
     clientReactionId: ClientMessageIdSchema.optional(),
-    /** Required for `rate_limited` / `queue_full` / `server_busy`, absent otherwise. */
+    /** Required for `rate_limited` / `queue_full` / `server_busy` / `closed`, absent otherwise. */
     retryAfterMs: DurationMsSchema.optional(),
   })
   .superRefine((event, ctx) => {

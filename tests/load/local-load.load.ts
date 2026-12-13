@@ -167,7 +167,7 @@ test("local load: capacity, matching and relay at scale", async () => {
   const matchIds = await Promise.all(
     clients.map(async (client) => {
       const t0 = performance.now();
-      client.send({ v: 9, type: "queue.join" });
+      client.send({ v: 10, type: "queue.join" });
       await client.take("queue.waiting");
       const found = await client.take("match.found");
       matchMs.push(performance.now() - t0);
@@ -194,7 +194,7 @@ test("local load: capacity, matching and relay at scale", async () => {
           const t0 = performance.now();
           sentAt.set(text(matchId, side, n), t0);
           client.send({
-            v: 9,
+            v: 10,
             type: "chat.send",
             matchId,
             clientMsgId,
@@ -236,7 +236,7 @@ test("local load: capacity, matching and relay at scale", async () => {
           const t0 = performance.now();
           times.push(t0);
           client.send({
-            v: 9,
+            v: 10,
             type: "chat.react",
             matchId,
             clientReactionId,
