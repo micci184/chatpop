@@ -114,13 +114,15 @@ DO in local workerd, the same stack as the E2E suite) on a fixed loopback port a
 clients from Node; no browser is used. It refuses any non-loopback target, and there is no option to point it
 elsewhere: load is never generated against a deployed environment from this repository. Like `pnpm test:e2e` it
 needs no secrets and refuses to start while a `.dev.vars` exists. Tunables: `LOAD_PAIRS` (default: fill
-`maxConnections`) and `LOAD_MESSAGES` (default 8 per client, below the per-session message rate). Results are printed
+`maxConnections`), `LOAD_MESSAGES` (default 8 per client, below the per-session message rate) and `LOAD_REACTIONS`
+(default 3 per client, spaced by `reactionMinIntervalMs`, below the per-session reaction rate). Results are printed
 and written to `test-results/load/local-load.json` (git-ignored).
 
 The run: connect `2 × LOAD_PAIRS` clients at once; at capacity, one more must get `server_busy` / `4429`; everyone
 joins at once and must end up in disjoint pairs; every client sends its messages in a closed loop (send, wait for
-the ack) and must receive exactly its partner's, in order; nothing else may arrive; after everyone disconnects, a new
-client must be admitted.
+the ack) and must receive exactly its partner's, in order; then every client sends its POP reactions the same way and
+must receive exactly its partner's, in order, one `chat.reaction` each; nothing else may arrive; after everyone
+disconnects, a new client must be admitted.
 
 ### Recorded result (local)
 
@@ -136,6 +138,20 @@ client must be admitted.
 | Match (`queue.join` → `match.found`), p50 / p95 | 82–96 ms / 126–146 ms |
 | Relay (`chat.send` → `chat.ack`), p50 / p95 | 68 ms / 77–88 ms |
 | Whole run | 1.3 s |
+
+POP reactions (#85), 2026-12-13, same machine and setup, default tunables (3 reactions per client):
+
+| Measure | Result |
+|---|---|
+| Reactions relayed | 300, all to the right partner, in order, one `chat.reaction` each; 0 unexpected events |
+| Frames per reaction | 1 in (`chat.react`), 2 out (`chat.reacted`, `chat.reaction`): the same as a message |
+| `chat.react` → `chat.reacted`, p50 / p95 / max | 54 ms / 64 ms / 68 ms |
+| `chat.react` → partner's `chat.reaction`, p50 / p95 / max | 54 ms / 64 ms / 68 ms |
+| Whole run (connect, match, messages, reactions) | 3.3 s |
+
+In the browser (`tests/e2e/reactions.spec.ts`, Chromium): after 40 reactions in one chat (20 each way, at the rate
+limit), the page had 596 DOM nodes against 600 before, the same 219 event listeners, and 11.9 MB of JS heap against
+11.3 MB after garbage collection; no reaction node was left on screen.
 
 How to read it: this proves correctness at the configured capacity (admission, rejection, pairing and relay under
 concurrent load), not production latency. The latencies are of a development server with all 100 clients and the
@@ -177,6 +193,7 @@ behaviour (protocol §8).
 | Connection attempts | 10 per 60 s per session | A reload, second tab or reconnects stay well inside; a reconnect loop is slowed. |
 | `server_busy` / `queue_full` retry | 10 s | Spreads retries when full instead of a synchronized stampede. |
 | Typing | sent ≤ 1 per 2 s, expires after 5 s | Keeps the indicator live while bounding traffic (I-11). |
+| POP reactions | ≥ 700 ms apart (the server accepts from 500 ms: 200 ms jitter tolerance) and 5 per sliding 10 s per session, every kind together; at most 3 drawn at once, 1.5 s each | Several quick reactions feel responsive; one session cannot push more to its partner than a short burst. A refusal counts as a violation, so the tolerance keeps honest clients on slow networks from being cut. The drawing cap keeps the screen readable and the DOM bounded (#82–#85, docs/pop-reactions-plan.md §7). |
 | Heartbeat | ping every 25 s, lost after 10 s without pong | Auto-responded without waking the object; detects dead connections within ~35 s. |
 | Reports | 5 per hour, 20 kept per session, 10,000 kept in total, 30 days | Bounded storage that never refuses a new report (I-21). Retention is a policy decision reviewed in I-31 / I-33. |
 | Blocks | 100 per session, for the session's lifetime | Bounded; a session needs that many matches to reach it (I-21). |
@@ -233,6 +250,7 @@ What generates billable usage, per chat (from the protocol):
 | Join, match, leave | — | 1 incoming WebSocket message each |
 | Each message sent | — | 1 incoming WebSocket message (relay to the partner is outgoing) |
 | Typing | — | at most 1 incoming message per 2 s while typing |
+| POP reaction | — | 1 incoming WebSocket message (2 outgoing), at most 5 per 10 s per session; no storage write, no alarm |
 | Heartbeat | — | none: auto-responded without waking the object |
 | Online count (`GET /api/online`, PRESENCE-01) | 1 per visitor request (answered from the edge cache) | at most 1 request per 30 s per location (cache miss); no timer, no storage |
 | Storage | — | a few rows per session (limit state; blocks and reports when used), purged by the alarm |
