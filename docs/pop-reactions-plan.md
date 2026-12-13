@@ -65,6 +65,7 @@ GitHub Milestone「POP Reactions」で管理し、REACT-01〜04は計画IDであ
 - 描画はメッセージ一覧（スクロール領域）の上に重ねた `position: absolute` / `pointer-events: none` /
   `overflow: hidden` のレイヤーで行う。スクロール領域の中には入れないので、スクロール位置・レイアウトに影響しない。
 - 基本位置は右下付近。同時表示中の要素は横方向に少しずらす（例: 0・−24・+24px の決まった順。乱数は不要）。
+  （実装後の変更: 自分が送ったものは押したボタンの真上から浮上する。相手からのものは右下のまま。docs/design-guidelines.md）
 - CSSの `@keyframes` で `transform`・`opacity` だけを動かす。アニメーションライブラリは追加しない
   （`src/client/features/matching/matching.css` と同じく機能ごとのCSSに置く）。
 

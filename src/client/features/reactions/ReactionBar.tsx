@@ -30,6 +30,8 @@ export function ReactionBar({ store }: { store: ReactionStore }) {
             <span key={reaction} className="group relative">
               <button
                 type="button"
+                // Where an own reaction rises from (ReactionOverlay).
+                data-reaction-button={reaction}
                 aria-label={copy.send(name)}
                 aria-disabled={waiting || undefined}
                 aria-describedby={waiting ? reasonId : undefined}
