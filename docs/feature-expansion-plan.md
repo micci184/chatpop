@@ -1,6 +1,6 @@
 # chatpop 追加機能・UX改善 — 設計・実装計画
 
-状態: 計画（運営者の確認待ちの判断あり: §16）。実装後は `docs/protocol.md`・`docs/architecture.md`・
+状態: 初回リリース分を実装・検証済み（QA-01、§17）。翻訳のネイティブレビューなど運営者の判断が残る（§16）。実装後は `docs/protocol.md`・`docs/architecture.md`・
 `docs/threat-model.md`・`docs/design-guidelines.md`・`docs/client-state.md` が正となる。
 計画ID（MATCH-01 など）はGitHub Issue番号ではない。対応表は §14。
 

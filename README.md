@@ -75,6 +75,7 @@ check values without printing them, is the `setup` skill: [.claude/skills/setup/
 | Type check | `pnpm typecheck` |
 | Unit, component and Workers integration tests | `pnpm test` |
 | End-to-end tests (once: `pnpm exec playwright install chromium`) | `pnpm test:e2e` |
+| The same end-to-end tests in WebKit, Safari's engine (opt-in; once: `pnpm exec playwright install webkit`) | `pnpm test:e2e:webkit` |
 | Deployment config check (no values printed) | `pnpm check:deploy` |
 | Build | `pnpm build` |
 
@@ -101,7 +102,11 @@ CI runs all of them on every pull request. What each suite covers: [docs/testing
 | Threat model | [docs/threat-model.md](docs/threat-model.md) |
 | Security headers | [docs/security-headers.md](docs/security-headers.md) |
 | Accessibility | [docs/accessibility.md](docs/accessibility.md) |
-| Design tokens | [docs/design-tokens.md](docs/design-tokens.md) |
+| Design guidelines and tokens | [docs/design-guidelines.md](docs/design-guidelines.md), [docs/design-tokens.md](docs/design-tokens.md) |
+| Display languages and translations | [docs/i18n.md](docs/i18n.md) |
+| Country and subdivision data | [docs/geo-data.md](docs/geo-data.md) |
+| Feature plans: profiles, regions, languages, online count and Next; POP Reactions (Japanese) | [docs/feature-expansion-plan.md](docs/feature-expansion-plan.md), [docs/pop-reactions-plan.md](docs/pop-reactions-plan.md) |
+| Timed chat (on hold, not in the first release) | [docs/timed-chat.md](docs/timed-chat.md) |
 | Dependencies and why they are pinned | [docs/dependencies.md](docs/dependencies.md) |
 | Third-party licenses | [docs/licenses.md](docs/licenses.md) |
 | Plan and roadmap | [docs/implementation-plan.md](docs/implementation-plan.md) |
