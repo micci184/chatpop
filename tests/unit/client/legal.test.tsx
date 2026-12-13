@@ -21,7 +21,8 @@ import {
 } from "../../../src/client/features/legal/document";
 import { formatDuration } from "../../../src/client/features/legal/duration";
 import { REPORT_REASON_LABELS } from "../../../src/client/features/safety/copy";
-import { DRAFT_NOTICE, LegalPage } from "../../../src/client/pages/LegalPage";
+import { LocaleProvider } from "../../../src/client/i18n/locale";
+import { DRAFT_NOTICE, LEGAL_CHROME_COPY, LegalPage } from "../../../src/client/pages/LegalPage";
 import { LIMITS } from "../../../src/config/limits";
 import { SESSION_COOKIE_NAME } from "../../../src/server/session/cookie";
 
@@ -249,5 +250,70 @@ describe("formatDuration", () => {
 
   it.each([-1, Number.NaN, Number.POSITIVE_INFINITY])("refuses %s", (ms) => {
     expect(() => formatDuration(ms)).toThrow(RangeError);
+  });
+});
+
+describe("translations", () => {
+  const translated = LEGAL_DOCUMENTS.filter((doc) => doc.translations);
+  const locales = ["en", "ko", "zh-Hans", "zh-Hant"] as const;
+
+  it("only the contact page is translated; the terms and privacy policy stay Japanese (docs/i18n.md)", () => {
+    expect(translated.map((doc) => doc.path)).toEqual(["/contact"]);
+  });
+
+  it.each(locales)("%s keeps the Japanese sections and placeholders, in order", (locale) => {
+    const text = CONTACT_PAGE.translations?.[locale];
+    if (!text) throw new Error("missing translation");
+    expect(text.sections.map((section) => section.id)).toEqual(
+      CONTACT_PAGE.sections.map((section) => section.id),
+    );
+    expect(operatorTodos(text).map((todo) => todo.key)).toEqual(
+      operatorTodos(CONTACT_PAGE).map((todo) => todo.key),
+    );
+    expect(plainText(text)).not.toMatch(CONTACT_DETAILS);
+  });
+
+  it.each(locales)(
+    "%s shows the contact page translated, without the Japanese-only note",
+    (locale) => {
+      render(
+        <LocaleProvider initial={locale}>
+          <LegalPage document={CONTACT_PAGE} />
+        </LocaleProvider>,
+      );
+      const title = CONTACT_PAGE.translations?.[locale].title ?? "";
+      expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(title);
+      expect(screen.getByRole("article").getAttribute("lang")).toBe(locale);
+      expect(screen.queryByText(LEGAL_CHROME_COPY[locale].japaneseOnly ?? "")).toBeNull();
+      expect(screen.getByRole("article").textContent).not.toContain("運営者への連絡");
+      // The placeholders and the draft notice name the marker in the same language, not in Japanese.
+      const label = LEGAL_CHROME_COPY[locale].todoLabel;
+      const markers = document.querySelectorAll("[data-operator-todo]");
+      expect(markers.length).toBe(operatorTodos(CONTACT_PAGE).length);
+      for (const marker of markers)
+        expect(marker.textContent?.startsWith(`【${label}: `)).toBe(true);
+      const notice = screen.getByTestId("legal-draft-notice").textContent ?? "";
+      expect(notice).toBe(LEGAL_CHROME_COPY[locale].draftNoticeTranslated);
+      expect(notice).toContain(label);
+      expect(notice).not.toContain("運営者が決定");
+    },
+  );
+
+  it("the terms stay Japanese in English, and say so", () => {
+    render(
+      <LocaleProvider initial="en">
+        <LegalPage document={TERMS} />
+      </LocaleProvider>,
+    );
+    expect(screen.getByRole("article").getAttribute("lang")).toBe("ja");
+    expect(screen.getByText(LEGAL_CHROME_COPY.en.japaneseOnly ?? "")).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(TERMS.title);
+    // A Japanese document keeps the Japanese marker, which the English notice explains.
+    for (const marker of document.querySelectorAll("[data-operator-todo]")) {
+      expect(marker.textContent).toMatch(/^【運営者が決定: .+】$/);
+    }
+    expect(screen.getByTestId("legal-draft-notice").textContent).toBe(
+      LEGAL_CHROME_COPY.en.draftNotice,
+    );
   });
 });

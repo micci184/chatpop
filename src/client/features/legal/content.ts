@@ -391,7 +391,7 @@ export const PRIVACY: LegalDocument = {
   ],
 };
 
-export const CONTACT_PAGE: LegalDocument = {
+const CONTACT_JA: LegalDocument = {
   path: "/contact",
   title: "お問い合わせ",
   lead: [`「${name}」の運営者への連絡方法です。`],
@@ -436,6 +436,223 @@ export const CONTACT_PAGE: LegalDocument = {
       ],
     },
   ],
+};
+
+/*
+ * The contact page in the other display languages: guidance, not legal terms, so it is translated (the terms
+ * and the privacy policy stay Japanese, docs/i18n.md). Same sections, same placeholders in the same order;
+ * only the placeholder descriptions are translated. Not yet reviewed by native speakers (docs/i18n.md).
+ */
+const contactTodos = (what: {
+  operator: string;
+  channel: string;
+  updated: string;
+  response: string;
+  security: string;
+}) => ({
+  operator: operatorTodo("operator-name", what.operator),
+  channel: operatorTodo("contact-channel", what.channel),
+  updated: operatorTodo("effective-date", what.updated),
+  response: operatorTodo("contact-response", what.response),
+  security: operatorTodo("security-contact", what.security),
+});
+
+const contactEn = contactTodos({
+  operator: "operator name (including whether to give a personal name)",
+  channel: "contact channel (email address, form or similar)",
+  updated: "effective and last-updated dates",
+  response: "whether and when replies are sent, and how long messages are kept",
+  security:
+    "where to report vulnerabilities (SECURITY.md, GitHub private vulnerability reporting or similar)",
+});
+const contactKo = contactTodos({
+  operator: "운영자 명칭(개인 이름 공개 여부 포함)",
+  channel: "문의 창구(이메일 주소, 문의 양식 등)",
+  updated: "제정일·최종 개정일",
+  response: "답변 여부와 시기, 문의 내용 보관 기간",
+  security: "취약점 신고처(SECURITY.md, GitHub 비공개 취약점 신고 등)",
+});
+const contactZhHans = contactTodos({
+  operator: "运营方名称（包括是否公开个人姓名）",
+  channel: "联系渠道（电子邮件地址、表单等）",
+  updated: "制定日期和最后修订日期",
+  response: "是否回复及回复时间，以及咨询内容的保存期限",
+  security: "漏洞报告渠道（SECURITY.md、GitHub 私密漏洞报告等）",
+});
+const contactZhHant = contactTodos({
+  operator: "營運方名稱（包括是否公開個人姓名）",
+  channel: "聯絡管道（電子郵件地址、表單等）",
+  updated: "制定日期與最後修訂日期",
+  response: "是否回覆及回覆時間，以及詢問內容的保存期限",
+  security: "漏洞回報管道（SECURITY.md、GitHub 私密漏洞回報等）",
+});
+
+export const CONTACT_PAGE: LegalDocument = {
+  ...CONTACT_JA,
+  translations: {
+    en: {
+      title: "Contact",
+      lead: [`How to reach the operator of “${name}”.`],
+      updated: ["Effective / last updated: ", contactEn.updated],
+      sections: [
+        {
+          id: "in-chat",
+          heading: "Trouble during a chat",
+          blocks: [
+            p(
+              "During a chat, or right after it ends, you can block or report the other person from the menu on the screen. They are never told that you reported them. ",
+              "Messages are not stored, so even if you send us what was said in a report or a message, the operator cannot check it.",
+            ),
+            p(
+              "If someone’s life or safety is in danger, do not wait for us: contact the police (110 in Japan) or the emergency services where you are.",
+            ),
+          ],
+        },
+        {
+          id: "operator",
+          heading: "Contacting the operator",
+          blocks: [
+            p("Operator: ", contactEn.operator),
+            p("Contact: ", contactEn.channel),
+            p(
+              "Please do not include your name, contact details or other personal information beyond what is needed. ",
+              contactEn.response,
+            ),
+          ],
+        },
+        {
+          id: "security",
+          heading: "Security problems",
+          blocks: [
+            p(
+              "If you find a vulnerability in this service, do not post it anywhere public; tell us privately. ",
+              contactEn.security,
+            ),
+          ],
+        },
+      ],
+    },
+    ko: {
+      title: "문의",
+      lead: [`‘${name}’ 운영자에게 연락하는 방법입니다.`],
+      updated: ["제정·개정일: ", contactKo.updated],
+      sections: [
+        {
+          id: "in-chat",
+          heading: "대화 중 불쾌한 행위",
+          blocks: [
+            p(
+              "대화 중이거나 대화가 끝난 직후라면 화면의 메뉴에서 상대를 차단하거나 신고할 수 있습니다. 신고한 사실은 상대에게 알려지지 않습니다. ",
+              "대화 내용은 저장되지 않으므로, 신고나 문의 시 대화 내용을 보내 주셔도 운영자는 사실을 확인할 수 없습니다.",
+            ),
+            p(
+              "생명이나 신체에 위험이 닥쳤을 때는 이 서비스의 연락을 기다리지 말고 경찰(일본에서는 110번)이나 현지 긴급 기관에 연락하세요.",
+            ),
+          ],
+        },
+        {
+          id: "operator",
+          heading: "운영자 연락처",
+          blocks: [
+            p("운영자: ", contactKo.operator),
+            p("창구: ", contactKo.channel),
+            p(
+              "문의할 때에도 이름이나 연락처 등 필요 이상의 개인정보는 적지 마세요. ",
+              contactKo.response,
+            ),
+          ],
+        },
+        {
+          id: "security",
+          heading: "보안 문제",
+          blocks: [
+            p(
+              "이 서비스의 취약점을 발견하면 공개된 곳에 쓰지 말고 비공개 경로로 알려 주세요. ",
+              contactKo.security,
+            ),
+          ],
+        },
+      ],
+    },
+    "zh-Hans": {
+      title: "联系我们",
+      lead: [`联系“${name}”运营方的方法。`],
+      updated: ["制定・修订日期：", contactZhHans.updated],
+      sections: [
+        {
+          id: "in-chat",
+          heading: "聊天中的骚扰行为",
+          blocks: [
+            p(
+              "在聊天中或聊天刚结束时，可以通过画面上的菜单屏蔽或举报对方。对方不会知道你进行了举报。",
+              "聊天内容不会被保存，因此即使在举报或咨询时发送聊天内容，运营方也无法核实。",
+            ),
+            p(
+              "如果生命或身体面临危险，请不要等待本服务的回复，立即联系警方（日本为 110）或当地的紧急机构。",
+            ),
+          ],
+        },
+        {
+          id: "operator",
+          heading: "联系运营方",
+          blocks: [
+            p("运营方：", contactZhHans.operator),
+            p("联系渠道：", contactZhHans.channel),
+            p("咨询时，请不要写下姓名、联系方式等不必要的个人信息。", contactZhHans.response),
+          ],
+        },
+        {
+          id: "security",
+          heading: "安全问题",
+          blocks: [
+            p(
+              "如果发现本服务的漏洞，请不要公开发布，请通过非公开渠道告知我们。",
+              contactZhHans.security,
+            ),
+          ],
+        },
+      ],
+    },
+    "zh-Hant": {
+      title: "聯絡我們",
+      lead: [`聯絡「${name}」營運方的方法。`],
+      updated: ["制定・修訂日期：", contactZhHant.updated],
+      sections: [
+        {
+          id: "in-chat",
+          heading: "聊天中的騷擾行為",
+          blocks: [
+            p(
+              "在聊天中或聊天剛結束時，可以透過畫面上的選單封鎖或檢舉對方。對方不會知道你進行了檢舉。",
+              "聊天內容不會被保存，因此即使在檢舉或詢問時傳送聊天內容，營運方也無法查證。",
+            ),
+            p(
+              "如果生命或身體面臨危險，請不要等待本服務的回覆，立即聯絡警方（日本為 110）或當地的緊急機構。",
+            ),
+          ],
+        },
+        {
+          id: "operator",
+          heading: "聯絡營運方",
+          blocks: [
+            p("營運方：", contactZhHant.operator),
+            p("聯絡管道：", contactZhHant.channel),
+            p("詢問時，請不要寫下姓名、聯絡方式等不必要的個人資料。", contactZhHant.response),
+          ],
+        },
+        {
+          id: "security",
+          heading: "安全問題",
+          blocks: [
+            p(
+              "如果發現本服務的漏洞，請不要公開發布，請透過非公開管道告知我們。",
+              contactZhHant.security,
+            ),
+          ],
+        },
+      ],
+    },
+  },
 };
 
 export const LEGAL_DOCUMENTS = [TERMS, PRIVACY, CONTACT_PAGE] as const;

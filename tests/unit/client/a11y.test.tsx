@@ -447,17 +447,21 @@ describe("keyboard operation", () => {
     expect(document.activeElement).toBe(screen.getByRole("link", { name: "お問い合わせ" }));
   });
 
-  it("legal page: logo link back home, then the other pages, then home", async () => {
+  it("legal page: the visible link home, then the other pages, then home", async () => {
     const user = userEvent.setup();
     render(<LegalPage document={TERMS} />);
     await tab(user);
-    expect(document.activeElement).toBe(screen.getByRole("link", { name: /chatpop/ }));
+    expect(document.activeElement).toBe(
+      screen.getAllByRole("link", { name: "トップページへ戻る" })[0],
+    );
     await tab(user);
     expect(document.activeElement).toBe(screen.getByRole("link", { name: "プライバシーポリシー" }));
     await tab(user);
     expect(document.activeElement).toBe(screen.getByRole("link", { name: "お問い合わせ" }));
     await tab(user);
-    expect(document.activeElement).toBe(screen.getByRole("link", { name: "トップへ戻る" }));
+    expect(document.activeElement).toBe(
+      screen.getAllByRole("link", { name: "トップページへ戻る" })[1],
+    );
   });
 
   it("waiting: cancel is reachable and works with Enter", async () => {
