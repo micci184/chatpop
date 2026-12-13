@@ -286,6 +286,16 @@ describe("translations", () => {
       expect(screen.getByRole("article").getAttribute("lang")).toBe(locale);
       expect(screen.queryByText(LEGAL_CHROME_COPY[locale].japaneseOnly ?? "")).toBeNull();
       expect(screen.getByRole("article").textContent).not.toContain("運営者への連絡");
+      // The placeholders and the draft notice name the marker in the same language, not in Japanese.
+      const label = LEGAL_CHROME_COPY[locale].todoLabel;
+      const markers = document.querySelectorAll("[data-operator-todo]");
+      expect(markers.length).toBe(operatorTodos(CONTACT_PAGE).length);
+      for (const marker of markers)
+        expect(marker.textContent?.startsWith(`【${label}: `)).toBe(true);
+      const notice = screen.getByTestId("legal-draft-notice").textContent ?? "";
+      expect(notice).toBe(LEGAL_CHROME_COPY[locale].draftNoticeTranslated);
+      expect(notice).toContain(label);
+      expect(notice).not.toContain("運営者が決定");
     },
   );
 
@@ -298,5 +308,12 @@ describe("translations", () => {
     expect(screen.getByRole("article").getAttribute("lang")).toBe("ja");
     expect(screen.getByText(LEGAL_CHROME_COPY.en.japaneseOnly ?? "")).toBeTruthy();
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(TERMS.title);
+    // A Japanese document keeps the Japanese marker, which the English notice explains.
+    for (const marker of document.querySelectorAll("[data-operator-todo]")) {
+      expect(marker.textContent).toMatch(/^【運営者が決定: .+】$/);
+    }
+    expect(screen.getByTestId("legal-draft-notice").textContent).toBe(
+      LEGAL_CHROME_COPY.en.draftNotice,
+    );
   });
 });
