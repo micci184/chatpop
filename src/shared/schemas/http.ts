@@ -18,6 +18,15 @@ export const SessionInfoResponseSchema = z.strictObject({
   sessionExpiresAt: TimestampSchema,
 });
 
+/**
+ * `GET /api/online` (200) response body (PRESENCE-01): the number of anonymous sessions with an open
+ * connection, and when it was counted (server time, epoch ms). Only the total, never a breakdown.
+ */
+export const OnlineResponseSchema = z.strictObject({
+  online: z.int().nonnegative(),
+  at: TimestampSchema,
+});
+
 /** Error codes in HTTP error bodies. */
 export const HttpErrorCodeSchema = z.enum([
   "invalid_request",

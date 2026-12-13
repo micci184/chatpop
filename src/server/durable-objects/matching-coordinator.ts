@@ -9,7 +9,12 @@ import {
   PONG_FRAME,
   PROTOCOL_VERSION,
 } from "../../shared/protocol";
-import type { ClientEvent, ProtocolErrorCode, ServerEvent } from "../../shared/types";
+import type {
+  ClientEvent,
+  OnlineResponse,
+  ProtocolErrorCode,
+  ServerEvent,
+} from "../../shared/types";
 import { errorCategory } from "../error-category";
 import {
   type Applied,
@@ -106,6 +111,9 @@ const VIOLATIONS: ReadonlySet<ProtocolErrorCode> = new Set<ProtocolErrorCode>([
   "stale_match",
   "rate_limited",
 ]);
+
+/** How long the Coordinator reuses a counted online total (PRESENCE-01, docs/feature-expansion-plan.md §6.2). */
+export const ONLINE_REUSE_MS = 10_000;
 
 /**
  * Matching Coordinator Durable Object (SQLite-backed, plan §4 / §4.1).
@@ -225,6 +233,15 @@ export class MatchingCoordinator extends DurableObject<Env> {
   localePreferenceMs: number = LIMITS.matchLocalePreferenceMs;
 
   /**
+   * How long a counted online total is reused (`ONLINE_REUSE_MS`, PRESENCE-01).
+   * @internal Test seam only, like `queueTimeoutMs`.
+   */
+  onlineReuseMs: number = ONLINE_REUSE_MS;
+
+  /** The last online total and when it was counted; reused for `onlineReuseMs`. */
+  private lastOnline: OnlineResponse | null = null;
+
+  /**
    * Earliest `queueExpiresAt` in memory (`earliestQueueExpiry`), kept in step with `this.matching` by
    * `apply`, so a frame skips the queue scan until a waiter is actually due.
    */
@@ -307,6 +324,30 @@ export class MatchingCoordinator extends DurableObject<Env> {
     }
     this.apply(result);
     return [...result.state.records.keys()].flatMap((ws) => readAttachment(ws) ?? []);
+  }
+
+  /**
+   * `GET /api/online` (PRESENCE-01): the number of anonymous sessions with an open connection, and when
+   * it was counted. Read from the connections already in memory (`this.matching.records`, kept current
+   * at every connect, replacement, close, expiry and sweep, and rebuilt from `getWebSockets()` once when
+   * the object wakes from hibernation): no timer and no extra storage. Only OPEN sockets count, and each
+   * session once, so a socket whose close event has not run yet or a replaced one never adds to it. The
+   * total is reused for `onlineReuseMs`. During an emergency stop nothing is counted (the Worker answers
+   * 503 before asking).
+   */
+  async online(): Promise<OnlineResponse> {
+    const now = Date.now();
+    if (this.lastOnline !== null && now - this.lastOnline.at < this.onlineReuseMs) {
+      return this.lastOnline;
+    }
+    const sessions = new Set<string>();
+    if (!this.emergencyStop) {
+      for (const [ws, record] of this.matching.records) {
+        if (ws.readyState === WebSocket.OPEN) sessions.add(record.sessionId);
+      }
+    }
+    this.lastOnline = { online: sessions.size, at: now };
+    return this.lastOnline;
   }
 
   override async fetch(request: Request): Promise<Response> {

@@ -68,7 +68,9 @@ Content-Security-Policy:
 
 The headers above plus `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; base-uri 'none';
 form-action 'none'` (JSON is never a document) and `Cache-Control: no-store` on every response, including 404,
-500 and WebSocket upgrade rejections.
+500 and WebSocket upgrade rejections. One exception: a successful `GET /api/online` (PRESENCE-01) is public and the
+same for everyone, so it carries `Cache-Control: public, max-age=30` instead; its errors stay `no-store`
+(docs/protocol.md §2).
 
 ## Development (`pnpm dev`)
 

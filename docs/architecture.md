@@ -250,6 +250,16 @@ session expiry of the live connections or `queueExpiresAt` of the waiters in `st
   such a socket stays until the edge closes it or its session expires (24 h). Heartbeat-based sweeping
   (`getWebSocketAutoResponseTimestamp`) would need periodic wake-ups and is left for later if this is seen in practice.
 
+### Online count (PRESENCE-01)
+
+`MatchingCoordinator.online()` (an RPC method; the Worker calls it from `GET /api/online`, `src/server/routes/online.ts`)
+counts the distinct `sessionId`s among the in-memory records whose socket is OPEN. Those records already follow every
+connect, replacement (one per session, ADR-005), close, expiry and orphan sweep, and are rebuilt from `getWebSockets()`
+once per wake-up (ADR-003), so counting needs no timer, no scan on other paths and no storage. The result is reused for
+`ONLINE_REUSE_MS` (10 s) inside the object, and the Worker caches the response for 30 s per location with the Cache
+API, so visitor traffic does not reach the object. During an emergency stop nothing is counted (the Worker answers 503
+first). Only the total leaves the object.
+
 ### Blocks and reports (I-21)
 
 Both act on the target match of protocol §5 rule 1 (the current match while `MATCHED`, the last one while `ENDED`),

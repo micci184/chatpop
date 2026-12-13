@@ -7,6 +7,7 @@ import type {
   ErrorEventSchema,
   HttpErrorBodySchema,
   HttpErrorCodeSchema,
+  OnlineResponseSchema,
   ProtocolErrorCodeSchema,
   QueueLeftReasonSchema,
   ReactionSchema,
@@ -45,5 +46,6 @@ export type ProtocolErrorCode = z.infer<typeof ProtocolErrorCodeSchema>;
 
 export type CreateSessionRequest = z.infer<typeof CreateSessionRequestSchema>;
 export type SessionInfoResponse = z.infer<typeof SessionInfoResponseSchema>;
+export type OnlineResponse = z.infer<typeof OnlineResponseSchema>;
 export type HttpErrorCode = z.infer<typeof HttpErrorCodeSchema>;
 export type HttpErrorBody = z.infer<typeof HttpErrorBodySchema>;
