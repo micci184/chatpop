@@ -1,4 +1,4 @@
-import { Languages } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
 import { BRANDING, documentTitle } from "../../config/branding";
 import {
@@ -91,7 +91,11 @@ function ArrowIcon() {
   );
 }
 
-/** Display-language switch, top right: plain text buttons, the current one marked by weight and `aria-pressed`. */
+/**
+ * Display-language switch, top right: the current language's name and a chevron, with the native select
+ * laid over them (transparent), so the control is exactly as wide as the name shown and still opens the
+ * platform's own picker. The focus ring is drawn around the visible part.
+ */
 function LocaleSwitch() {
   const { locale, setLocale } = useLocale();
   const copy = useCopy(LANDING_COPY_I18N);
@@ -100,19 +104,25 @@ function LocaleSwitch() {
   return (
     // Kept in a labelled landmark (as the earlier button row was), so no content sits outside one.
     <nav aria-label={copy.displayLanguage}>
-      <label className="flex items-center gap-1 text-body text-muted">
-        <Languages aria-hidden="true" focusable="false" className="size-5 shrink-0" />
+      <label
+        className={cx(
+          "tap-target relative inline-flex cursor-pointer items-center justify-center gap-1 rounded-pill px-3",
+          "text-body font-bold text-text transition-colors ease-standard duration-fast hover:bg-accent",
+          "has-[select:focus-visible]:outline-3 has-[select:focus-visible]:outline-offset-2 has-[select:focus-visible]:outline-focus has-[select:focus-visible]:outline-solid",
+        )}
+      >
         <span className="sr-only">{copy.displayLanguage}</span>
+        <span aria-hidden="true" lang={locale}>
+          {LOCALE_NAMES[locale]}
+        </span>
+        <ChevronDown aria-hidden="true" focusable="false" className="size-4 shrink-0" />
         <select
           value={locale}
           onChange={(event) => {
             const next = event.target.value;
             if (isLocale(next)) setLocale(next);
           }}
-          className={cx(
-            "tap-target cursor-pointer rounded-control bg-transparent px-2 text-body font-bold text-text",
-            "transition-colors ease-standard duration-fast hover:bg-accent",
-          )}
+          className="absolute inset-0 size-full cursor-pointer appearance-none opacity-0 focus-visible:outline-none"
         >
           {LOCALES.map((option) => (
             <option key={option} value={option} lang={option}>

@@ -26,8 +26,9 @@ test("the landing page shows the real count once someone is connected", async ({
 
   const b = await newUser("bob");
   await b.page.goto("/");
-  await expect(b.page.getByText(/^[1-9][\d,]*人がオンライン$/u)).toBeVisible();
-  await expect(b.page.getByText("接続中の匿名セッション数")).toBeVisible();
+  await expect(b.page.locator("main header p", { hasText: "人がオンライン" })).toHaveText(
+    /^[1-9][\d,]*人がオンライン$/u,
+  );
 });
 
 test("a failing count shows no line and starting still works", async ({ newUser }) => {

@@ -87,14 +87,14 @@ describe("fetchOnline", () => {
 describe("OnlineCount", () => {
   afterEach(cleanup);
 
-  it("shows the dot, the formatted number and the note; the dot is hidden from assistive tech", () => {
+  it("shows the dot and the formatted number; the dot is hidden from assistive tech", () => {
     const { container } = render(
       <LocaleProvider initial="ja">
         <OnlineCount count={1234} />
       </LocaleProvider>,
     );
-    expect(screen.getByText("1,234人がオンライン")).toBeTruthy();
-    expect(screen.getByText("接続中の匿名セッション数")).toBeTruthy();
+    expect(container.textContent).toBe("1,234人がオンライン");
+    expect(container.querySelector("strong")?.textContent).toBe("1,234");
     expect(container.querySelector('[aria-hidden="true"]')).not.toBeNull();
     // Not announced on refresh.
     expect(container.querySelector("[aria-live]")).toBeNull();
@@ -102,12 +102,12 @@ describe("OnlineCount", () => {
   });
 
   it("shows a real 0", () => {
-    render(
+    const { container } = render(
       <LocaleProvider initial="en">
         <OnlineCount count={0} />
       </LocaleProvider>,
     );
-    expect(screen.getByText("0 online")).toBeTruthy();
+    expect(container.textContent).toBe("0 online");
   });
 
   it("keeps the line (and its height) but shows nothing without a count", () => {
@@ -118,24 +118,23 @@ describe("OnlineCount", () => {
     );
     const line = container.firstElementChild as HTMLElement;
     expect(line.textContent).toBe("");
-    expect(line.className).toContain("min-h-6");
+    expect(line.className).toContain("min-h-8");
   });
 
   it.each(LOCALES)("has copy for %s", (locale) => {
-    const copy = ONLINE_COPY_I18N[locale];
-    expect(copy.online("7")).toContain("7");
-    expect(copy.note.length).toBeGreaterThan(0);
-    if (locale !== "ja") expect(copy.online("7") + copy.note).not.toMatch(/[぀-ヿ]/u);
-    if (locale !== "en") expect(copy.online("7") + copy.note).not.toMatch(/[A-Za-z]/u);
+    const { suffix } = ONLINE_COPY_I18N[locale];
+    expect(suffix.trim().length).toBeGreaterThan(0);
+    if (locale !== "ja") expect(suffix).not.toMatch(/[\u3040-\u30ff]/u);
+    if (locale !== "en") expect(suffix).not.toMatch(/[A-Za-z]/u);
   });
 
   it("formats numbers for the locale", () => {
-    render(
+    const { container } = render(
       <LocaleProvider initial="en">
         <OnlineCount count={12345} />
       </LocaleProvider>,
     );
-    expect(screen.getByText("12,345 online")).toBeTruthy();
+    expect(container.textContent).toBe("12,345 online");
   });
 });
 
@@ -259,7 +258,8 @@ describe("landing page", () => {
         <LandingPage onStart={() => {}} loadOnline={load} />
       </LocaleProvider>,
     );
-    expect(await screen.findByText("42人がオンライン")).toBeTruthy();
+    expect((await screen.findByText("42")).tagName).toBe("STRONG");
+    expect(screen.getByText("42").parentElement?.textContent).toBe("42人がオンライン");
   });
 
   it("shows no count and keeps the start button usable when the count fails", async () => {

@@ -52,8 +52,12 @@ The Acid Green screens were checked again after the renewal (#70–#73, #80):
   the PR, not committed). Fixed: headings that broke one or two characters onto a new line at 320px (dialog titles
   and the legal page title now use `text-balance` with phrase-aware breaking; the legal title is smaller below the
   `sm` breakpoint).
-- Online count (PRESENCE-02): plain text under the tagline (number in `text` bold, note in `muted`, both on
-  `background`); the Brand dot is decorative (`aria-hidden`), so the meaning never depends on color. It is not a live
+- Display-language switch: the native select is laid transparently over the visible language name and chevron, so
+  it keeps the platform picker, its accessible name ("表示言語" etc., sr-only label) and its 44 px tap target, while
+  the visible box is only as wide as the current name; the focus ring is drawn around that visible box
+  (`has-[select:focus-visible]`). The decorative `Languages` icon was removed.
+- Online count (PRESENCE-02): plain text in a small pill under the tagline (number in `text` bold, the rest in
+  `muted`, both on `surface`); the Brand dot is decorative (`aria-hidden`), so the meaning never depends on color. It is not a live
   region: the 60 s refreshes are not announced. Its height is reserved, so the page does not shift when it appears,
   and it has no fade (a half-transparent line would drop below the contrast minimum). Checked by axe at every width
   with the count shown (E2E).
