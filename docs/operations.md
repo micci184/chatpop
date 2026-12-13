@@ -234,6 +234,7 @@ What generates billable usage, per chat (from the protocol):
 | Each message sent | — | 1 incoming WebSocket message (relay to the partner is outgoing) |
 | Typing | — | at most 1 incoming message per 2 s while typing |
 | Heartbeat | — | none: auto-responded without waking the object |
+| Online count (`GET /api/online`, PRESENCE-01) | 1 per visitor request (answered from the edge cache) | at most 1 request per 30 s per location (cache miss); no timer, no storage |
 | Storage | — | a few rows per session (limit state; blocks and reports when used), purged by the alarm |
 
 So usage grows with sessions started and messages sent, not with idle connected time, as long as the Coordinator can

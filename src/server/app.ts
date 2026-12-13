@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import type { AppBindings } from "./env";
 import { errorCategory } from "./error-category";
+import { onlineRoutes } from "./routes/online";
 import { sessionRoutes } from "./routes/session";
 import { websocketRoutes } from "./routes/websocket";
 
@@ -15,6 +16,8 @@ export const app = new Hono<{ Bindings: AppBindings }>().basePath("/api");
 app.get("/health", (c) => c.json({ status: "ok" }));
 
 app.route("/session", sessionRoutes);
+
+app.route("/online", onlineRoutes);
 
 app.route("/ws", websocketRoutes);
 

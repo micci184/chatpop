@@ -107,6 +107,27 @@ Rules:
 the client skip Turnstile while the session is still valid (plan §6: re-search needs a verified session; an expired
 one must re-verify) and learn about an emergency stop with a readable status.
 
+### `GET /api/online` — number of anonymous sessions online (PRESENCE-01)
+
+`200` `{"online": <int ≥ 0>, "at": <epoch ms>}` (`OnlineResponseSchema`): the number of anonymous sessions with an open
+WebSocket on the Coordinator (waiting, chatting, on the end screen while connected, or just connected), and when it was
+counted. Each session counts once (§7); people who only view the landing page are not counted. Only the total exists:
+no list, id, profile, locale, region or other breakdown.
+
+- No cookie or session is read; the answer is the same for everyone and carries `Cache-Control: public, max-age=30`
+  (the other API headers as usual). The Worker serves it from the edge cache (Cache API, one fixed key) and asks the
+  Coordinator only on a miss; the Coordinator reuses its count for 10 s. So the Coordinator is woken at most once per
+  30 s per location, whatever the traffic.
+- `503 service_unavailable` (no-store) during an emergency stop, checked first (§9).
+- `403 forbidden_origin` if an `Origin` header names another origin (a same-origin `GET` sends none); no CORS headers.
+- `400 invalid_request` for any query string or body (there are no parameters, and none may bypass the cache).
+- Other methods: `404 not_found`.
+
+The count follows the Coordinator's in-memory connections, which every connect, replacement, close, expiry and sweep
+already updates and a hibernation wake-up rebuilds once from `getWebSockets()`; only OPEN sockets count, so a socket
+whose close event has not run yet is not counted. A client shows nothing (not `0`) when the request fails or `at` is
+older than 2 minutes (landing UI: #100).
+
 ### `GET /api/ws?v=6` — WebSocket upgrade
 
 Clients build the URL with `websocketUrl(location)` (`src/shared/protocol`, `WEBSOCKET_QUERY`): exactly
@@ -442,7 +463,7 @@ or reporting is impossible after a reload, see threat-model.md).
 
 When the operator turns the emergency stop on:
 
-- `POST /api/session` and `GET /api/session` return `503 service_unavailable`.
+- `POST /api/session`, `GET /api/session` and `GET /api/online` return `503 service_unavailable`.
 - Upgrades are accepted only to send `error{code:"service_unavailable", fatal:true}` and close with `4503` (§2).
 - Every open socket gets `error{code:"service_unavailable", fatal:true}` and is closed with `4503`.
   Clients do not reconnect automatically.
