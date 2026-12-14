@@ -12,9 +12,16 @@ export const E2E_BASE_URL = `http://localhost:${E2E_PORT}`;
 /** Test-only HMAC key for session cookies; the fixtures sign cookies with it (tests/e2e/fixtures.ts). */
 export const E2E_SESSION_SECRET = "e2e-only-session-secret-not-used-anywhere-else-0123456789";
 
+/** Test-only HMAC key for POP Passport stamps (PASS-02). */
+export const E2E_PASSPORT_STAMP_SECRET = "e2e-only-passport-stamp-secret-not-used-elsewhere-0123";
+
 export const E2E_SERVER_ENV: Record<string, string> = {
   SESSION_SECRET: E2E_SESSION_SECRET,
   TURNSTILE_SECRET_KEY: TURNSTILE_TEST_SECRET_KEYS.pass,
+  PASSPORT_STAMP_SECRET: E2E_PASSPORT_STAMP_SECRET,
+  // `request.cf` is the local placeholder (country `US`) instead of the developer's real lookup, so the
+  // connection country is the same on every machine and CI (tests/e2e/passport.spec.ts).
+  CLOUDFLARE_CF_FETCH_ENABLED: "false",
 };
 
 /**
@@ -36,10 +43,13 @@ export function localDevVarsProblem(cwd: string): string | null {
   const dotenv = `${cwd}/.env`;
   if (
     existsSync(dotenv) &&
-    /^\s*(SESSION_SECRET|TURNSTILE_SECRET_KEY)\s*=/m.test(readFileSync(dotenv, "utf8"))
+    /^\s*(SESSION_SECRET|TURNSTILE_SECRET_KEY|PASSPORT_STAMP_SECRET)\s*=/m.test(
+      readFileSync(dotenv, "utf8"),
+    )
   ) {
     return (
-      "E2E tests cannot run while .env defines SESSION_SECRET or TURNSTILE_SECRET_KEY: Wrangler could " +
+      "E2E tests cannot run while .env defines SESSION_SECRET, TURNSTILE_SECRET_KEY or " +
+      "PASSPORT_STAMP_SECRET: Wrangler could " +
       "load them instead of the E2E test values (tests/e2e/env.ts). Remove them from .env (use .dev.vars " +
       "for local secrets, moved aside while running `pnpm test:e2e`)."
     );

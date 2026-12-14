@@ -6,6 +6,7 @@ import type { ClientEvent, MatchId, ReportReason, ServerEvent } from "../../../s
 import { useLocale } from "../../i18n/locale";
 import type { ChatServerEvent } from "../chat/chatState";
 import type { RetryIntent } from "../matching/matchingState";
+import { addStamp, passportJoinFlags } from "../passport/store";
 import type { ReactionServerEvent } from "../reactions/store";
 import { checkSession as defaultCheckSession, type SessionCheck } from "./checkSession";
 import { type Connection, type ConnectionEnd, openConnection } from "./connection";
@@ -144,14 +145,19 @@ export function useChatFlow({
   const { locale } = useLocale();
   const localeRef = useRef(locale);
   localeRef.current = locale;
-  /** `queue.join`, with the profile when one was given and the display language. */
+  /**
+   * `queue.join`, with the profile when one was given, the display language and the POP Passport flags
+   * when either is on (read from the device at each join, PASS-02).
+   */
   const joinEvent = useCallback((): ClientEvent => {
     const given = profile.current;
+    const passport = passportJoinFlags();
     return {
       v: PROTOCOL_VERSION,
       type: "queue.join",
       ...(Object.keys(given).length > 0 && { profile: given }),
       locale: localeRef.current,
+      ...(passport && { passport }),
     };
   }, []);
 
@@ -173,6 +179,11 @@ export function useChatFlow({
       const now = Date.now();
       const before = stateRef.current;
 
+      if (event.type === "passport.stamp") {
+        // Kept on the device; a duplicate country changes nothing. Nothing else reacts to it.
+        addStamp(event.stamp);
+        return;
+      }
       if (event.type === "match.found") {
         channel.current = { matchId: event.matchId, buffer: [], listener: null };
         setPartner(event.partner);

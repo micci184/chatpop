@@ -59,6 +59,8 @@ imports from it, never the other way round.
 | Block records: blocker and blocked `sessionId` (table `blocks`, see "Blocks and reports") | DO SQLite (I-21) | Until the blocking session expires; deleted by the expiry alarm |
 | Explicit reports: reason, `matchId`, reporter and reported `sessionId` (table `reports`) | DO SQLite (I-21) | `LIMITS.reportTtlMs` (30 days; retention reviewed in I-31 / I-33); deleted by the expiry alarm |
 | Per-session limit state: frame, message, report, reaction, error-reply, violation and connection counters, requeue cooldown (`lastQueueExitAt`) (I-20, reports: I-21, reactions: #82) | The live connection's attachment (`limits`); DO SQLite table `session_limits`, keyed by `sessionId`, between connections | Until it limits nothing any more, never past `sessionExpiresAt` (purged by the expiry alarm) |
+| POP Passport per connection: connection country, join flags, stamp decision (PASS-02) | The connection's attachment (`passport`) | Connection |
+| POP Passport stamps decided but not yet signed (PASS-02) | In-memory only, for the frame being handled | Milliseconds |
 | Message bodies | **Nowhere** | Relayed in memory only |
 
 ### Connection attachment
@@ -68,7 +70,8 @@ Contents are restricted to what restoring requires; never message text, cookies,
 I-07 implements it with a Zod schema and an attachment format version (`ConnectionAttachmentSchema` in
 `src/server/durable-objects/connection.ts`); a socket whose attachment fails the schema on restore is closed with `4500`.
 Previous formats are still read after a deploy, so sockets that hibernated under the old Worker end the normal way
-(their old client gets `unsupported_version`): v4 as v5 with `previousPartnerSessionId: null` (UI-08); v3 with
+(their old client gets `unsupported_version`): v7 (before POP Passport) with no country and both Passport flags off,
+so no stamp is issued for a chat restored from it; v4 as v5 with `previousPartnerSessionId: null` (UI-08); v3 with
 `locale: null` and the removed conversation `language` dropped from the profile; v2 (before the optional profile)
 with `profile: null` and `locale: null`.
 
@@ -88,6 +91,7 @@ with `profile: null` and `locale: null`.
 | `locale` | `ja \| en \| ko \| zh-Hans \| zh-Hant` \| null | The display language from `queue.join`, while `WAITING` only: a matching hint (MATCH-01). Never sent to the partner, never logged. |
 | `previousPartnerSessionId` | string \| null | While `WAITING` after a chat: that chat's partner (`lastPartnerSessionId` at the join), avoided while anyone else is eligible (UI-08). Never sent, never logged. |
 | `limits` | object | The session's rate-limit counters and requeue cooldown (I-20): fixed-window counts, relayed-message, report and reaction times, `lastQueueExitAt`. Numbers only (never which reaction). |
+| `passport` | object | POP Passport (PASS-02, "POP Passport stamps" below): `country` (the connection country forwarded by the Worker, or `null`), `collect` / `share` (the flags of the latest accepted `queue.join`), `sentIn` / `decidedIn` (the match in which this side last had a message relayed, and the match whose stamps were decided). Never logged, never sent except the country inside the partner's stamp; not a matching field, so `apply` always keeps the attachment's own copy. |
 
 While `MATCHED`, the partner socket is found through the pair index (sockets with the same `matchId`), and
 `partnerSessionId` cross-checks it. When a chat ends, `matchId` / `partnerSessionId` move to `lastMatchId` /
@@ -178,6 +182,27 @@ Every end of a chat is one pure transition, `endChat(state, key, { self, partner
   until their next `queue.join` or disconnect. The server never starts a chat on its own: an `ENDED` connection is
   not a candidate until it joins again. `queue.join` from `ENDED` passes through the I-20 cooldown hook; a session that
   expired is closed with `session_expired` (`4401`) and must re-verify before it can search again.
+
+### POP Passport stamps (PASS-02)
+
+The plan is [pop-passport-plan.md](pop-passport-plan.md) §3–§4; the wire contract is protocol.md §5 "POP Passport".
+
+- **Connection country.** The Worker reads `request.cf.country` at the upgrade, only while Passport runs
+  (`isPassportRunning`: `PASSPORT.enabled` in `src/config/passport.ts` and the `PASSPORT_STOP` variable), keeps it only
+  if `isCountryCode` accepts it, and forwards it in the internal header `X-Chatpop-Connection-Country`. Nothing else of
+  `request.cf` and no IP is read. The Coordinator keeps it in the attachment for the connection's lifetime.
+- **Decision.** After a relayed `chat.send`, `decideStamps` checks whether a stamp is possible in this match at all (a
+  side collects and its partner shares a valid country; neither changes during a chat). If not, nothing is written.
+  Otherwise the sender's `sentIn` is set, and when both sides have sent, both get `decidedIn` in the same synchronous
+  step; a restore therefore neither loses nor repeats a decision. Each side's attachment is written at most twice per
+  match. No storage write, no alarm, no D1 on this path, so `cost.test.ts` still holds.
+- **Signing.** `src/server/passport/stamp.ts` signs `p1.<country>.<issuedAt>` with HMAC-SHA-256 and the dedicated
+  `PASSPORT_STAMP_SECRET` (constant-time verification; a previous key is accepted during a rotation). Signing is
+  asynchronous, so it runs after the frame (`issueStamps`); a stamp is sent only if its receiver is still live and in the
+  same match, so none follows `chat.ended`. A missing or short key issues nothing and is logged once (category only).
+- **Device.** The SPA keeps the settings and the stamps in `localStorage` (`chatpop.passport`,
+  `src/client/features/passport/store.ts`) and sends the flags with each `queue.join`. An edited `localStorage` only
+  changes what that browser shows: only verified stamps can ever reach a backup (PASS-03).
 
 ### Message relay (I-09)
 

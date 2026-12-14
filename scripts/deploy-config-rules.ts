@@ -26,9 +26,16 @@ export interface DeployConfigInput {
 }
 
 /** Secrets the Worker needs; their values only ever come from `.dev.vars` or `wrangler secret`. */
-export const REQUIRED_SECRETS = ["SESSION_SECRET", "TURNSTILE_SECRET_KEY"] as const;
+export const REQUIRED_SECRETS = [
+  "SESSION_SECRET",
+  "TURNSTILE_SECRET_KEY",
+  "PASSPORT_STAMP_SECRET",
+] as const;
 
-/** Allowed values of the emergency stop var (`src/server/security/emergency-stop.ts`). */
+/**
+ * Allowed values of the emergency stop var (`src/server/security/emergency-stop.ts`) and of the Passport
+ * stop var (`src/server/passport/switch.ts`).
+ */
 const EMERGENCY_STOP_VALUES = new Set(["on", "off"]);
 
 /** Var names that look like credentials and therefore must never be plain `vars`. */
@@ -155,6 +162,19 @@ function checkWrangler(config: Json): Finding[] {
         "error",
         `wrangler.jsonc (${label}) must set vars.EMERGENCY_STOP to "on" or "off" explicitly ` +
           '(docs/protocol.md §9). Unset runs the service; any other value stops it ("fail closed").',
+      );
+    }
+
+    const passportStop = vars.PASSPORT_STOP;
+    if (
+      passportStop !== undefined &&
+      (typeof passportStop !== "string" || !EMERGENCY_STOP_VALUES.has(passportStop))
+    ) {
+      add(
+        "passport-stop-invalid",
+        "error",
+        `wrangler.jsonc (${label}) must set vars.PASSPORT_STOP to "on" or "off" when it sets it ` +
+          '(docs/operations.md). Unset runs POP Passport; any other value stops it ("fail closed").',
       );
     }
   }

@@ -1,7 +1,9 @@
 import { DurableObject } from "cloudflare:workers";
 import { LIMITS } from "../../config/limits";
 import { OPENING_HOURS, type OpeningHours } from "../../config/opening-hours";
+import type { CountryCode } from "../../shared/geo";
 import { openingStatus } from "../../shared/opening-hours";
+import type { PassportFlags } from "../../shared/passport";
 import {
   CloseCode,
   decodeClientEvent,
@@ -47,6 +49,8 @@ import {
   type Transition,
   type TypingForwarded,
 } from "../matching";
+import { StampSecretError, signStamp } from "../passport/stamp";
+import { isPassportRunning } from "../passport/switch";
 import { isEmergencyStopOn } from "../security/emergency-stop";
 import {
   admitConnect,
@@ -246,6 +250,31 @@ export class MatchingCoordinator extends DurableObject<Env> {
    */
   openingHours: OpeningHours = OPENING_HOURS;
 
+  /**
+   * Whether POP Passport runs (`PASSPORT.enabled` and `PASSPORT_STOP`, PASS-02); read at construction (a
+   * configuration change restarts the object). While it does not, join flags are ignored and nothing is
+   * decided or issued.
+   *
+   * @internal Test seam only, like `emergencyStop`.
+   */
+  passportRunning: boolean;
+
+  /**
+   * The stamp key (`PASSPORT_STAMP_SECRET`), used for nothing but signing stamps.
+   *
+   * @internal Test seam only: integration tests set a test key on their own instance.
+   */
+  stampSecret: string | undefined;
+
+  /**
+   * Stamps decided by the current frame, signed and sent once the frame is handled (`issueStamps`). Memory
+   * only: a decision is never stored, and a stamp whose chat ended meanwhile is dropped.
+   */
+  private pendingStamps: StampJob[] = [];
+
+  /** A missing or short stamp key is logged once per object, not for every stamp. */
+  private stampSecretLogged = false;
+
   /** The last online total and when it was counted; reused for `onlineReuseMs`. */
   private lastOnline: OnlineResponse | null = null;
 
@@ -278,6 +307,8 @@ export class MatchingCoordinator extends DurableObject<Env> {
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING_FRAME, PONG_FRAME));
     this.limitStore = new LimitStore(ctx.storage.sql, () => this.rateLimits);
     this.emergencyStop = isEmergencyStopOn(env);
+    this.passportRunning = isPassportRunning(env);
+    this.stampSecret = env.PASSPORT_STAMP_SECRET;
     this.restoreConnections();
     if (this.emergencyStop) this.stopAll();
   }
@@ -365,13 +396,21 @@ export class MatchingCoordinator extends DurableObject<Env> {
       this.stopAll();
       return rejectUpgrade("service_unavailable");
     }
-    const response = this.acceptConnection(session.sessionId, session.expiresAt);
+    const response = this.acceptConnection(
+      session.sessionId,
+      session.expiresAt,
+      this.passportRunning ? session.country : null,
+    );
     await this.scheduleExpiryAlarm();
     return response;
   }
 
   /** Accept a socket for a session the Worker has verified (protocol §1 step 5, §7). */
-  private acceptConnection(sessionId: string, sessionExpiresAt: number): Response {
+  private acceptConnection(
+    sessionId: string,
+    sessionExpiresAt: number,
+    country: CountryCode | null,
+  ): Response {
     const now = Date.now();
     if (sessionExpiresAt <= now) return rejectUpgrade("session_invalid");
 
@@ -417,7 +456,10 @@ export class MatchingCoordinator extends DurableObject<Env> {
 
     const [client, server] = Object.values(new WebSocketPair()) as [WebSocket, WebSocket];
     this.ctx.acceptWebSocket(server, [sessionId]);
-    writeAttachment(server, newAttachment({ sessionId, expiresAt: sessionExpiresAt }, limits));
+    writeAttachment(
+      server,
+      newAttachment({ sessionId, expiresAt: sessionExpiresAt }, limits, country),
+    );
     this.matching = addConnection(this.matching, server, sessionId);
     this.send(server, { v: PROTOCOL_VERSION, type: "session.ready", sessionExpiresAt });
     return new Response(null, { status: 101, webSocket: client });
@@ -513,6 +555,7 @@ export class MatchingCoordinator extends DurableObject<Env> {
       console.error(JSON.stringify({ event: "ws_message_failed", category: errorCategory(err) }));
       this.send(ws, errorEvent("internal_error"));
     }
+    await this.issueStamps();
     // A join adds a queue deadline; a cancel, match, end or expiry removes one; a stored block or report
     // adds its `expires_at`. Relaying changes nothing.
     if (this.matching !== before || this.safety.revision !== stored) {
@@ -711,14 +754,19 @@ export class MatchingCoordinator extends DurableObject<Env> {
         // A ping that is not byte-identical to PING_FRAME reaches the object; answer it ourselves.
         safeSend(ws, PONG_FRAME);
         return;
-      case "queue.join":
-        this.transition(
+      case "queue.join": {
+        const result = join(
+          this.matching,
           ws,
-          event.type,
-          join(this.matching, ws, this.joinContext(ws, now), event.profile, event.locale ?? null),
-          now,
+          this.joinContext(ws, now),
+          event.profile,
+          event.locale ?? null,
         );
+        this.transition(ws, event.type, result, now);
+        // The Passport flags apply from this join until the next one (consent is per join, PASS-02).
+        if (result.ok) this.setPassportFlags(ws, event.passport);
         return;
+      }
       case "queue.cancel":
         this.transition(ws, event.type, cancel(this.matching, ws), now);
         return;
@@ -764,6 +812,7 @@ export class MatchingCoordinator extends DurableObject<Env> {
           // Counted (and written) before the message goes out.
           if (this.updateLimits(ws, (l) => ({ state: recordSend(l, now, this.rateLimits) }))) {
             for (const { to, event: out } of result.send) this.send(to, out);
+            this.decideStamps(ws, event.matchId, now);
           }
           return;
         }
@@ -951,7 +1000,9 @@ export class MatchingCoordinator extends DurableObject<Env> {
       const left = inQueueOrChat(attachment) && !inQueueOrChat(record);
       const limits = left ? recordQueueExit(attachment.limits, now) : attachment.limits;
       try {
-        writeAttachment(ws, { ...attachment, ...record, limits });
+        // The Passport state is never a matching field: a record restored from an attachment still carries
+        // the one it was restored with, which a later relay may have changed since.
+        writeAttachment(ws, { ...attachment, ...record, limits, passport: attachment.passport });
       } catch {
         broken.set(ws, "attachment_write_failed");
       }
@@ -1029,6 +1080,123 @@ export class MatchingCoordinator extends DurableObject<Env> {
     safeClose(partner, CloseCode.internalError, "internal_error");
   }
 
+  /**
+   * Keep the Passport flags of an accepted `queue.join` (PASS-02). Both default to `false`; while Passport
+   * does not run they are stored as `false`. Written only when they change.
+   */
+  private setPassportFlags(ws: WebSocket, flags: PassportFlags | undefined): void {
+    const attachment = this.liveAttachment(ws);
+    if (!attachment) return;
+    const collect = this.passportRunning && flags?.collect === true;
+    const share = this.passportRunning && flags?.shareCountry === true;
+    if (attachment.passport.collect === collect && attachment.passport.share === share) return;
+    this.writePassport(ws, attachment, { ...attachment.passport, collect, share });
+  }
+
+  /**
+   * After `ws`'s `chat.send` in `matchId` was relayed: once both sides have had a message relayed in this
+   * match, decide its stamps, once (docs/pop-passport-plan.md §4). A side gets a stamp when it collects and
+   * its partner shares a valid connection country. Synchronous like every transition; the stamps are signed
+   * and sent after the frame (`issueStamps`).
+   *
+   * Skipped entirely when no stamp is possible in this match (the flags and countries do not change during
+   * a chat), so chats without Passport write nothing extra. Otherwise each side's attachment is written at
+   * most twice per match (`sentIn`, `decidedIn`). No storage write, no alarm, no D1.
+   */
+  private decideStamps(ws: WebSocket, matchId: string, now: number): void {
+    if (!this.passportRunning) return;
+    const partner = partnerOf(this.matching, ws);
+    if (partner === undefined) return;
+    const self = this.liveAttachment(ws);
+    const other = this.liveAttachment(partner);
+    if (!self || !other || self.matchId !== matchId || other.matchId !== matchId) return;
+    const earns = (collector: ConnectionAttachment, sharer: ConnectionAttachment) =>
+      collector.passport.collect && sharer.passport.share && sharer.passport.country !== null;
+    if (!earns(self, other) && !earns(other, self)) return;
+    if (self.passport.decidedIn === matchId || other.passport.decidedIn === matchId) return;
+
+    if (other.passport.sentIn !== matchId) {
+      // The partner has not sent yet: remember this side did, and decide on the partner's first send.
+      if (self.passport.sentIn !== matchId) {
+        this.writePassport(ws, self, { ...self.passport, sentIn: matchId });
+      }
+      return;
+    }
+    const decided = (a: ConnectionAttachment) => ({
+      ...a.passport,
+      sentIn: matchId,
+      decidedIn: matchId,
+    });
+    if (!this.writePassport(ws, self, decided(self))) return;
+    if (!this.writePassport(partner, other, decided(other))) return;
+    for (const [to, collector, sharer] of [
+      [ws, self, other],
+      [partner, other, self],
+    ] as const) {
+      if (earns(collector, sharer) && sharer.passport.country !== null) {
+        this.pendingStamps.push({ to, matchId, country: sharer.passport.country, at: now });
+      }
+    }
+  }
+
+  /** Write `ws`'s Passport state. `false` if the attachment could not be written (nothing is issued then). */
+  private writePassport(
+    ws: WebSocket,
+    attachment: ConnectionAttachment,
+    passport: ConnectionAttachment["passport"],
+  ): boolean {
+    try {
+      writeAttachment(ws, { ...attachment, passport });
+      return true;
+    } catch (err) {
+      console.error(
+        JSON.stringify({ event: "passport_write_failed", category: errorCategory(err) }),
+      );
+      return false;
+    }
+  }
+
+  /**
+   * Sign and send the stamps decided by the last frame. Signing is asynchronous, so a chat may end
+   * meanwhile: a stamp is sent only if its receiver is still live and in the same match (never after
+   * `chat.ended`). A missing stamp key issues nothing and is logged once (category only); chat goes on.
+   */
+  private async issueStamps(): Promise<void> {
+    const jobs = this.pendingStamps.splice(0);
+    for (const job of jobs) {
+      let stamp: string;
+      try {
+        stamp = await signStamp(this.stampSecret, job.country, job.at);
+      } catch (err) {
+        if (err instanceof StampSecretError) {
+          if (!this.stampSecretLogged) {
+            this.stampSecretLogged = true;
+            console.error(
+              JSON.stringify({
+                event: "passport_stamp_failed",
+                category: "stamp_secret_misconfigured",
+              }),
+            );
+          }
+          return;
+        }
+        console.error(
+          JSON.stringify({ event: "passport_stamp_failed", category: errorCategory(err) }),
+        );
+        continue;
+      }
+      const record = this.matching.records.get(job.to);
+      if (record?.state !== "MATCHED" || record.matchId !== job.matchId) continue;
+      if (!this.liveAttachment(job.to)) continue;
+      this.send(job.to, {
+        v: PROTOCOL_VERSION,
+        type: "passport.stamp",
+        matchId: job.matchId,
+        stamp,
+      });
+    }
+  }
+
   /** The attachment of a live connection: OPEN socket, not ended, readable. */
   private liveAttachment(ws: WebSocket): ConnectionAttachment | null {
     if (ws.readyState !== WebSocket.OPEN) return null;
@@ -1039,6 +1207,14 @@ export class MatchingCoordinator extends DurableObject<Env> {
   private send(ws: WebSocket, event: ServerEvent): void {
     safeSend(ws, encodeEvent(event));
   }
+}
+
+/** A stamp decided for `to` (the collecting side) in `matchId`: the partner's country, nothing else. */
+interface StampJob {
+  readonly to: WebSocket;
+  readonly matchId: string;
+  readonly country: CountryCode;
+  readonly at: number;
 }
 
 /**

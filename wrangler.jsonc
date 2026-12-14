@@ -19,14 +19,18 @@
   // With `secrets.required` set, Wrangler loads only these keys from `.dev.vars`. There is deliberately no
   // runtime switch that relaxes Turnstile (see src/server/security/human-verification.ts).
   "secrets": {
-    "required": ["SESSION_SECRET", "TURNSTILE_SECRET_KEY"]
+    "required": ["SESSION_SECRET", "TURNSTILE_SECRET_KEY", "PASSPORT_STAMP_SECRET"]
   },
 
   // Emergency stop (I-20, docs/protocol.md §9): "off" runs the service, "on" refuses new sessions and
   // connections and ends every open one; any other value also stops it (fail closed). Not a secret.
   // Only someone with deploy rights can change it; no HTTP endpoint reads or writes it.
+  //
+  // POP Passport stop (PASS-02, docs/operations.md): "off" runs Passport, "on" stops it alone (no
+  // connection country is forwarded, no stamp is issued) while chat goes on; any other value also stops it.
   "vars": {
-    "EMERGENCY_STOP": "off"
+    "EMERGENCY_STOP": "off",
+    "PASSPORT_STOP": "off"
   },
 
   // Workers Static Assets serve the SPA from the same origin as the API.

@@ -38,6 +38,8 @@ const frame = (value: unknown) => JSON.stringify(value);
 const validClientEvents: ClientEvent[] = [
   { v, type: "ping" },
   { v, type: "queue.join" },
+  { v, type: "queue.join", passport: { collect: true, shareCountry: false } },
+  { v, type: "queue.join", passport: {} },
   { v, type: "queue.cancel" },
   { v, type: "chat.send", matchId: MATCH_ID, clientMsgId: "m-1", text: "hello 👋 こんにちは" },
   { v, type: "chat.typing", matchId: MATCH_ID, typing: true },
@@ -79,6 +81,12 @@ const validServerEvents: ServerEvent[] = [
     reactionId: "0b6f1a7e-2c3d-4e5f-8a9b-0c1d2e3f4a5b",
     reaction: "heart",
     sentAt: 1,
+  },
+  {
+    v,
+    type: "passport.stamp",
+    matchId: MATCH_ID,
+    stamp: `p1.JP.1765000000000.${"A".repeat(43)}`,
   },
   {
     v,
@@ -143,8 +151,8 @@ describe("client events: valid", () => {
   });
 
   it("accepts the heartbeat frame byte-for-byte", () => {
-    expect(PING_FRAME).toBe('{"v":10,"type":"ping"}');
-    expect(PONG_FRAME).toBe('{"v":10,"type":"pong"}');
+    expect(PING_FRAME).toBe('{"v":11,"type":"ping"}');
+    expect(PONG_FRAME).toBe('{"v":11,"type":"pong"}');
     expect(decodeClientEvent(PING_FRAME)).toEqual({ ok: true, event: { v, type: "ping" } });
     expect(decodeServerEvent(PONG_FRAME)).toEqual({ ok: true, event: { v, type: "pong" } });
   });
@@ -174,7 +182,7 @@ describe("client events: invalid", () => {
     });
   });
 
-  it.each([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 1.5, -1])(
+  it.each([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 1.5, -1])(
     "rejects other numeric protocol version %j as unsupported",
     (version) => {
       expect(decodeClientEvent(frame({ v: version, type: "queue.join" }))).toEqual({
@@ -207,6 +215,8 @@ describe("client events: invalid", () => {
 
   it.each([
     { v, type: "queue.join", to: "someone-else" },
+    // A client never names a country: the only Passport input is the two flags.
+    { v, type: "queue.join", passport: { collect: true, country: "JP" } },
     { v, type: "chat.leave", matchId: MATCH_ID, partnerId: "x" },
     { v, type: "chat.send", matchId: MATCH_ID, clientMsgId: "a", text: "hi", html: "<b>hi</b>" },
   ])("rejects extra fields: $type", (event) => {
@@ -218,6 +228,8 @@ describe("client events: invalid", () => {
   });
 
   it.each([
+    { v, type: "queue.join", passport: { collect: "yes" } },
+    { v, type: "queue.join", passport: true },
     { v, type: "chat.send", clientMsgId: "a", text: "hi" },
     { v, type: "chat.typing", matchId: MATCH_ID, typing: "yes" },
     { v, type: "chat.report", matchId: MATCH_ID },
@@ -453,7 +465,7 @@ describe("server events", () => {
       ok: false,
       code: "unknown_event",
     });
-    expect(decodeServerEvent(frame({ v: 11, type: "pong" }))).toEqual({
+    expect(decodeServerEvent(frame({ v: 12, type: "pong" }))).toEqual({
       ok: false,
       code: "unsupported_version",
     });

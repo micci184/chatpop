@@ -54,7 +54,7 @@ Sources of truth: `AGENTS.md` (rules), `docs/threat-model.md`, `docs/protocol.md
 
 ### Configuration and secrets
 
-- `wrangler.jsonc`: no secret in `vars`; `secrets.required` lists `SESSION_SECRET` and
+- `wrangler.jsonc`: no secret in `vars`; `secrets.required` lists `SESSION_SECRET`, `PASSPORT_STAMP_SECRET` and
   `TURNSTILE_SECRET_KEY`; `EMERGENCY_STOP` is `on` / `off` in every scope; no `account_id`; routes and custom
   domains only with the operator's agreement; Durable Object migrations only appended, never edited.
 - No secret or environment identifier in tracked files:
@@ -62,7 +62,7 @@ Sources of truth: `AGENTS.md` (rules), `docs/threat-model.md`, `docs/protocol.md
   (test fixtures with obviously fake values are fine). `.dev.vars`, `.env*`, `.wrangler/` stay untracked.
 - Turnstile test keys work only in development builds on loopback (`src/server/security/human-verification.ts`);
   no runtime switch relaxes Turnstile; a production build never embeds a test sitekey.
-- `SESSION_SECRET` is used only for session HMAC.
+- `SESSION_SECRET` is used only for session HMAC, `PASSPORT_STAMP_SECRET` only for Passport stamps.
 - `.github/workflows/deploy.yml` starts only by manual dispatch, deploys only from the job gated by the
   `cloudflare` environment, reads credentials only from environment secrets in the deploy step, keeps Wrangler's
   output out of the public log and defaults to `EMERGENCY_STOP` `on` (`tests/unit/deploy-workflow.test.ts`).

@@ -62,7 +62,7 @@ function twoPairs(): MatchingState<Key> {
 }
 
 function typing(matchId: string, value = true): ChatTypingEvent {
-  return { v: 10, type: "chat.typing", matchId, typing: value };
+  return { v: 11, type: "chat.typing", matchId, typing: value };
 }
 
 function ctx(overrides: Partial<TypingContext<Key>> = {}): TypingContext<Key> {
@@ -126,7 +126,7 @@ describe("relayTyping", () => {
       expect(result).toEqual({
         kind: "forward",
         to: "b",
-        event: { v: 10, type: "chat.typing", matchId: MATCH_1, typing: value },
+        event: { v: 11, type: "chat.typing", matchId: MATCH_1, typing: value },
         forwarded: { matchId: MATCH_1, at: NOW },
       });
       if (result.kind !== "forward") throw new Error("not forwarded");

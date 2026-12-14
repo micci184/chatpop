@@ -69,7 +69,7 @@ values never go into the repository, an issue or a PR.
 4. **Repository variable** `TURNSTILE_SITE_KEY` (Settings → Secrets and variables → Actions → Variables): the
    widget's sitekey. It is public (it ships in the SPA), and a repository variable lets the `verify` job build and
    check the exact bundle that is deployed. Required for a deploy with `emergency_stop: off`.
-5. **Worker secrets** `SESSION_SECRET` and `TURNSTILE_SECRET_KEY`, set from the operator's own terminal with
+5. **Worker secrets** `SESSION_SECRET`, `TURNSTILE_SECRET_KEY` and `PASSPORT_STAMP_SECRET` (POP Passport stamps), set from the operator's own terminal with
    `pnpm wrangler secret put` (deploy skill §4; the value is typed at the prompt or piped, never an argument). The
    workflow never sets Worker secrets. If the Worker does not exist yet, deploy it stopped first (below), then set
    the secrets.

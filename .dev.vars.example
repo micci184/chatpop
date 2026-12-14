@@ -7,6 +7,12 @@
 # Left empty on purpose: session endpoints answer 500 until a real value is set.
 SESSION_SECRET=
 
+# HMAC key for POP Passport stamps (PASS-02), used for nothing else. At least 32 characters, different from
+# SESSION_SECRET; generate one with:
+#   openssl rand -base64 32
+# Left empty on purpose: chat works, but no stamp is issued until a real value is set.
+PASSPORT_STAMP_SECRET=
+
 # Only keys listed in `secrets.required` (wrangler.jsonc) are loaded from this file.
 
 # Turnstile secret key for Siteverify (I-19). This is Cloudflare's PUBLIC "always passes" test secret

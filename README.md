@@ -56,8 +56,9 @@ pnpm install --frozen-lockfile
 cp .dev.vars.example .dev.vars
 ```
 
-Set `SESSION_SECRET` in `.dev.vars` to a random value of at least 32 characters (for example the output of
-`openssl rand -base64 32`). `.dev.vars` is git-ignored; never commit it. `TURNSTILE_SECRET_KEY` is already set to
+Set `SESSION_SECRET` and `PASSPORT_STAMP_SECRET` in `.dev.vars` to two different random values of at least 32
+characters (for example the output of `openssl rand -base64 32`; without `PASSPORT_STAMP_SECRET` chat works but POP
+Passport issues no stamp). `.dev.vars` is git-ignored; never commit it. `TURNSTILE_SECRET_KEY` is already set to
 Cloudflare's public test key, which only works locally. Then:
 
 ```bash
