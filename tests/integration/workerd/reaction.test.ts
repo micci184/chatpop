@@ -107,9 +107,11 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
 
 const JOIN = '{"v":11,"type":"queue.join"}';
 
+/** Prefix of every test `clientReactionId`: distinctive, so no random id (base64url / UUID) can contain it. */
+const REACTION_MARKER = "reaction-marker-";
 let reactions = 0;
 function react(client: TestClient, matchId: string, reaction = "pop"): string {
-  const clientReactionId = `r-${++reactions}`;
+  const clientReactionId = `${REACTION_MARKER}${++reactions}`;
   client.send(JSON.stringify({ v: 11, type: "chat.react", matchId, clientReactionId, reaction }));
   return clientReactionId;
 }
@@ -286,7 +288,7 @@ describe("POP reactions", () => {
       reactionMinIntervalMs: 0,
       reactionRate: { count: 1, windowMs: 60_000 },
     });
-    react(a, matchId, "heart");
+    const clientReactionId = react(a, matchId, "heart");
     expect((await a.next()).type).toBe("chat.reacted");
     expect((await b.next()).type).toBe("chat.reaction");
 
@@ -294,7 +296,11 @@ describe("POP reactions", () => {
       const [ws] = state.getWebSockets(a.session.sessionId) as [WebSocket];
       const attachment = readAttachment(ws);
       expect(attachment?.limits.reactions).toHaveLength(1);
-      expect(JSON.stringify(attachment)).not.toMatch(/heart|chat\.react|r-\d/);
+      // Quoted kinds and a distinctive id marker: random base64url ids in the attachment cannot match them.
+      const serialized = JSON.stringify(attachment);
+      expect(serialized).not.toContain(clientReactionId);
+      expect(serialized).not.toContain(REACTION_MARKER);
+      expect(serialized).not.toMatch(/"heart"|chat\.react/);
     });
 
     // A new connection of the same session (reload / second tab) starts a new chat with the same count.
