@@ -72,7 +72,14 @@ values never go into the repository, an issue or a PR.
 5. **Worker secrets** `SESSION_SECRET`, `TURNSTILE_SECRET_KEY` and `PASSPORT_STAMP_SECRET` (POP Passport stamps), set from the operator's own terminal with
    `pnpm wrangler secret put` (deploy skill §4; the value is typed at the prompt or piped, never an argument). The
    workflow never sets Worker secrets. If the Worker does not exist yet, deploy it stopped first (below), then set
-   the secrets.
+   the secrets. `PASSPORT_STAMP_SECRET_PREVIOUS` is set only during a key rotation (operations.md §1).
+6. **D1 database** for the POP Passport backup (PASS-03, architecture.md ADR-009), from the operator's terminal
+   (deploy skill §4): create it once per environment with the name in `wrangler.jsonc` `d1_databases`
+   (`chatpop-passport`; staging and production use separate databases, #32), choosing its location when it is
+   created (it cannot be moved later), then apply the migrations in `migrations/passport` to it before any deploy
+   that needs them. Wrangler binds the database by `database_name`; its id is an environment identifier and is never
+   committed (`pnpm check:deploy` fails on `d1-database-id-committed`). Without the database the backup API answers
+   `503` and everything else works.
 
 ## First deploy to a new account
 
@@ -82,7 +89,7 @@ values never go into the repository, an issue or a PR.
 2. Deploy **stopped**: either dispatch the workflow with `emergency_stop: on`, or manually
    `pnpm build && pnpm wrangler deploy --var EMERGENCY_STOP:on` (deploy skill §5). A stopped service answers
    `503` to every session request and holds no user data.
-3. Set the Worker secrets (operator setup step 5).
+3. Set the Worker secrets (operator setup step 5) and create the D1 database with its migrations (step 6).
 4. Smoke test (deploy skill §6): `GET /api/health` answers `200`; `GET /api/session` answers `503`; the headers in
    security-headers.md are present.
 5. Only with publication approval and the gates of I-31–I-36: serve users (below).

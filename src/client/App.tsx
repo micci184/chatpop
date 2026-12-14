@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useRef } from "react";
 import { CONTACT_PAGE, PRIVACY, TERMS } from "./features/legal/content";
+import { syncPassport } from "./features/passport/backup";
 import { ChatScreen } from "./features/session/ChatScreen";
 import { type ChatFlow, type ChatFlowOptions, useChatFlow } from "./features/session/useChatFlow";
 import { useScreenFocus } from "./hooks/useScreenFocus";
@@ -130,6 +131,12 @@ function Flow({
   useEffect(() => {
     if (redirectToRoot) window.history.replaceState(null, "", "/");
   }, [redirectToRoot]);
+
+  // Upload whatever the Passport backup still has queued from an earlier visit (PASS-03). Does nothing
+  // when the backup is off or nothing is queued; failures stay queued for the next try.
+  useEffect(() => {
+    void syncPassport();
+  }, []);
 
   return <div ref={container}>{renderFlow(flow, verification)}</div>;
 }

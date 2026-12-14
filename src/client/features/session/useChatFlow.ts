@@ -6,6 +6,7 @@ import type { ClientEvent, MatchId, ReportReason, ServerEvent } from "../../../s
 import { useLocale } from "../../i18n/locale";
 import type { ChatServerEvent } from "../chat/chatState";
 import type { RetryIntent } from "../matching/matchingState";
+import { syncPassport } from "../passport/backup";
 import { addStamp, passportJoinFlags } from "../passport/store";
 import type { ReactionServerEvent } from "../reactions/store";
 import { checkSession as defaultCheckSession, type SessionCheck } from "./checkSession";
@@ -181,7 +182,8 @@ export function useChatFlow({
 
       if (event.type === "passport.stamp") {
         // Kept on the device; a duplicate country changes nothing. Nothing else reacts to it.
-        addStamp(event.stamp);
+        // A new country is uploaded right away when the backup is on (PASS-03); never awaited.
+        if (addStamp(event.stamp) !== null) void syncPassport();
         return;
       }
       if (event.type === "match.found") {

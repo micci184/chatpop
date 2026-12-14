@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   APP_ERROR_COPY,
   type AppErrorKind,
+  type AppHttpErrorCode,
   ERROR_HOME_LABEL,
   ERROR_RETRY_COPY,
   errorKindFor,
@@ -138,9 +139,16 @@ describe("errorKindFor", () => {
     expect(errorKindFor({ type: "http", code: "internal_error" })).toBe("unknown");
     // Turnstile failures are retried in the landing page's human check, never on this screen.
     expect(KINDS).not.toContain("verification");
+    // The Passport-only codes never reach this screen either (the Passport UI handles them).
+    const notHere = [
+      "turnstile_failed",
+      "passport_signed_out",
+      "recovery_failed",
+      "capacity_reached",
+    ];
     for (const code of HttpErrorCodeSchema.options) {
-      if (code === "turnstile_failed") continue;
-      expect(KINDS).toContain(errorKindFor({ type: "http", code }));
+      if (notHere.includes(code)) continue;
+      expect(KINDS).toContain(errorKindFor({ type: "http", code: code as AppHttpErrorCode }));
     }
     expect(errorKindFor({ type: "connection_lost" })).toBe("connection");
   });

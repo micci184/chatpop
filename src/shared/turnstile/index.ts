@@ -10,6 +10,12 @@
 /** Action sent by the widget and required by the Worker for `POST /api/session` (≤ 32 chars, [A-Za-z0-9_-]). */
 export const TURNSTILE_ACTION = "start";
 
+/**
+ * Action for the POP Passport backup (PASS-03): `POST /api/passport` (turn the backup on) and
+ * `POST /api/passport/restore`. A token from the chat start cannot be used here, nor the other way round.
+ */
+export const PASSPORT_TURNSTILE_ACTION = "passport";
+
 /** Script origin. The CSP (I-22) must allow it in `script-src` and `frame-src`. */
 export const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
 

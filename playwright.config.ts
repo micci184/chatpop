@@ -42,7 +42,8 @@ export default defineConfig({
     { name: "webkit", use: { ...devices["Desktop Safari"] } },
   ],
   webServer: {
-    command: `pnpm exec vite --port ${E2E_PORT} --strictPort --host localhost`,
+    // The local Passport backup database (PASS-03) gets its schema first; applying it again is a no-op.
+    command: `pnpm db:migrate:local && pnpm exec vite --port ${E2E_PORT} --strictPort --host localhost`,
     url: `${E2E_BASE_URL}/api/health`,
     env: E2E_SERVER_ENV,
     // Never attach to a developer's own `pnpm dev`: its SESSION_SECRET would not match ours.

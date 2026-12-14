@@ -107,6 +107,30 @@ describe("checkDeployConfig", () => {
     }
   });
 
+  it("flags a committed D1 database id in any scope, and accepts a binding by name", () => {
+    const byName = { binding: "PASSPORT_DB", database_name: "chatpop-passport" };
+    expect(ids({ wranglerText: withWrangler({ d1_databases: [byName] }) })).not.toContain(
+      "d1-database-id-committed",
+    );
+    for (const extra of [
+      { database_id: "00000000-0000-0000-0000-000000000000" },
+      { preview_database_id: "x" },
+    ]) {
+      expect(
+        ids({ wranglerText: withWrangler({ d1_databases: [{ ...byName, ...extra }] }) }),
+      ).toContain("d1-database-id-committed");
+      const inEnv = {
+        env: {
+          staging: {
+            vars: { EMERGENCY_STOP: "on" },
+            d1_databases: [{ ...byName, ...extra }],
+          },
+        },
+      };
+      expect(ids({ wranglerText: withWrangler(inEnv) })).toContain("d1-database-id-committed");
+    }
+  });
+
   it("requires the emergency stop in every environment, because vars are not inherited", () => {
     const env = { env: { production: { name: "chatpop-production" } } };
     const findings = checkDeployConfig(input({ wranglerText: withWrangler(env) }));

@@ -28,6 +28,7 @@ WebSocket Hibernation) with a React / TypeScript / Vite client. Nonprofit, no ad
 | Format / check formatting | `pnpm format` / `pnpm format:check` |
 | Regenerate Worker types after editing `wrangler.jsonc` | `pnpm cf-typegen` |
 | Check deployment config for misconfiguration (no values printed) | `pnpm check:deploy` |
+| Create / update the local D1 database of the Passport backup (a local SQLite file, never Cloudflare) | `pnpm db:migrate:local` |
 | Regenerate the country / subdivision data (`pnpm geo:fetch` refreshes the Wikidata snapshot first; see `docs/geo-data.md`) | `pnpm geo:build` |
 | Deploy (operator only, approval required; see `docs/deployment.md`) | Actions → Deploy (`.github/workflows/deploy.yml`, manual dispatch) |
 

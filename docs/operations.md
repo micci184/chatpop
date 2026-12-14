@@ -103,15 +103,38 @@ sockets. Both are drills on the staging environment (§7).
 
 POP Passport (PASS-02) has its own switch, so a problem with it never needs the emergency stop. The Worker variable
 `PASSPORT_STOP` (`wrangler.jsonc` `vars`, default `"off"`) set to `"on"` stops it: the Worker forwards no connection
-country, the Coordinator ignores the join flags and issues no stamp, and chat goes on unchanged. Any other value also
+country, the Coordinator ignores the join flags and issues no stamp, every `/api/passport` route answers `503` without
+touching D1, and chat goes on unchanged. Devices keep their collection and their queued changes, and upload them once
+Passport runs again. Any other value also
 stops it (fail closed, logged by category). It is changed like `EMERGENCY_STOP`, with deploy rights and the operator's
 approval, and an ordinary deploy resets it to the committed value. A build can also leave Passport out altogether with
 `PASSPORT.enabled` in `src/config/passport.ts`.
 
 Stamps are signed with the Worker secret `PASSPORT_STAMP_SECRET` (deploy skill, step 4). Without it chat works and no
-stamp is issued (logged once per Coordinator start, category `stamp_secret_misconfigured`). Rotating it makes stamps
-issued before the rotation fail verification once backups exist (PASS-03 accepts the previous key during a rotation);
-rotate it only when it may have been exposed.
+stamp is issued (logged once per Coordinator start, category `stamp_secret_misconfigured`), and the backup API answers
+`503` (logged per request, `passport_backup_failed` / `stamp_secret_misconfigured`). Rotate it only when it may have
+been exposed: put the old value in the optional secret `PASSPORT_STAMP_SECRET_PREVIOUS`, then the new one in
+`PASSPORT_STAMP_SECRET`. Stamps signed with either are accepted for a backup; backups themselves hold country codes,
+not stamps, so they are unaffected. Delete `PASSPORT_STAMP_SECRET_PREVIOUS` once devices have had time to back up
+(stamps only on a device without a backup and signed with a removed key can no longer be backed up).
+
+### POP Passport backup (D1)
+
+The optional backup (PASS-03, architecture.md ADR-009) is a Cloudflare D1 database bound as `PASSPORT_DB`.
+
+- **Failure.** If D1 is down, `/api/passport` answers `503` (logged as `passport_backup_failed` with the error class
+  only). Chat, matching and stamp collection never use D1 and are unaffected; devices keep their changes queued.
+- **Growth.** Bounded by `PASSPORT.backup` (`src/config/passport.ts`): one row per backup (at most one code per
+  country and a nickname), at most `maxDevices` token rows per backup, and `maxPassports` backups in total. When the
+  cap is reached, new backups get `503 capacity_reached` and `passport_capacity_reached` / `global_cap` is logged;
+  existing backups keep working. Raising the cap is a config change, reviewed like the limits (§3).
+- **Retention.** Expired tokens and backups unused for `retentionMs` (24 months) are deleted, `purgeBatch` rows at a
+  time, whenever a backup is created or restored. With no traffic nothing is deleted, which only delays deletion.
+- **Deletion and Time Travel.** A user's deletion removes the rows at once, but D1 Time Travel keeps the database
+  restorable to any minute of the last 7 days (Workers Free) or 30 days (Workers Paid). Restore only for disaster
+  recovery; a restore brings back deleted backups of that window, which the privacy policy states (#144).
+- **Schema changes** are new files in `migrations/passport`, applied to each database before the deploy that needs
+  them (docs/deployment.md). Never edit an applied migration.
 
 ## 2. Load validation
 
@@ -268,6 +291,7 @@ What generates billable usage, per chat (from the protocol):
 | Heartbeat | — | none: auto-responded without waking the object |
 | Online count (`GET /api/online`, PRESENCE-01) | 1 per visitor request (answered from the edge cache) | at most 1 request per 30 s per location (cache miss); no timer, no storage |
 | POP Passport stamp (PASS-02) | — | none extra: decided inside the relay of a message (at most two attachment writes per side and match, only when a stamp is possible), signed in memory; no storage write, no alarm, no D1 |
+| POP Passport backup (PASS-03, opt-in) | 1 per backup request: on, restore, each upload of a new stamp or nickname, each Passport screen visit | none; D1 instead: an upload reads 2 rows and writes 1 row only when something changed (a repeat writes nothing); create / restore also run a bounded purge |
 | Storage | — | a few rows per session (limit state; blocks and reports when used), purged by the alarm |
 
 So usage grows with sessions started and messages sent, not with idle connected time, as long as the Coordinator can

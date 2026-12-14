@@ -22,6 +22,7 @@
     "test:e2e:webkit": "playwright test --project=webkit",
     "test:load": "playwright test --config playwright.load.config.ts",
     "check:deploy": "node scripts/check-deploy-config.ts",
+    "db:migrate:local": "wrangler d1 migrations apply PASSPORT_DB --local",
     "geo:build": "node scripts/geo/build.ts",
     "geo:fetch": "node scripts/geo/fetch-wikidata.ts",
     "cf-typegen": "wrangler types src/server/worker-configuration.d.ts",

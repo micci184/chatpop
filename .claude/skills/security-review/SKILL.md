@@ -56,7 +56,8 @@ Sources of truth: `AGENTS.md` (rules), `docs/threat-model.md`, `docs/protocol.md
 
 - `wrangler.jsonc`: no secret in `vars`; `secrets.required` lists `SESSION_SECRET`, `PASSPORT_STAMP_SECRET` and
   `TURNSTILE_SECRET_KEY`; `EMERGENCY_STOP` is `on` / `off` in every scope; no `account_id`; routes and custom
-  domains only with the operator's agreement; Durable Object migrations only appended, never edited.
+  domains only with the operator's agreement; Durable Object migrations only appended, never edited; no D1
+  `database_id` (bound by `database_name`), and files in `migrations/passport` only appended, never edited.
 - No secret or environment identifier in tracked files:
   `git grep -nIE '(secret|token|password|api[_-]?key)\s*[:=]\s*["'"'"']?[A-Za-z0-9+/_-]{16,}'` and review each hit
   (test fixtures with obviously fake values are fine). `.dev.vars`, `.env*`, `.wrangler/` stay untracked.
@@ -77,6 +78,9 @@ Sources of truth: `AGENTS.md` (rules), `docs/threat-model.md`, `docs/protocol.md
   before use, with the frame size checked before parsing; unknown versions are fatal.
 - `POST /api/session` and the `/api/ws` upgrade check Origin (`src/server/security/origin.ts`) and the signed
   `__Host-` cookie (`Secure`, `HttpOnly`, `SameSite=Strict`) before doing anything else.
+- The Passport backup (`src/server/routes/passport.ts`) finds a backup only from its sync cookie or recovery
+  phrase, never from an id in the request; checks Origin on every changing request; merges only stamps whose
+  signature checks out; and never reads the session cookie (nor do the chat routes read the Passport cookie).
 - Durable Object state transitions stay synchronous (no `await` between reading and writing matching state);
   attachments are validated on restore and inconsistent connections are ended.
 - Reports and blocks (`src/server/durable-objects/safety-store.ts`) are only readable through the operator's
@@ -90,7 +94,8 @@ Sources of truth: `AGENTS.md` (rules), `docs/threat-model.md`, `docs/protocol.md
   `{event, category}` with a fixed category (`errorCategory`), never an error message, stack, request,
   header or URL.
 - Storage stays bounded and time-limited: DO SQLite tables are `session_limits`, `blocks` and `reports` (with
-  TTL and caps). A new table or attachment field needs a documented purpose, bound and expiry.
+  TTL and caps); the D1 Passport backup holds `passports`, `passport_sessions` and `passport_count`, with credential
+  hashes only, the caps and the retention purge of `PASSPORT.backup`. A new table or attachment field needs a documented purpose, bound and expiry.
 - Error responses carry codes only.
 
 ### Limits and resource protection

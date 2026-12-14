@@ -130,11 +130,20 @@ Two things are kept in the browser. The display language: one `localStorage` key
 when the user switches by hand and read back only if it is one of `LOCALES`. A language detected from the browser
 is not stored. Switching re-renders the copy in place; it keeps the typed profile and opens no connection.
 
-The POP Passport collection (PASS-02): one `localStorage` key (`chatpop.passport`,
+The POP Passport collection (PASS-02, PASS-03): one `localStorage` key (`chatpop.passport`, format 2,
 `src/client/features/passport/store.ts`) with the two settings (`collect`, `shareCountry`, both off by default), one
-signed stamp per collected country and the countries not yet shown as new. It holds no partner, match, session or
-credential; corrupt data is dropped. The settings are sent with each `queue.join` only when one is on; a received
-`passport.stamp` is stored once per country (`addStamp`), and `usePassport` re-renders the UI on every change.
+signed stamp per collected country, the countries not yet shown as new, the Passport nickname and the backup status
+(on, what is still to upload, `lost`). It holds no partner, match, session, Passport id or credential: the sync token
+is an HttpOnly cookie, and the recovery phrase is returned to the UI once and never stored. Corrupt data is dropped;
+format 1 is read with no nickname and the backup off. The settings are sent with each `queue.join` only when one is
+on; a received `passport.stamp` is stored once per country (`addStamp`), and `usePassport` re-renders the UI on every
+change.
+
+The backup (`src/client/features/passport/backup.ts`) uploads queued changes after a new stamp and on app start
+(`syncPassport`, one request at a time), and reads the backup when the Passport screen opens (`pullPassport`); never
+on a timer. A failed request leaves the queue in storage for the next try. `passport_signed_out` turns the backup off
+on this device and sets `lost`; the device keeps its collection and never turns a backup on again by itself, so a
+deleted backup is not brought back.
 
 Message bodies live only in the chat screen's controller state and are discarded with it; they, the session cookie
 and tokens are never logged or persisted, and frames are never logged. Chat text is rendered as plain text (I-15).

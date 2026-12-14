@@ -165,6 +165,18 @@ function checkWrangler(config: Json): Finding[] {
       );
     }
 
+    const databases = Array.isArray(block.d1_databases) ? block.d1_databases : [];
+    for (const database of databases) {
+      if (isObject(database) && ("database_id" in database || "preview_database_id" in database)) {
+        add(
+          "d1-database-id-committed",
+          "error",
+          `wrangler.jsonc (${label}) sets a D1 database_id. Database ids are environment identifiers ` +
+            "and the repository is public: bind the database by database_name (docs/deployment.md).",
+        );
+      }
+    }
+
     const passportStop = vars.PASSPORT_STOP;
     if (
       passportStop !== undefined &&

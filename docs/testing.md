@@ -25,7 +25,12 @@ visible focus, reduced motion; docs/accessibility.md).
 in workerd on the same origin) on port 5199 with fixed test values from `tests/e2e/env.ts`: a test-only
 `SESSION_SECRET` and `PASSPORT_STAMP_SECRET`, and Cloudflare's published "always passes" Turnstile test secret. It
 also turns off Wrangler's real `request.cf` lookup (`CLOUDFLARE_CF_FETCH_ENABLED=false`), so every connection comes
-from the local placeholder country `US` on every machine (`tests/e2e/passport.spec.ts`). It never reuses a running
+from the local placeholder country `US` on every machine (`tests/e2e/passport.spec.ts`). Before starting it applies
+the Passport backup migrations to the local D1 (`pnpm db:migrate:local`); `tests/e2e/passport-backup.spec.ts` puts a
+backup into that database directly, because turning a backup on or restoring it needs a Turnstile check the Worker
+sends to Cloudflare, and the run makes no outside request (those routes are covered in workerd by
+`tests/integration/workerd/passport-backup.test.ts`, which gets the same migrations through
+`tests/integration/workerd/setup.ts`). It never reuses a running
 `pnpm dev`. No `.dev.vars` is needed, and none may exist while the suite runs: Wrangler reads the Worker's
 variables only from `.dev.vars` when that file exists (the environment is used only without it), so the server
 would sign sessions with another secret than the fixtures. `playwright.config.ts` therefore refuses to start

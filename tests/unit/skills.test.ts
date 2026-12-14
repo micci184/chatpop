@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import * as brandingModule from "../../src/config/branding";
 import * as documentHeadModule from "../../src/config/document-head";
 import * as limitsModule from "../../src/config/limits";
+import * as passportModule from "../../src/config/passport";
 import * as themeModule from "../../src/config/theme";
 
 const ROOT = process.cwd();
@@ -84,7 +85,7 @@ const VITE_CONFIG = read("vite.config.ts");
 
 /** Exports of the config modules, plus the keys an agent edits (`BRANDING.logo`, `taglineJa`, …). */
 const SCOPES: Record<string, unknown>[] = [
-  { ...brandingModule, ...documentHeadModule, ...limitsModule, ...themeModule },
+  { ...brandingModule, ...documentHeadModule, ...limitsModule, ...passportModule, ...themeModule },
   brandingModule.BRANDING,
   themeModule.THEME,
   limitsModule.LIMITS,
@@ -138,6 +139,8 @@ const WRANGLER_DEPLOY_ALLOWED = new Set([
   "rollback",
   "delete",
   "tail",
+  // The POP Passport backup database (PASS-03): create, apply migrations, delete.
+  "d1",
 ]);
 const APPROVAL_GATE = "**Approval gate.** Before each command that changes Cloudflare state";
 
@@ -376,7 +379,11 @@ function checkCloudflare(skill: Skill): string[] {
           if (!allowed.has(sub ?? ""))
             problems.push(`wrangler ${sub}: only allowed as a prohibition`);
         }
-        if (/\s--remote\b/.test(line)) problems.push(`${line.trim()}: --remote touches Cloudflare`);
+        // Only the deploy skill's D1 commands work on the account's database, which is what `--remote` does.
+        const remoteAllowed = deploy && /\bwrangler\s+d1\b/.test(line);
+        if (/\s--remote\b/.test(line) && !remoteAllowed) {
+          problems.push(`${line.trim()}: --remote touches Cloudflare`);
+        }
         return problems;
       }),
   );
@@ -556,6 +563,12 @@ describe("skill checks catch drift and unsafe instructions", () => {
     expect(deployProbe(commands)).toContain("deploy: approval gate missing");
     // Other Cloudflare products stay off limits, and other skills stay local-only.
     expect(deployProbe(`${gate}\`wrangler kv namespace create X\``)).not.toEqual([]);
+    // `--remote` only for the deploy skill's D1 commands, never for `wrangler dev`.
+    expect(
+      deployProbe(`${gate}\`pnpm wrangler d1 migrations apply PASSPORT_DB --remote\``),
+    ).toEqual([]);
+    expect(deployProbe(`${gate}\`pnpm wrangler dev --remote\``)).not.toEqual([]);
+    expect(probe("`pnpm wrangler d1 migrations apply PASSPORT_DB --remote`")).not.toEqual([]);
     expect(probe(commands)).not.toEqual([]);
     // Only the deploy and security-review skills may name a local secrets file they do not create.
     expect(probe("Never print `.dev.vars`.")).toContain(".dev.vars: does not exist");

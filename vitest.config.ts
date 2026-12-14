@@ -1,6 +1,10 @@
-import { cloudflareTest } from "@cloudflare/vitest-plugin";
+import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
+
+// POP Passport backup schema (PASS-03): applied to the local D1 of every Workers test file by
+// tests/integration/workerd/setup.ts, from the same files Wrangler applies to a real database.
+const passportMigrations = await readD1Migrations("./migrations/passport");
 
 export default defineConfig({
   test: {
@@ -46,12 +50,16 @@ export default defineConfig({
         plugins: [
           cloudflareTest({
             wrangler: { configPath: "./wrangler.jsonc" },
-            miniflare: { assets: { directory: "./tests/integration/fixtures/assets" } },
+            miniflare: {
+              assets: { directory: "./tests/integration/fixtures/assets" },
+              bindings: { TEST_PASSPORT_MIGRATIONS: passportMigrations },
+            },
           }),
         ],
         test: {
           name: "integration:workers",
           include: ["tests/integration/workerd/**/*.test.ts"],
+          setupFiles: ["tests/integration/workerd/setup.ts"],
         },
       },
     ],
