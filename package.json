@@ -10,7 +10,7 @@
     "node": ">=22.19.0"
   },
   "scripts": {
-    "dev": "vite",
+    "dev": "pnpm db:migrate:local && vite",
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.worker.json --noEmit && tsc -p tsconfig.test-workers.json --noEmit && tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.e2e.json --noEmit",
@@ -22,7 +22,7 @@
     "test:e2e:webkit": "playwright test --project=webkit",
     "test:load": "playwright test --config playwright.load.config.ts",
     "check:deploy": "node scripts/check-deploy-config.ts",
-    "db:migrate:local": "wrangler d1 migrations apply PASSPORT_DB --local",
+    "db:migrate:local": "wrangler d1 migrations apply PASSPORT_DB --local --force",
     "geo:build": "node scripts/geo/build.ts",
     "geo:fetch": "node scripts/geo/fetch-wikidata.ts",
     "cf-typegen": "wrangler types src/server/worker-configuration.d.ts",
