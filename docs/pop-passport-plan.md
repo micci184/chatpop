@@ -1,0 +1,346 @@
+# chatpop POP Passport — design and implementation plan
+
+Status: design proposal (PASS-01, #140). Nothing is implemented. The open questions in §13 need the operator's
+decision before #141–#144 start. After implementation, `docs/protocol.md`, `docs/architecture.md`,
+`docs/threat-model.md`, `docs/operations.md` and `docs/deployment.md` become the source of truth.
+Plan IDs (PASS-01 …) are not GitHub issue numbers; the mapping is in §14.
+
+POP Passport is an optional collection of stamps: one for each country or region a chat partner connected from.
+It is an extension independent of the initial release (v0.1.0): it blocks neither #30 nor #36.
+
+## 0. Principles
+
+- No account, free, no ads, nonprofit, everything inside Cloudflare, existing architecture and design system.
+- Optional and out of the way: a user who never opens Passport sees the chat exactly as today.
+- Chat bodies and per-chat history are never persisted. No heavy gamification (no ranking, streaks, badges).
+- Cloudflare D1 is added **only** for the optional Passport backup. Reports, blocks and limit state stay in
+  Durable Object SQLite. No KV, R2, Queues, external database or matching redesign.
+- No money or ranking depends on a stamp, so protection is proportionate: the server decides, forged data cannot
+  reach the backup, and nothing more elaborate is built.
+
+## 1. What exists today (`main` a8caf4c) and what changes
+
+| Area | Today | With Passport |
+|---|---|---|
+| Country / region | Self-declared in the optional profile (`ProfileSchema`, `src/shared/geo`), shown to the partner in `match.found`. No IP-derived location is used anywhere | Unchanged. Stamps use a second, separate value: `request.cf.country`, only with consent (§3) |
+| WebSocket upgrade (`src/server/routes/websocket.ts`) | Forwards only `sessionId` and its expiry to the Coordinator | Also forwards a validated country code (or none). Still no IP read |
+| Coordinator DO + attachment (`ATTACHMENT_VERSION` 7) | Relays messages without storage writes or alarms (`cost.test.ts`) | A few attachment fields and one award decision per match (§4). No storage write, no alarm, no D1 |
+| Protocol (`PROTOCOL_VERSION` 10) | No Passport events | `queue.join.passport`, `passport.stamp`; version 11 (§8) |
+| Session | Stateless signed `__Host-chatpop_session` cookie, 24 h | Untouched. Passport gets its own credential with its own lifecycle (§6) |
+| Server storage | DO SQLite: `session_limits`, `blocks`, `reports`. "No external DB" is a stated rule | D1 database with two tables (§5): a deliberate, scoped exception to that rule |
+| Client storage | LocalStorage: display language, reaction preference, legal state | One more key for Passport settings and stamps (§5.1) |
+| HTTP API | `/api/session`, `/api/online`, `/api/ws` | `/api/passport/*` (§7) |
+| Secrets and vars | `SESSION_SECRET`, `TURNSTILE_SECRET_KEY`, `EMERGENCY_STOP` | A stamp-signing secret and a Passport stop variable (§11) |
+| Legal texts | Japanese drafts with `TODO(operator)` | New facts to add as drafts (§12); statements such as "location is not derived from the IP address" must be reworded |
+
+Documents that currently say the opposite and are updated by the implementing PRs: the threat model row "Partner
+identification" (no location is ever sent), `feature-expansion-plan.md` §4.3 (no IP-based estimate; that stays true
+for the profile), and the "no external DB" rule in `AGENTS.md`-level descriptions and issue templates.
+
+## 2. Feature summary
+
+- A user earns the stamp of the country / region the partner **connects from**, once both sides have each had at
+  least one message accepted and relayed in that chat. One stamp per country / region; duplicates change nothing.
+- Stamp countries are the current ISO 3166-1 codes of the existing dataset (`isCountryCode`, about 250). `other`,
+  unknown, missing or special values earn nothing. No subdivisions.
+- Two independent settings, both off by default: **collect stamps** (use Passport) and **share my connection
+  country** (let partners earn my stamp). Neither is needed to chat. Sharing is not a condition for collecting.
+- The collection lives in LocalStorage. An optional backup stores it in D1 and syncs it between devices; a
+  recovery phrase (Japanese UI: 「復活の呪文」) restores it on another device or browser.
+- Optional Passport nickname (same rules as the chat nickname, `NicknameSchema`): duplicates allowed, changeable,
+  removable, not a login id, not searchable. May be prefilled once from the chat nickname; the two are never linked.
+- A share image generated in the browser (§10).
+
+Out of scope: accounts, email, social login, friends, DMs, public Passport pages, search, rankings, login bonuses,
+streaks, badge systems, per-chat or per-partner history, subdivision stamps, GPS, paid features, ads. The on-hold
+time-limit feature (#101–#105, #120) is not part of this work.
+
+## 3. Connection country and consent
+
+- **Source.** `request.cf.country` at the WebSocket upgrade, in the Worker. Accepted only if it is in the generated
+  ISO list; anything else (absent in local development, special or unassigned codes) becomes "none". Country
+  granularity only: IP address, city, coordinates, ASN and time zone are never read or stored.
+- **Meaning.** It is where the network connection appears to come from. A VPN, proxy, roaming or travel makes it
+  differ from where someone lives; it is not proof of nationality or residence. The consent text and the Passport
+  screen say so.
+- **Consent.** The client sends `passport: { collect, shareCountry }` with every `queue.join` (default false).
+  A partner can earn a user's stamp only when that user's current join said `shareCountry: true`. Turning it off
+  applies from the next join; nothing already issued is recalled (it lives on the partner's device).
+- **Where the value is held.** The Worker passes the code to the Coordinator in an internal header; the Coordinator
+  keeps it in that connection's attachment and drops it with the connection. It is used for nothing but the award
+  in §4, never logged, never sent except inside a stamp, never written to storage. Holding it before consent is
+  open question Q2.
+- **What the partner learns.** A stamp reveals the sharing user's connection country to that one partner, even when
+  the profile country is blank or different. That is exactly what the consent covers, and the text must say it.
+
+## 4. Stamp award (Coordinator) and signed stamps
+
+1. Each side's attachment gets `sent` (a message of this match was relayed) and the match gets one `awarded` mark.
+   Both reset when the match ends. Attachment version 8; version 7 is still read (fields default to off).
+2. When a relayed `chat.send` makes both `sent` flags true and `awarded` is false, the Coordinator sets `awarded`
+   and, for each side that collects and whose partner shares a valid country, sends that side
+   `passport.stamp { matchId, stamp }`. The decision is one synchronous step, like every matching transition;
+   signing and sending follow it and are dropped harmlessly if the chat has ended meanwhile.
+3. Nothing is written to DO storage, no alarm is armed, D1 is not involved. Attachment updates happen at most
+   twice per match per side. A D1 outage cannot affect this path.
+
+**Signed stamp.** `p1.<country>.<issuedAt>.<tag>`: `tag` is HMAC-SHA-256 over the rest with a dedicated Worker
+secret (same pattern as `src/server/session/token.ts`, constant-time verification). It contains no session, match,
+partner or Passport identifier.
+
+- The device stores stamps as these tokens. Only tokens that verify are ever merged into D1, so an edited
+  LocalStorage can change what one browser displays but cannot reach the backup or another device.
+- Stamps are **bearer** tokens, not bound to an earner (Q3). Binding would need a stable identifier sent on the chat
+  path, which is exactly the lasting chat ↔ Passport link this design forbids, and it would not stop two people
+  from sharing a token deliberately. With no ranking or value attached, that is accepted.
+- The collection from before backup was enabled is simply the device's tokens: enabling backup uploads them.
+- Multi-device: the server answers every sync with a freshly signed token per stored country, so every device
+  holds the whole collection as tokens and can re-create a backup later.
+- Secret rotation: verification accepts the current and one previous key; an older, never-synced token can no
+  longer be backed up (it still displays).
+
+## 5. Persistence
+
+### 5.1 LocalStorage (one versioned key)
+
+Settings (`collect`, `shareCountry`), nickname, stamps (`country → token`), countries not yet seen as "new",
+backup state (`on`, pending nickname change, "needs sync"). **Never** the recovery phrase, the sync token or the
+Passport id. Corrupt or unknown data is discarded like the existing preferences. The UI explains that clearing
+browser data deletes a collection that has no backup.
+
+### 5.2 D1
+
+```sql
+CREATE TABLE passports (
+  id             TEXT PRIMARY KEY,           -- random 128-bit id; never sent to any client
+  display_name   TEXT,                       -- optional nickname (NicknameSchema), NULL when unset
+  country_codes  TEXT NOT NULL DEFAULT '[]', -- JSON array of verified ISO 3166-1 codes, sorted, unique
+  recovery_hash  TEXT NOT NULL UNIQUE,       -- SHA-256 of the recovery phrase
+  created_at     INTEGER NOT NULL,
+  updated_at     INTEGER NOT NULL,           -- last change of stamps or nickname
+  last_active_at INTEGER NOT NULL            -- coarse; moved only when a credential is renewed (retention)
+) STRICT;
+
+CREATE TABLE passport_sessions (
+  token_hash  TEXT PRIMARY KEY,              -- SHA-256 of the sync token
+  passport_id TEXT NOT NULL REFERENCES passports(id) ON DELETE CASCADE,
+  created_at  INTEGER NOT NULL,
+  expires_at  INTEGER NOT NULL
+) STRICT;
+CREATE INDEX passport_sessions_passport ON passport_sessions (passport_id);
+CREATE INDEX passport_sessions_expires  ON passport_sessions (expires_at);
+```
+
+- **JSON set, not a child table.** The set is bounded (about 250 codes, under 2 KB), always read whole, and one
+  row keeps every sync at one row written. Merge is a single statement (`json_each` of the stored and the new
+  codes, `UNION`, `json_group_array`) guarded by "only if the result differs". A D1 database processes queries
+  one at a time and a statement is atomic, so concurrent devices lose nothing and duplicates write nothing.
+- No `users` table, no email, no profile fields, no per-stamp time, no source match, no session id of the chat.
+- Deleting a Passport and its credentials is one `batch()` (one transaction), not left to the cascade alone.
+- Both credentials are high-entropy random values, so an unsalted SHA-256 is sufficient; no password KDF.
+
+### 5.3 Sync rules
+
+- With backup on, D1 is the source of truth; the device shows D1's set plus its own unsynced tokens.
+- Writes happen only on a new stamp or a settings change. A failed request leaves the change on the device and it
+  is retried on next use (app open, Passport screen, next stamp). No periodic polling; the device pulls when the
+  Passport screen opens.
+- Stamps: set union. Nickname: the last accepted write wins; on restore the server's value wins over the
+  device's.
+- Requests are idempotent, so a replayed or repeated sync is harmless.
+
+## 6. Recovery phrase and sync credential
+
+| | Recovery phrase | Sync token |
+|---|---|---|
+| Purpose | Reach the backup from a new device or browser | Routine sync from a device that already has access |
+| Form | 26 characters of Crockford base32 from the CSPRNG (130 bits), shown in groups; case, spaces and hyphens ignored on input (Q4) | 256 random bits |
+| Client side | Shown once after issue or reissue, copy button; never stored | `__Host-chatpop_passport` cookie: `Secure; HttpOnly; SameSite=Strict; Path=/` |
+| Server side | `recovery_hash` only | `token_hash` only, with expiry (180 days, renewed when past half, Q5) |
+| Revoked by | Reissue, backup deletion | Sign-out of the device, reissue (all other devices), backup deletion, expiry |
+
+- The phrase does not contain the collection; it is only the credential for the backup.
+- A Passport is always resolved from a credential. No endpoint accepts a Passport id, and the id is never sent to
+  a client, so there is no identifier to guess or swap (IDOR).
+- The Passport cookie's lifecycle is separate from the chat session. `/api/session` and `/api/ws` never read it and
+  `/api/passport/*` never reads the session cookie, so the server never holds the two together in one record.
+- Reissue: from an authenticated device; replaces `recovery_hash` and removes every other device's token.
+- Delete server backup: removes the row and all tokens. Other devices then get "backup gone", fall back to
+  on-device mode and never re-create the backup by themselves, so deleted data is not resurrected. Re-enabling is
+  an explicit action and creates a new Passport with a new phrase.
+- Reset this device: clears the LocalStorage key (and signs the device out if backup is on). The server backup is
+  untouched. The two actions are separate and separately confirmed.
+- Users are told: if the phrase is lost and no signed-in device remains, the Passport cannot be restored; nobody,
+  including the operator, can look it up.
+
+## 7. Passport API (`/api/passport`, Worker / Hono)
+
+All routes: same-origin `Origin` check, JSON bodies with strict Zod schemas, `Cache-Control: no-store`, existing
+security headers, fixed-category logs, 503 when the Passport switch or the emergency stop is on.
+
+| Route | Auth | Effect |
+|---|---|---|
+| `POST /` | Turnstile | Enable backup: create the Passport from the device's verified stamps and nickname; returns the phrase once and sets the cookie |
+| `GET /` | cookie | Current nickname and stamps (signed) |
+| `PATCH /` | cookie | Merge stamps and / or set or clear the nickname; returns the merged state |
+| `POST /restore` | Turnstile + phrase | Sets the cookie, merges the device's stamps, returns the state. A wrong phrase gets one generic error |
+| `POST /recovery` | cookie | Reissue the phrase; revokes the old one and other devices |
+| `DELETE /session` | cookie | Sign this device out (backup stays) |
+| `DELETE /` | cookie | Delete the backup and every credential |
+
+Abuse limits without IP state (Q7): Turnstile on the two unauthenticated routes (bounds mass creation and guessing
+traffic; guessing a 130-bit phrase is infeasible anyway); a device cap per Passport (oldest token replaced); the
+stamp set is bounded by design; request body size caps; expired tokens and Passports past retention are deleted in
+small bounded steps during create / restore (no Cron Trigger); a global cap on stored Passports with a fixed log
+category when reached.
+
+## 8. Protocol and hibernation
+
+- `queue.join` gains optional `passport: { collect: boolean, shareCountry: boolean }`.
+- New server event `passport.stamp { v, type, matchId, stamp }`, sent at most once per match and side, only while
+  `MATCHED`. Clients that do not collect never receive it.
+- `PROTOCOL_VERSION` 11; old tabs reload through `unsupported_version` as usual. No client event carries a country.
+- Hibernation: all Passport state on the chat path is in the attachment (well under the 2 KiB limit) and is
+  restored with it. The heartbeat auto-response is unchanged; Passport adds no timers, alarms or storage rows, so
+  the Coordinator hibernates exactly as before.
+
+## 9. UI and UX
+
+- **Entry.** One quiet link on the top page (with the collected count once there is one), outside the profile
+  form and the start button. Starting a chat takes the same steps as today.
+- **Passport screen** (one SPA route, sections rather than separate screens): title (nickname or "My Passport"),
+  count, grid of collected and uncollected countries using the existing `Flag` and `regionLabel`; settings
+  (collect, share connection country with its explanation, nickname); backup (state, enable, phrase, restore,
+  reissue, sign out, delete, reset) with the existing `Dialog` for confirmations; share.
+- **New stamp in chat.** A small non-modal notice away from the composer and the reaction bar: no focus move, no
+  scroll change, no overlap with Next or the menu, announced once (`ChatAnnouncer`), static with reduced motion.
+- **Design.** Acid Green tokens, existing logo, typography and icons; no emoji or decoration on the logo; no
+  gradients, glass, heavy shadows or card stacks. Mobile first.
+- **World map.** Not in the first version (Q9): map data adds a licence and bundle cost, and a map is hard to make
+  accessible; the grid already shows collected and uncollected.
+- **Accessibility** (WCAG 2.2 AA target, no conformance claim): keyboard and screen-reader operation, state never
+  by flag or color alone (text and an icon shape), tap targets, reduced motion, 320 px.
+- **i18n.** `Localized` copy for all eight shipped display languages (ja, en, ko, zh-Hans, zh-Hant, es, fr, th);
+  languages added later by #134 must include it (a missing locale is a type error).
+
+## 10. Sharing
+
+A PNG drawn on a canvas in the browser: collected flags, count, optional nickname, the official logo and the
+service URL. Shared with the Web Share API where files are supported, otherwise "save image" and "copy link".
+No external image API, no upload or server-side storage, nothing posted automatically. The image never contains
+the phrase, any id or credential, or anything about partners. Copy candidates, reviewed in #143:
+"Meet strangers. Collect the world." / "Little chats. A big world." / 「世界中の人と話して、世界を集めよう。」
+Edited images are not prevented.
+
+## 11. Security, privacy and operations
+
+| Concern | Measure |
+|---|---|
+| Claiming an arbitrary country | No client field carries a country; only HMAC-verified stamps are merged; the secret is dedicated |
+| Reading or changing someone else's Passport (IDOR) | No id in any request; access only through the token or phrase hash |
+| CSRF | `SameSite=Strict` `__Host-` cookie, exact Origin check, JSON only |
+| Credential leakage | Hashes only on the server; phrase and token never in LocalStorage, URLs, logs, error bodies or images; phrase shown once |
+| Replay | Merges and deletes are idempotent; a revoked token or phrase matches nothing |
+| Guessing the phrase | 130 bits; Turnstile on restore; one generic error |
+| Mass creation / storage growth | Turnstile on create, bounded row size, device cap, global cap, retention purge |
+| Resurrection after deletion | Deletion revokes every credential; devices never re-create a backup on their own |
+| Linking chat and Passport | Separate cookies and routes; no chat session id, match id or partner id in D1 or in a stamp; the award path knows no Passport |
+| Location privacy | Country only, with consent, off by default, per join; not logged or stored beyond the connection |
+| XSS | Nickname validated by `NicknameSchema` and rendered as plain text; canvas text from validated values |
+| Availability | No D1 call on the chat path; Passport API failures leave changes queued on the device |
+
+**Never stored:** email, a real-name field, age, gender, residence, raw IP, city, coordinates, chat bodies,
+per-chat history, partner identifiers, the match a stamp came from, any lasting mapping between a chat session and
+a Passport. Because a nickname may contain a real name and the Passport id is a lasting identifier, chatpop never
+states that "no personal information is held".
+
+**Retention and deletion.** A backup lives until the user deletes it or it has been unused for the retention
+period (Q6); tokens expire as in §6. Deletion removes the rows at once. D1 Time Travel is always on and cannot be
+disabled: the database can be restored to any minute of the last 7 days (Workers Free) or 30 days (Workers Paid),
+so deleted data remains recoverable by the operator for that window and no longer. The operator restores only for
+disaster recovery; the privacy policy states the window.
+
+**Operations.**
+
+- Switch: a validated `PASSPORT` config (build: hides the entry and sends no flags) and a server variable that
+  stops the Passport API and stamp issuing without touching chat. Proposed default: off until the operator
+  switches it on (Q10).
+- Environments: separate D1 databases for staging and production, bound per environment with the same binding
+  name (#32). The database id is an environment identifier and is not committed. Location and jurisdiction are
+  fixed when a database is created (Q8). Creating databases and applying migrations are operator steps in
+  `docs/deployment.md`, never done by an agent without approval.
+- D1 over its limits or unavailable: the API answers "unavailable", devices keep their changes and retry later;
+  chat, matching and on-device collection continue.
+- Dependencies: none expected (D1 binding types come from `wrangler types`; hashing and HMAC use Web Crypto).
+
+## 12. Cost (Cloudflare pricing pages as read on 2026-12-14; they change)
+
+| | Workers Free | Workers Paid ($5 / month minimum) |
+|---|---|---|
+| D1 rows read | 5 million / day | 25 billion / month included, then $0.001 per million |
+| D1 rows written | 100,000 / day | 50 million / month included, then $1.00 per million |
+| D1 storage | 5 GB (500 MB per database) | 5 GB included (10 GB per database), then $0.75 per GB-month |
+| D1 queries per Worker invocation | 50 | 1,000 |
+| Time Travel | 7 days | 30 days |
+| Worker requests | 100,000 / day | 10 million / month included |
+
+No egress or per-query charge. Rows read are rows scanned and every index adds a written row, so all lookups go
+through a primary key or unique index. Over the Free daily limits D1 returns errors until 00:00 UTC (Passport sync
+pauses; chat is unaffected).
+
+Rough usage per action: create about 6 rows written; a new stamp or nickname change 1 row written and about
+3 read; opening the Passport screen about 2 read and no write; a stored Passport about 1 KB with indexes.
+
+| Early-stage scenario | D1 writes / day | D1 reads / day | Storage | Extra Worker requests / day |
+|---|---|---|---|---|
+| 1,000 daily users, 30% with backup | about 1,000 (1% of Free) | about 3,000 | under 1 MB | about 1,000 |
+| 10,000 daily users, 30% with backup | about 10,000 (10% of Free) | about 30,000 | a few MB | about 10,000 |
+
+D1 itself stays inside the Free allowances at this scale and costs nothing extra on Paid. What moves the account
+to Workers Paid is the existing chat traffic (Worker requests and Durable Object requests per day), not Passport;
+Passport adds a few percent to Worker requests. Target for all of Cloudflare: about $0 (Free) to $5 (Paid) per
+month. This is a target, not a guaranteed ceiling: application limits do not cap the bill (threat model), and
+usage notifications are set with #34.
+
+## 13. Open questions for the operator
+
+| # | Question | Options | Recommendation |
+|---|---|---|---|
+| Q1 | Add D1, an exception to "no external DB"? | A: D1 for Passport backup only. B: on-device only, no backup or restore | A |
+| Q2 | Connection country before consent | A: kept in the connection attachment, used only when the join consents. B: the client declares consent before connecting and the Worker forwards nothing otherwise (a settings change needs a reconnect) | A, stated in the privacy policy |
+| Q3 | Stamp binding | A: bearer tokens. B: bound to a device key (adds a stable identifier on the chat path) | A |
+| Q4 | Recovery phrase format | A: 26-character base32 in groups. B: 12 English words (needs a word list). C: Japanese kana string | A in every language, labelled 「復活の呪文」 in Japanese |
+| Q5 | Sync credential lifetime | 30 / 180 / 365 days, renewed on use | 180 |
+| Q6 | Retention of unused backups | A: 24 months. B: 12 months. C: never deleted | A, shown in the UI |
+| Q7 | Abuse limits | A: Turnstile + caps, no IP state. B: add the Workers Rate Limiting binding keyed by IP (changes the "no IP-based state" stance) | A; revisit B if abused |
+| Q8 | D1 location | A: automatic. B: a location hint. C: a jurisdiction (cannot be changed later) | Decide with the `cross-border` legal item; A otherwise |
+| Q9 | World map | A: none in v1. B: add a map | A |
+| Q10 | Launch | A: built but off until the policy texts are final and the operator switches it on. B: on by default | A |
+| Q11 | Reissue revokes other devices | A: yes. B: phrase only | A |
+| Q12 | Which codes are stamps | A: every ISO 3166-1 code in the dataset, territories included. B: a curated list | A |
+| Q13 | Plan | A: start on Workers Free. B: Workers Paid from the start (30-day Time Travel, higher limits) | A, unless chat traffic already needs Paid |
+| Q14 | Share copy and whether the nickname appears on the image by default | Candidates in §10; nickname off / on | Chosen in #143; nickname off by default |
+
+**Privacy policy and terms** (drafts stay drafts; facts added in #144 with new `TODO(operator)` keys in
+`docs/legal-review.md`): use of the connection country with consent and its disclosure to the partner; what the
+backup stores, where (Cloudflare D1) and for how long; the Passport cookie and the LocalStorage key; deletion and
+the Time Travel window; that the phrase cannot be recovered; removal of any wording that no personal information
+is held or that location is never derived from the connection.
+
+## 14. Issues, dependencies and order
+
+| Plan ID | Issue | Depends on |
+|---|---|---|
+| PASS-01 Design POP Passport architecture and privacy model | #140 | — |
+| PASS-02 GeoIP consent and passport stamp collection | #141 | #140 approved |
+| PASS-03 D1 backup, synchronization and recovery phrase | #142 | #140 approved, #141 |
+| PASS-04 POP Passport UI and social sharing | #143 | #140 approved, #141, #142 |
+| PASS-05 Validate quality, security and documentation | #144 | #141, #142, #143 |
+
+Milestone "POP Passport", all `priority:P2`. Order: #140 → #141 → #142 → #143 → #144. The collection screen of
+#143 can start after #141 while #142 is in review; its backup section needs #142.
+
+**Test plan.** Unit: country validation, stamp signing, phrase handling, merge, client stores. Workers
+integration: the award matrix, hibernation, every API route with local D1, authorization, concurrency, deletion and
+stale devices, D1 failure injection, log audit, the existing cost test. E2E: collect a stamp between two browsers,
+back up and restore across browser contexts, accessibility checks in every display language. Details per issue.
