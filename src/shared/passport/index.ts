@@ -54,3 +54,39 @@ export const PassportFlagsSchema = z.strictObject({
 });
 
 export type PassportFlags = z.infer<typeof PassportFlagsSchema>;
+
+/**
+ * Recovery phrase of a backup (PASS-03, plan §6, Q4): 26 characters of Crockford base32 (130 random bits).
+ * Shown in groups (`formatRecoveryPhrase`); on input, case, spaces and hyphens are ignored, and the
+ * look-alike letters Crockford allows are read as digits (`I`, `L` → `1`, `O` → `0`). `U` is not part of
+ * the alphabet.
+ */
+export const RECOVERY_PHRASE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+export const RECOVERY_PHRASE_LENGTH = 26;
+/** Longest input accepted before normalising (the phrase plus generous separators). */
+export const RECOVERY_PHRASE_INPUT_MAX_LENGTH = 64;
+const RECOVERY_PHRASE_GROUP = 4;
+
+const CROCKFORD_ALIASES: Readonly<Record<string, string>> = { I: "1", L: "1", O: "0" };
+
+/** The canonical phrase from what a user typed, or `null` if it cannot be one. */
+export function normalizeRecoveryPhrase(input: string): string | null {
+  if (input.length > RECOVERY_PHRASE_INPUT_MAX_LENGTH) return null;
+  let out = "";
+  for (const raw of input.toUpperCase()) {
+    if (raw === " " || raw === "-" || raw === "\t" || raw === "\n") continue;
+    const char = CROCKFORD_ALIASES[raw] ?? raw;
+    if (!RECOVERY_PHRASE_ALPHABET.includes(char)) return null;
+    out += char;
+  }
+  return out.length === RECOVERY_PHRASE_LENGTH ? out : null;
+}
+
+/** The phrase in groups of four for display and copying: `ABCD-EFGH-…-YZ`. */
+export function formatRecoveryPhrase(phrase: string): string {
+  const groups: string[] = [];
+  for (let i = 0; i < phrase.length; i += RECOVERY_PHRASE_GROUP) {
+    groups.push(phrase.slice(i, i + RECOVERY_PHRASE_GROUP));
+  }
+  return groups.join("-");
+}

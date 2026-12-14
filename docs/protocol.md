@@ -129,6 +129,48 @@ already updates and a hibernation wake-up rebuilds once from `getWebSockets()`; 
 whose close event has not run yet is not counted. A client shows nothing (not `0`) when the request fails or `at` is
 older than 2 minutes (landing UI: #100).
 
+### Passport backup API (`/api/passport`, PASS-03)
+
+Optional server backup of a POP Passport ([pop-passport-plan.md](pop-passport-plan.md) §5–§7). The chat path never
+calls it: when it fails or is stopped, chatting and collecting stamps on the device are unchanged. Schemas:
+`src/shared/schemas/passport.ts`.
+
+| Route | Auth | Body | Success |
+|---|---|---|---|
+| `POST /api/passport` | Turnstile (action `passport`) | `{turnstileToken, stamps, nickname?}` | `201 {phrase, passport}`, sets the sync cookie |
+| `GET /api/passport` | sync cookie | — | `200 {passport}` |
+| `PATCH /api/passport` | sync cookie | `{stamps?, nickname?}` (at least one; `nickname: null` clears it) | `200 {passport}` |
+| `POST /api/passport/restore` | Turnstile (action `passport`) + phrase | `{turnstileToken, phrase, stamps}` | `200 {passport}`, sets the sync cookie |
+| `POST /api/passport/recovery` | sync cookie | — | `200 {phrase, passport}`: a new phrase; the old one and every other device are revoked |
+| `DELETE /api/passport/session` | sync cookie (optional) | — | `204`, this device signed out (the backup stays) |
+| `DELETE /api/passport` | sync cookie | — | `204`, the backup and every credential deleted |
+
+- **State.** `passport` is `{nickname: string | null, stamps: string[]}`: one freshly signed stamp per stored country.
+  The server stores country codes, not the stamps a device sent.
+- **Stamps** in a body (at most one per country) are verified one by one with `PASSPORT_STAMP_SECRET` (and
+  `PASSPORT_STAMP_SECRET_PREVIOUS` during a rotation); only those whose signature checks out are merged, others are
+  left out without an error. Merging is a set union: repeating a request changes nothing.
+- **Nickname**: `NicknameSchema` (as the profile's); the last accepted write wins. On restore the backup's nickname is
+  kept.
+- **Recovery phrase**: 26 Crockford base32 characters (130 bits), shown once, as `XXXX-XXXX-…-XX`; case, spaces and
+  hyphens are ignored, and `I`/`L`/`O` are read as `1`/`1`/`0` (`normalizeRecoveryPhrase`). The server stores only
+  its SHA-256.
+- **Sync cookie** `__Host-chatpop_passport`: 256 random bits, `Max-Age` 180 days, `Secure; HttpOnly; SameSite=Strict;
+  Path=/`, renewed (same value, new `Set-Cookie`) once less than half of its lifetime is left. Stored only as a hash.
+  It is not the session cookie: `/api/session` and `/api/ws` never read it, and these routes never read the session
+  cookie. A device that is signed out, expired, revoked by a reissue, or whose backup was deleted gets
+  `401 passport_signed_out` and a cookie that clears it.
+- **No identifier.** No route takes or returns a Passport id; a backup is found only from the cookie or the phrase.
+- **Requests.** Every method but `GET` needs an `Origin` equal to the site's own (`403 forbidden_origin`); a `GET`
+  that the browser marks as cross-site (`Sec-Fetch-Site`) is refused the same way. Bodies are JSON
+  (`415 unsupported_media_type` otherwise), at most 32 KiB, strict (`400 invalid_request` for unknown fields).
+- **Errors.** `403 turnstile_failed`; `403 recovery_failed` for any phrase that matches nothing (malformed, unknown,
+  reissued or deleted: one answer); `503 capacity_reached` when the global cap on backups is reached; `503
+  service_unavailable` during the emergency stop or while Passport is stopped (before any database access), and when
+  the database or the stamp key fails.
+- **Limits**: `PASSPORT.backup` in `src/config/passport.ts` (sync-token lifetime, retention of unused backups, devices
+  per backup, total backups, purge step).
+
 ### `GET /api/ws?v=11` — WebSocket upgrade
 
 Clients build the URL with `websocketUrl(location)` (`src/shared/protocol`, `WEBSOCKET_QUERY`): exactly
@@ -492,7 +534,8 @@ or reporting is impossible after a reload, see threat-model.md).
 
 When the operator turns the emergency stop on:
 
-- `POST /api/session`, `GET /api/session` and `GET /api/online` return `503 service_unavailable`.
+- `POST /api/session`, `GET /api/session`, `GET /api/online` and every `/api/passport` route return
+  `503 service_unavailable`.
 - Upgrades are accepted only to send `error{code:"service_unavailable", fatal:true}` and close with `4503` (§2).
 - Every open socket gets `error{code:"service_unavailable", fatal:true}` and is closed with `4503`.
   Clients do not reconnect automatically.

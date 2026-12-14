@@ -67,6 +67,7 @@ without printing any value:
 | `emergency-stop-invalid` | `vars.EMERGENCY_STOP` is not exactly `on` / `off` in some scope (vars are not inherited by `env.*`) | error |
 | `passport-stop-invalid` | `vars.PASSPORT_STOP` is set to something other than `on` / `off` in some scope | error |
 | `account-id-committed` | `account_id` is in the committed config | error |
+| `d1-database-id-committed` | A D1 `database_id` / `preview_database_id` is in the committed config (an environment identifier) | error |
 | `example-has-value` | `.dev.vars.example` holds a value other than Cloudflare's published Turnstile test keys, also in a commented-out `NAME=value` line (a trailing ` # comment` is not a value) | error |
 | `secret-file-tracked` | `.dev.vars`, `.env*`, key files or `.wrangler/` are tracked by git | error |
 | `wrangler-unreadable` | `wrangler.jsonc` does not parse | error |
@@ -127,12 +128,33 @@ For `PASSPORT_STAMP_SECRET` (HMAC key for POP Passport stamps, at least 32 rando
 openssl rand -base64 32 | pnpm wrangler secret put PASSPORT_STAMP_SECRET
 ```
 
-Without it chat works but no stamp is issued. Rotating it makes stamps issued before the rotation fail
-verification; rotate it only when it may have been exposed (docs/operations.md).
+Without it chat works but no stamp is issued and the Passport backup answers `503`. Rotate it only when it may
+have been exposed: first put the current value in `PASSPORT_STAMP_SECRET_PREVIOUS` (optional, not in
+`secrets.required`), then a new one in `PASSPORT_STAMP_SECRET`, each with its own approval (docs/operations.md §1).
 
 Rotating `SESSION_SECRET` ends every session; rotate it whenever it may have been exposed. If the Worker does
 not exist yet Wrangler may offer to create it: that is a deploy, so it falls under the same approval and must
 follow step 5's `EMERGENCY_STOP=on` rule. Verify with `pnpm wrangler secret list` (names only).
+
+### POP Passport backup database (approval gate)
+
+The optional Passport backup (PASS-03) uses the D1 database named in `wrangler.jsonc` `d1_databases`
+(`chatpop-passport`, binding `PASSPORT_DB`). Once per environment (staging and production get separate
+databases, #32), with an approval for each command:
+
+```bash
+pnpm wrangler d1 create chatpop-passport                       # approval gate: creates a database
+pnpm wrangler d1 migrations list PASSPORT_DB --remote          # read-only: what is not applied yet
+pnpm wrangler d1 migrations apply PASSPORT_DB --remote         # approval gate: changes the schema
+```
+
+- Ask the operator where the data should live before `create` (`--location`, or `--jurisdiction` where they need
+  one): it cannot be changed afterwards. The database is bound by name.
+- If `create` offers to write the database id into `wrangler.jsonc`, decline: the id is an environment identifier
+  and `pnpm check:deploy` refuses it (`d1-database-id-committed`).
+- Apply new migrations before the deploy whose code needs them, and say in the approval request which files will
+  run. Migrations are append-only; never edit an applied one.
+- Without the database, chat works and the backup API answers `503`.
 
 ## 5. Build and deploy (approval gate)
 
@@ -188,7 +210,8 @@ curl -sSI "$BASE/api/session" | grep -iE 'cache-control|content-security-policy'
   - While the emergency stop is on, prefer fixing forward with `pnpm wrangler deploy --var EMERGENCY_STOP:on`
     over a rollback.
 - **Remove** a test deployment: `pnpm wrangler delete` (approval gate, say it is irreversible and deletes the
-  Durable Object data). Also ask the operator to remove the Turnstile widget, Access application and
+  Durable Object data). Its Passport database is separate: `pnpm wrangler d1 delete chatpop-passport` (approval
+  gate, irreversible apart from D1 Time Travel; never on production without an explicit, specific instruction). Also ask the operator to remove the Turnstile widget, Access application and
   custom-domain records they created for it. Never delete the production Worker without an explicit,
   specific instruction.
 

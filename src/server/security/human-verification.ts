@@ -25,6 +25,8 @@ export type VerifyHuman = (token: string) => Promise<TurnstileResult>;
 export interface HumanVerificationOptions {
   /** Test seam for Siteverify. */
   fetch?: typeof fetch;
+  /** The widget action the token must carry: `TURNSTILE_ACTION` (start a chat) unless given. */
+  action?: string;
 }
 
 function isLoopbackHost(hostname: string): boolean {
@@ -49,12 +51,13 @@ export function resolveVerifyHuman(
   // Keep `import.meta.env.DEV` inline so `vite build` folds this to `false` and drops the helper.
   const allowTestSecret = import.meta.env.DEV ? isTestSecretAllowed(true, requestUrl) : false;
   const expectedHostname = new URL(requestUrl).hostname;
+  const { action = TURNSTILE_ACTION, ...rest } = options;
   return (token) =>
     verifyTurnstile(token, {
       secret,
       expectedHostname,
-      expectedAction: TURNSTILE_ACTION,
+      expectedAction: action,
       allowTestSecret,
-      ...options,
+      ...rest,
     });
 }

@@ -34,6 +34,12 @@ export const HttpErrorCodeSchema = z.enum([
   "forbidden_origin",
   "turnstile_failed",
   "session_invalid",
+  // Passport backup API (PASS-03): no valid sync cookie (signed out, expired, revoked or deleted backup).
+  "passport_signed_out",
+  // Passport backup API: the recovery phrase matched nothing (one answer for every reason).
+  "recovery_failed",
+  // Passport backup API: the global cap on stored backups is reached.
+  "capacity_reached",
   "upgrade_required",
   "rate_limited",
   "service_unavailable",

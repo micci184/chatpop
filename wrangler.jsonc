@@ -59,6 +59,17 @@
     ]
   },
 
+  // POP Passport backup (PASS-03, docs/pop-passport-plan.md §5.2): Cloudflare D1, used for nothing else. Local
+  // development and tests use a local SQLite file (`pnpm db:migrate:local`). Bound by name: no `database_id` is committed (an
+  // environment identifier; `pnpm check:deploy` refuses it). The operator creates each database (docs/deployment.md).
+  "d1_databases": [
+    {
+      "binding": "PASSPORT_DB",
+      "database_name": "chatpop-passport",
+      "migrations_dir": "migrations/passport"
+    }
+  ],
+
   // SQLite-backed Durable Objects (plan §15). Migrations are append-only: never edit a published tag.
   "migrations": [
     {

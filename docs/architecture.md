@@ -61,6 +61,8 @@ imports from it, never the other way round.
 | Per-session limit state: frame, message, report, reaction, error-reply, violation and connection counters, requeue cooldown (`lastQueueExitAt`) (I-20, reports: I-21, reactions: #82) | The live connection's attachment (`limits`); DO SQLite table `session_limits`, keyed by `sessionId`, between connections | Until it limits nothing any more, never past `sessionExpiresAt` (purged by the expiry alarm) |
 | POP Passport per connection: connection country, join flags, stamp decision (PASS-02) | The connection's attachment (`passport`) | Connection |
 | POP Passport stamps decided but not yet signed (PASS-02) | In-memory only, for the frame being handled | Milliseconds |
+| POP Passport backup, opt-in (PASS-03): random id, optional nickname, set of country codes, SHA-256 of the recovery phrase, times (table `passports`) | Cloudflare D1, binding `PASSPORT_DB` (ADR-009) | Until deleted by the user, or `PASSPORT.backup.retentionMs` (24 months) unused; purged in bounded steps |
+| POP Passport signed-in devices: SHA-256 of the sync token, expiry (table `passport_sessions`) | D1 (ADR-009); the token itself only in the device's `__Host-chatpop_passport` cookie | `PASSPORT.backup.syncTokenTtlMs` (180 days, renewed while used); revoked by sign-out, reissue or deletion |
 | Message bodies | **Nowhere** | Relayed in memory only |
 
 ### Connection attachment
@@ -200,6 +202,9 @@ The plan is [pop-passport-plan.md](pop-passport-plan.md) §3–§4; the wire con
   `PASSPORT_STAMP_SECRET` (constant-time verification; a previous key is accepted during a rotation). Signing is
   asynchronous, so it runs after the frame (`issueStamps`); a stamp is sent only if its receiver is still live and in the
   same match, so none follows `chat.ended`. A missing or short key issues nothing and is logged once (category only).
+- **Backup (PASS-03).** Optional, through `/api/passport` (protocol.md §2 "Passport backup API",
+  `src/server/routes/passport.ts`, `src/server/passport/backup-store.ts`): a separate route, cookie and database
+  (ADR-009). The award path above never touches it.
 - **Device.** The SPA keeps the settings and the stamps in `localStorage` (`chatpop.passport`,
   `src/client/features/passport/store.ts`) and sends the flags with each `queue.join`. An edited `localStorage` only
   changes what that browser shows: only verified stamps can ever reach a backup (PASS-03).
@@ -510,3 +515,26 @@ action follows is the moderation workflow (I-33); the privacy and legal review o
   and is not a test sitekey; a stopped deploy may omit it.
 - **CSP (I-22).** `https://challenges.cloudflare.com` is allowed in `script-src` and `frame-src` only; see
   docs/security-headers.md.
+
+### ADR-009: Cloudflare D1 for the optional POP Passport backup
+
+- **Context.** POP Passport (pop-passport-plan.md) lets a user back up a stamp collection and restore it on another
+  device with a recovery phrase, without an account. That data outlives every chat session and must be readable from
+  any device, while the chat path (ADR-001) must stay in one Durable Object with no extra storage cost.
+- **Decision.** The backup lives in a Cloudflare D1 database (`PASSPORT_DB`, schema in `migrations/passport`), reached
+  only through `/api/passport` in the Worker. The Matching Coordinator never reads or writes it, so the chat path keeps
+  its cost (`cost.test.ts`) and works unchanged when D1 is down. Every operation is one statement or one `batch()`
+  (one transaction); the stamp set is a sorted JSON array in one row, merged by a single `UPDATE` that writes only when
+  it adds a country, so concurrent devices lose nothing and repeated uploads write nothing. A counter table kept by
+  triggers bounds the number of backups (`PASSPORT.backup.maxPassports`) without counting rows. Expired tokens and
+  backups unused past retention are purged a few rows at a time on create and restore (no Cron Trigger).
+- **Credentials.** Hashes only (SHA-256 of a 130-bit phrase and a 256-bit token: high-entropy values, so no password
+  KDF). No route takes a Passport id, so there is nothing to guess or swap (IDOR). The sync cookie is separate from the
+  session cookie and the two are never read by the same route, so no handler holds a chat session and a Passport
+  together.
+- **Consequences.** A second storage system with its own operator steps: database creation per environment,
+  migrations applied before the deploy that needs them (docs/deployment.md), and D1 Time Travel, which keeps deleted
+  rows restorable by the operator for its window (7 days on Workers Free, 30 on Paid; stated in the privacy policy,
+  #144). The database id is an environment identifier and is never committed (`pnpm check:deploy`,
+  `d1-database-id-committed`). Local development and tests use a local SQLite database (`pnpm db:migrate:local`; the
+  Workers tests apply the same migrations).

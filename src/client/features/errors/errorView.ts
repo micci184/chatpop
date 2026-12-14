@@ -34,7 +34,11 @@ export type AppErrorKind =
  * session-creation retry happens in the landing page's human check (I-19), which renders a fresh
  * widget, so this screen has no second path for it (docs/client-state.md).
  */
-export type AppHttpErrorCode = Exclude<HttpErrorCode, "turnstile_failed">;
+export type AppHttpErrorCode = Exclude<
+  HttpErrorCode,
+  // Only `/api/passport` answers these, and the Passport UI handles them itself (PASS-03 / PASS-04).
+  "turnstile_failed" | "passport_signed_out" | "recovery_failed" | "capacity_reached"
+>;
 
 /** What failed, as the connection owner (I-18 / I-19) sees it. */
 export type AppErrorSource =

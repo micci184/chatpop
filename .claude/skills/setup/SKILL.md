@@ -101,7 +101,11 @@ skill with the operator's approval.
 
 ## 4. Start and check the app
 
+First create the local database of the optional POP Passport backup (a SQLite file under `.wrangler/`, never a
+Cloudflare database; safe to run again, and needed again after pulling a new file in `migrations/passport`):
+
 ```bash
+pnpm db:migrate:local
 pnpm dev
 ```
 
@@ -160,6 +164,7 @@ flow there reports that verification is unavailable until a real sitekey is conf
 | Port 5173 in use | Vite picks the next free port; use the URL it prints. |
 | `pnpm` version mismatch or "packageManager" error | Run `corepack enable` again so the pinned version is used. |
 | Worker types out of date after editing `wrangler.jsonc` | `pnpm cf-typegen` |
+| `/api/passport` answers 503 and the dev log shows `passport_backup_failed` | The local Passport database has no tables yet: `pnpm db:migrate:local`, then restart `pnpm dev`. |
 
 ## Done when
 

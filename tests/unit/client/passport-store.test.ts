@@ -60,16 +60,18 @@ describe("Passport store", () => {
     expect(readPassport().unseen).toEqual([]);
   });
 
-  it("persists across pages under one key, without anything but settings and stamps", () => {
+  it("persists across pages under one key: settings, stamps, nickname and backup status only", () => {
     setPassportSettings({ collect: true });
     addStamp(stamp("KR"));
     const raw = localStorage.getItem(PASSPORT_STORAGE_KEY);
     expect(JSON.parse(raw ?? "null")).toEqual({
-      v: 1,
+      v: 2,
       collect: true,
       shareCountry: false,
       stamps: { KR: stamp("KR") },
       unseen: ["KR"],
+      nickname: null,
+      backup: { on: false, stampsPending: false, nicknamePending: false, lost: false },
     });
     resetPassportForTests();
     expect(readPassport().stamps).toEqual({ KR: stamp("KR") });
@@ -77,7 +79,11 @@ describe("Passport store", () => {
 
   it.each([
     ["not JSON", "{"],
-    ["another version", JSON.stringify({ v: 2, collect: true })],
+    [
+      "another version",
+      JSON.stringify({ v: 3, collect: true, shareCountry: false, stamps: {}, unseen: [] }),
+    ],
+    ["a version without its fields", JSON.stringify({ v: 2, collect: true })],
     [
       "extra fields",
       JSON.stringify({ v: 1, collect: true, shareCountry: false, stamps: {}, unseen: [], id: "x" }),
@@ -103,6 +109,8 @@ describe("Passport store", () => {
       shareCountry: true,
       stamps: { JP: stamp("JP") },
       unseen: ["JP"],
+      nickname: null,
+      backup: EMPTY_PASSPORT.backup,
     });
   });
 
