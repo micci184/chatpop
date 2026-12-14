@@ -208,7 +208,7 @@ category when reached.
 
 - **Entry.** One quiet link on the top page (with the collected count once there is one), outside the profile
   form and the start button. Starting a chat takes the same steps as today.
-- **Passport screen** (one SPA route, sections rather than separate screens): title (nickname or "My Passport"),
+- **Passport screen and its settings** (two static routes, sections rather than more screens; §9.1): title (nickname or "My Passport"),
   count, grid of collected and uncollected countries using the existing `Flag` and `regionLabel`; settings
   (collect, share connection country with its explanation, nickname); backup (state, enable, phrase, restore,
   reissue, sign out, delete, reset) with the existing `Dialog` for confirmations; share.
@@ -222,6 +222,65 @@ category when reached.
   by flag or color alone (text and an icon shape), tap targets, reduced motion, 320 px.
 - **i18n.** `Localized` copy for all eight shipped display languages (ja, en, ko, zh-Hans, zh-Hant, es, fr, th);
   languages added later by #134 must include it (a missing locale is a type error).
+
+### 9.1 Screen structure, flows and wireframes (proposal)
+
+A proposal at wireframe level, built from what exists: static pages chosen by URL path and reached by plain links
+(`staticPages` in `src/client/App.tsx`, as `/terms`), the chat flow screens, and the base components (`Button`,
+`Dialog`, `Input`, `Logo`, `StatusMark`, `Flag`, `Combobox`). No high-fidelity mockup or Figma file is planned. The
+final UI is worked out on the design system in #143 and reviewed by the operator before implementation starts (Q15).
+
+| Where | What is added | Notes |
+|---|---|---|
+| Top page | One text link "POP Passport" (with the count once there is one) in the footer link row | The start button stays the only primary action; no new field, step or dialog before a chat |
+| `/passport` | Title (nickname or "My Passport"), count, stamp grid, Share, link to settings | A static page like the legal pages; works without a session, a connection or Turnstile |
+| `/passport/settings` | Nickname, collect stamps, share my connection country, backup and recovery phrase, restore, delete and reset | One page of sections; confirmations and the phrase use the existing `Dialog` |
+| Chat screen | A small toast under the header when a stamp is new | Text and flag only, no link (leaving the page ends the chat, ADR-004), disappears by itself |
+
+Two pages, no wizard: a first visit to `/passport` with nothing collected shows a short explanation and the two
+switches inline instead of a separate onboarding step. The end screen gets nothing new.
+
+```text
+Top page                          /passport                         /passport/settings
++----------------------------+    +----------------------------+    +----------------------------+
+|                 [Language] |    | < Back          [Settings] |    | < Passport                 |
+|          chatpop           |    | My Passport                |    | Nickname  [____________]   |
+|          tagline           |    | 12 / 249 collected         |    |                            |
+|  nickname / age / country  |    | [ Share ]                  |    | [ ] Collect stamps         |
+|  [        Start         ]  |    |                            |    | [ ] Share my connection    |
+|  free / no ads / consent   |    | Collected                  |    |     country   (explanation)|
+|                            |    | [JP] [KR] [FR] [BR] ...    |    |                            |
+|  Terms  Privacy  Contact   |    | Not collected yet          |    | Backup: off / synced /     |
+|  POP Passport (12)         |    | ( ) Albania  ( ) Algeria ..|    |   pending / unavailable    |
++----------------------------+    +----------------------------+    | [ Turn on backup ]         |
+                                                                    | [ Restore with a phrase ]  |
+Chat screen                                                         | [ New recovery phrase ]    |
++----------------------------+                                      | [ Sign out this device ]   |
+| partner / country   [Next] |                                      |                            |
+| ( New stamp: [FR] France ) |                                      | [ Delete server backup ]   |
+|                            |                                      | [ Reset this device ]      |
+|  messages                  |                                      +----------------------------+
+|  [reactions]               |
+|  [ composer         ][>]   |
++----------------------------+
+```
+
+Main flows:
+
+1. **Start collecting.** Top page → `/passport` → turn on "Collect stamps" (and, separately, "Share my
+   connection country" after reading its explanation) → back → Start as usual.
+2. **Earn a stamp.** Chat → both sides send a message → toast → the stamp is in `/passport` the next time it is
+   opened. Nothing to tap; ending the chat and Next behave as before.
+3. **Turn on backup.** Settings → "Turn on backup" → human check → dialog shows the phrase once with Copy and the
+   loss warning → state becomes "synced".
+4. **Restore on another device.** Top page → `/passport` → settings → "Restore with a phrase" → enter the phrase →
+   human check → collection appears and backup is on.
+5. **Share.** `/passport` → Share → preview of the image → system share sheet, or "Save image" and "Copy link".
+6. **Delete.** Settings → "Delete server backup" or "Reset this device", each with its own confirmation naming
+   what is removed and what stays.
+
+Leaving the top page for `/passport` is a normal navigation, as for the legal pages; whether an entered profile
+should survive it is settled with the UI review.
 
 ## 10. Sharing
 
@@ -320,6 +379,7 @@ usage notifications are set with #34.
 | Q12 | Which codes are stamps | A: every ISO 3166-1 code in the dataset, territories included. B: a curated list | A |
 | Q13 | Plan | A: start on Workers Free. B: Workers Paid from the start (30-day Time Travel, higher limits) | A, unless chat traffic already needs Paid |
 | Q14 | Share copy and whether the nickname appears on the image by default | Candidates in §10; nickname off / on | Chosen in #143; nickname off by default |
+| Q15 | UI design review | A: the operator reviews the final UI design (screen structure of §9.1 applied to the design system, all states) before #143 is implemented. B: review in the implementation PR only | A |
 
 **Privacy policy and terms** (drafts stay drafts; facts added in #144 with new `TODO(operator)` keys in
 `docs/legal-review.md`): use of the connection country with consent and its disclosure to the partner; what the
