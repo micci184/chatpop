@@ -58,13 +58,14 @@ cp .dev.vars.example .dev.vars
 `openssl rand -base64 32` の出力）を設定します（`PASSPORT_STAMP_SECRET` がなくてもチャットは動きますが、POP Passport の
 スタンプは発行されません）。
 `.dev.vars` は git の管理対象外で、コミットしてはいけません。`TURNSTILE_SECRET_KEY` には Cloudflare の公開テストキーが
-設定済みで、ローカルでのみ有効です。次に、任意機能の POP Passport バックアップ用のローカルデータベース（`.wrangler/` 配下の
-SQLite ファイル。新しいマイグレーションを取り込んだら再度実行）を作成して起動します:
+設定済みで、ローカルでのみ有効です。次に:
 
 ```bash
-pnpm db:migrate:local
 pnpm dev
 ```
+
+`pnpm dev` は起動の前に、任意機能の POP Passport バックアップ用のローカルデータベース（`.wrangler/` 配下の SQLite
+ファイル。Cloudflare のデータベースではありません）を最新の状態にします。最新なら何もしません。
 
 `http://localhost:5173` を開き（`localhost` を使ってください）、規約に同意して開始します。マッチングを試すには、別の
 ブラウザセッション（プライベートウィンドウや別のブラウザ）でも開始してください。値を表示せずに確認する方法を含む

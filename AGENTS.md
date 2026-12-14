@@ -13,7 +13,7 @@ WebSocket Hibernation) with a React / TypeScript / Vite client. Nonprofit, no ad
 | Task | Command |
 |---|---|
 | Install | `pnpm install` |
-| Local dev (SPA + Worker on one origin) | `pnpm dev` |
+| Local dev (SPA + Worker on one origin; applies the local Passport D1 migrations first) | `pnpm dev` |
 | Build | `pnpm build` |
 | Preview build in workerd | `pnpm preview` |
 | Type check | `pnpm typecheck` |
@@ -28,7 +28,7 @@ WebSocket Hibernation) with a React / TypeScript / Vite client. Nonprofit, no ad
 | Format / check formatting | `pnpm format` / `pnpm format:check` |
 | Regenerate Worker types after editing `wrangler.jsonc` | `pnpm cf-typegen` |
 | Check deployment config for misconfiguration (no values printed) | `pnpm check:deploy` |
-| Create / update the local D1 database of the Passport backup (a local SQLite file, never Cloudflare) | `pnpm db:migrate:local` |
+| Update the local D1 database of the Passport backup alone (a local SQLite file, never Cloudflare; `pnpm dev` runs it) | `pnpm db:migrate:local` |
 | Regenerate the country / subdivision data (`pnpm geo:fetch` refreshes the Wikidata snapshot first; see `docs/geo-data.md`) | `pnpm geo:build` |
 | Deploy (operator only, approval required; see `docs/deployment.md`) | Actions → Deploy (`.github/workflows/deploy.yml`, manual dispatch) |
 
