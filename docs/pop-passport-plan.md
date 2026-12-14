@@ -322,8 +322,9 @@ disaster recovery; the privacy policy states the window.
 **Operations.**
 
 - Switch: a validated `PASSPORT` config (build: hides the entry and sends no flags) and a server variable that
-  stops the Passport API and stamp issuing without touching chat. Proposed default: off until the operator
-  switches it on (Q10).
+  stops the Passport API and stamp issuing without touching chat. Default: on once built (Q10). It is kept as
+  the Passport-only emergency stop. The policy texts describe Passport before it reaches users: with the
+  service's first publication if Passport is built by then, otherwise before the release that adds it.
 - Environments: separate D1 databases for staging and production, bound per environment with the same binding
   name (#32). The database id is an environment identifier and is not committed. Location and jurisdiction are
   fixed when a database is created (Q8). Creating databases and applying migrations are operator steps in
@@ -374,7 +375,7 @@ usage notifications are set with #34.
 | Q7 | Abuse limits | A: Turnstile + caps, no IP state. B: add the Workers Rate Limiting binding keyed by IP (changes the "no IP-based state" stance) | A; revisit B if abused | A |
 | Q8 | D1 location | A: automatic. B: a location hint. C: a jurisdiction (cannot be changed later) | Decide with the `cross-border` legal item; A otherwise | A |
 | Q9 | World map | A: none in v1. B: add a map | A | Open |
-| Q10 | Launch | A: built but off until the policy texts are final and the operator switches it on. B: on by default | A | Open |
+| Q10 | Launch | A: built but off until the policy texts are final and the operator switches it on. B: on by default | A | B, on condition that the policy texts cover Passport before it reaches users |
 | Q11 | Reissue revokes other devices | A: yes. B: phrase only | A | A |
 | Q12 | Which codes are stamps | A: every ISO 3166-1 code in the dataset, territories included. B: a curated list | A | Open |
 | Q13 | Plan | A: start on Workers Free. B: Workers Paid from the start (30-day Time Travel, higher limits) | A, unless chat traffic already needs Paid | Open |
