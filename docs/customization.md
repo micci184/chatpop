@@ -18,6 +18,7 @@ The default is chatpop with its approved palette and logo. Changing them for cha
 | Numeric limits | `src/config/limits.ts` (`LIMITS`) | `LimitsSchema` (Zod) when the module loads |
 | Opening hours (a daily window, or always open) | `src/config/opening-hours.ts` (`OPENING_HOURS`) | `OpeningHoursSchema` (Zod) when the module loads |
 | Product copy (screen texts) | `src/client/features/*/copy.ts`, `errors/errorView.ts`, `ended/endedView.ts` | `Localized<T>` (type) and `tests/unit/client/locale.test.tsx` (they use `BRANDING.name` where the service is named) |
+| POP Passport on / off, backup limits; the share line | `src/config/passport.ts` (`PASSPORT`); `PASSPORT_COPY.tagline` in `src/client/features/passport/copy.ts` (the share image also draws `BRANDING.logo` and the page's own address) | `PassportConfigSchema` (Zod) when the module loads; `Localized<T>` for the copy |
 | Display languages, default language | `src/client/i18n/locale.ts` (`LOCALES`, `DEFAULT_LOCALE`) | the type checker and `tests/unit/client/locale.test.tsx` |
 
 ### Display languages

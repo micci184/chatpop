@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from "react";
 import { Bubble, Button, Card, Dialog, Input, Logo, TextArea } from "../components";
+import { PassportCheck, Switch, SyncBadge, type SyncState } from "../features/passport/ui";
 import { ChatPreview } from "./ChatPreview";
 import { EndedPreview } from "./EndedPreview";
 import { ErrorPreview } from "./ErrorPreview";
@@ -11,6 +12,7 @@ import { WaitingPreview } from "./WaitingPreview";
  */
 export function Gallery() {
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [switchOn, setSwitchOn] = useState(true);
   if (new URLSearchParams(window.location.search).get("gallery") === "waiting")
     return <WaitingPreview />;
   if (new URLSearchParams(window.location.search).get("gallery") === "chat") return <ChatPreview />;
@@ -111,6 +113,36 @@ export function Gallery() {
           <Input label="エラー表示" defaultValue="!!!" error="使えない文字が含まれています。" />
           <TextArea label="メッセージ" placeholder="メッセージを入力" />
         </Card>
+      </Section>
+
+      <Section title="POP Passport">
+        <p className="text-body text-text">
+          Screens:{" "}
+          <a className="font-bold underline" href="/passport">
+            /passport
+          </a>
+          ,{" "}
+          <a className="font-bold underline" href="/passport/settings">
+            /passport/settings
+          </a>
+          . The new-stamp notice: send <code>/stamp JP</code> in{" "}
+          <a className="font-bold underline" href="/?gallery=chat">
+            the chat preview
+          </a>
+          .
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {(["off", "synced", "pending", "unavailable"] as SyncState[]).map((state) => (
+            <SyncBadge key={state} state={state} />
+          ))}
+        </div>
+        <Switch
+          checked={switchOn}
+          label="スタンプを集める"
+          hint="Switch: the state is also written as text."
+          onChange={setSwitchOn}
+        />
+        <PassportCheck siteKey={null} onToken={() => {}} />
       </Section>
 
       <Section title="Dialog">

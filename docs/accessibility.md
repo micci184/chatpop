@@ -129,6 +129,27 @@ Not verified, and not counted as done: VoiceOver (iOS / macOS), TalkBack and NVD
 devices with a soft keyboard; Chinese and Korean IMEs in a real browser; Windows forced colors. WCAG 2.2 AA remains the
 target; conformance is not claimed.
 
+## POP Passport check (PASS-04, #143, 2026-12-15)
+
+- Automated: axe in the component tests (both pages, empty and collected, every state of the backup section, the
+  dialogs) and in Chromium and WebKit (`tests/e2e/a11y.spec.ts`, including color contrast) on `/passport` (with the
+  not-collected list open), the share dialog, `/passport/settings` and its restore and reset dialogs, in all eight
+  display languages at 320 and 1280 px, with no horizontal scroll; a visible focus ring on every Tab stop; the
+  switches toggle with Space; closing the share dialog returns focus to the Share button.
+- Names, roles and states: the switches are `role="switch"` with `aria-checked`, their state also written as text
+  ("On" / "Off"), the connection-country explanation tied with `aria-describedby`; collected and not-collected
+  countries are told apart by headings, a check mark or dashed circle and the list they are in, never by color or
+  flag alone (flags beside a name are decorative); the "NEW" badge has screen-reader text; the backup state is a
+  word plus an icon shape; the share preview is `role="img"` with a text description of what the image holds.
+- Live regions: the settings page announces results and errors (`status` / `alert`); the chat's new-stamp notice is
+  a polite `status` region, announced once, never focused, not a link, and ignores the pointer.
+- Reduced motion: nothing in Passport moves except the switch knob and the chevron, whose transitions use the
+  motion tokens (0 ms with reduced motion); the chat notice appears and leaves without animation.
+- Screenshots at 320 / 375 / 390 / 768 / 1440 px in the PR.
+
+Not verified, and not counted as done: VoiceOver, TalkBack and NVDA; the Web Share sheet on real iOS and Android
+devices (Chromium on a desktop takes the fallback); copying with the clipboard on iOS Safari.
+
 ## Checklist
 
 ### Layout (plan §8.3)

@@ -27,6 +27,8 @@ import { EndedPage } from "../../../src/client/pages/EndedPage";
 import { ErrorPage } from "../../../src/client/pages/ErrorPage";
 import { LandingPage } from "../../../src/client/pages/LandingPage";
 import { LegalPage } from "../../../src/client/pages/LegalPage";
+import { PassportPage } from "../../../src/client/pages/PassportPage";
+import { PassportSettingsPage } from "../../../src/client/pages/PassportSettingsPage";
 import { WaitingPage } from "../../../src/client/pages/WaitingPage";
 import type { ClientMessageId, MatchId } from "../../../src/shared/types";
 import { expectNoAxeViolations } from "./axe";
@@ -600,6 +602,8 @@ describe("tap targets", () => {
     ["chat", chat()],
     ["ended", ended("partner_left")],
     ["error", <ErrorPage key="e" kind="busy" onRetry={noop} onHome={noop} />],
+    ["passport", <PassportPage key="p" />],
+    ["passport settings", <PassportSettingsPage key="ps" siteKey={null} />],
   ] as const)("%s: every link and button has the tap-target utility", (_name, ui) => {
     render(ui);
     const controls = [...document.querySelectorAll<HTMLElement>("a, button")];
@@ -614,8 +618,8 @@ describe("live regions", () => {
     // One per searchable combobox (UI-09): the number of matches once typing settles.
     ["landing", <LandingPage key="l" onStart={noop} />, 2],
     ["waiting", waiting({ status: "waiting", cancelling: false }), 1],
-    // Composer error + new-message announcer + safety notice.
-    ["chat", chat(), 3],
+    // Composer error + new-message announcer + safety notice + new POP Passport stamp (PASS-04).
+    ["chat", chat(), 4],
     // Requeue announcement + safety progress.
     ["ended", ended("left"), 2],
     ["error", <ErrorPage key="e" kind="busy" onRetry={noop} onHome={noop} />, 1],

@@ -1,4 +1,4 @@
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown, Stamp } from "lucide-react";
 import {
   type FormEvent,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { BRANDING, documentTitle } from "../../config/branding";
+import { PASSPORT } from "../../config/passport";
 import {
   type AgeGroup,
   isValidNickname,
@@ -21,6 +22,9 @@ import { Button, Logo } from "../components";
 import { OpeningNotice } from "../features/hours/OpeningNotice";
 import { useOpeningStatus } from "../features/hours/useOpeningStatus";
 import { LANDING_COPY_I18N } from "../features/landing/copy";
+import { clearLandingDraft, readLandingDraft, saveLandingDraft } from "../features/landing/draft";
+import { PASSPORT_CHAT_COPY } from "../features/passport/chatCopy";
+import { usePassport } from "../features/passport/usePassport";
 import { OnlineCount } from "../features/presence/OnlineCount";
 import { useOnlineCount } from "../features/presence/useOnlineCount";
 import { Combobox } from "../features/profile/Combobox";
@@ -307,10 +311,16 @@ export function LandingPage({ onStart, verification, loadOnline }: LandingPagePr
   const copy = useCopy(LANDING_COPY_I18N);
   // The human check runs after the CTA.
   const [started, setStarted] = useState(false);
-  const [nickname, setNickname] = useState("");
-  const [ageGroup, setAgeGroup] = useState<AgeGroup | "">("");
-  const [region, setRegionState] = useState<Region | "">("");
-  const [subdivision, setSubdivision] = useState<Subdivision | "">("");
+  // A form left for POP Passport comes back as it was (PASS-04, `features/landing/draft.ts`).
+  const [draft] = useState(readLandingDraft);
+  useEffect(() => clearLandingDraft(), []);
+  const [nickname, setNickname] = useState(draft?.nickname ?? "");
+  const [ageGroup, setAgeGroup] = useState<AgeGroup | "">(draft?.ageGroup ?? "");
+  const [region, setRegionState] = useState<Region | "">(draft?.region ?? "");
+  const [subdivision, setSubdivision] = useState<Subdivision | "">(draft?.subdivision ?? "");
+  const passportCopy = useCopy(PASSPORT_CHAT_COPY);
+  const passport = usePassport();
+  const collectedCount = Object.keys(passport.stamps).length;
   // Changing the country clears the subdivision: it belonged to the old one (GEO-02).
   const setRegion = (next: Region | "") => {
     setRegionState(next);
@@ -511,6 +521,21 @@ export function LandingPage({ onStart, verification, loadOnline }: LandingPagePr
                   {copy.contact}
                 </a>
               </li>
+              {PASSPORT.enabled && (
+                <li>
+                  <a
+                    href="/passport"
+                    className={cx(linkClass, "gap-1")}
+                    onClick={() => saveLandingDraft({ nickname, ageGroup, region, subdivision })}
+                  >
+                    <Stamp aria-hidden="true" className="size-4 shrink-0" />
+                    {passportCopy.entry}
+                    {collectedCount > 0 && (
+                      <span className="font-bold text-text tabular-nums">({collectedCount})</span>
+                    )}
+                  </a>
+                </li>
+              )}
             </ul>
           </nav>
         </footer>
