@@ -1,7 +1,7 @@
 # chatpop POP Passport — design and implementation plan
 
-Status: design proposal (PASS-01, #140). Nothing is implemented. The open questions in §13 need the operator's
-decision before #141–#144 start. After implementation, `docs/protocol.md`, `docs/architecture.md`,
+Status: design approved (PASS-01, #140). Nothing is implemented. The operator decided every question in §13
+on 2026-12-14; #141–#144 follow those decisions. After implementation, `docs/protocol.md`, `docs/architecture.md`,
 `docs/threat-model.md`, `docs/operations.md` and `docs/deployment.md` become the source of truth.
 Plan IDs (PASS-01 …) are not GitHub issue numbers; the mapping is in §14.
 
@@ -362,25 +362,25 @@ Passport adds a few percent to Worker requests. Target for all of Cloudflare: ab
 month. This is a target, not a guaranteed ceiling: application limits do not cap the bill (threat model), and
 usage notifications are set with #34.
 
-## 13. Open questions for the operator
+## 13. Operator decisions
 
 | # | Question | Options | Recommendation | Decision (2026-12-14) |
 |---|---|---|---|---|
-| Q1 | Add D1, an exception to "no external DB"? | A: D1 for Passport backup only. B: on-device only, no backup or restore | A | Open |
+| Q1 | Add D1, an exception to "no external DB"? | A: D1 for Passport backup only. B: on-device only, no backup or restore | A | A |
 | Q2 | Connection country before consent | A: kept in the connection attachment, used only when the join consents. B: the client declares consent before connecting and the Worker forwards nothing otherwise (a settings change needs a reconnect) | A, stated in the privacy policy | A |
 | Q3 | Stamp binding | A: bearer tokens. B: bound to a device key (adds a stable identifier on the chat path) | A | A |
-| Q4 | Recovery phrase format | A: 26-character base32 in groups. B: 12 English words (needs a word list). C: Japanese kana string | A in every language, labelled 「復活の呪文」 in Japanese | Open |
+| Q4 | Recovery phrase format | A: 26-character base32 in groups. B: 12 English words (needs a word list). C: Japanese kana string | A in every language, labelled 「復活の呪文」 in Japanese | A |
 | Q5 | Sync credential lifetime | 30 / 180 / 365 days, renewed on use | 180 | 180 days |
-| Q6 | Retention of unused backups | A: 24 months. B: 12 months. C: never deleted | A, shown in the UI | Open |
+| Q6 | Retention of unused backups | A: 24 months. B: 12 months. C: never deleted | A, shown in the UI | A |
 | Q7 | Abuse limits | A: Turnstile + caps, no IP state. B: add the Workers Rate Limiting binding keyed by IP (changes the "no IP-based state" stance) | A; revisit B if abused | A |
 | Q8 | D1 location | A: automatic. B: a location hint. C: a jurisdiction (cannot be changed later) | Decide with the `cross-border` legal item; A otherwise | A |
-| Q9 | World map | A: none in v1. B: add a map | A | Open |
+| Q9 | World map | A: none in v1. B: add a map | A | A |
 | Q10 | Launch | A: built but off until the policy texts are final and the operator switches it on. B: on by default | A | B, on condition that the policy texts cover Passport before it reaches users |
 | Q11 | Reissue revokes other devices | A: yes. B: phrase only | A | A |
-| Q12 | Which codes are stamps | A: every ISO 3166-1 code in the dataset, territories included. B: a curated list | A | Open |
-| Q13 | Plan | A: start on Workers Free. B: Workers Paid from the start (30-day Time Travel, higher limits) | A, unless chat traffic already needs Paid | Open |
+| Q12 | Which codes are stamps | A: every ISO 3166-1 code in the dataset, territories included. B: a curated list | A | A |
+| Q13 | Plan | A: start on Workers Free. B: Workers Paid from the start (30-day Time Travel, higher limits) | A, unless chat traffic already needs Paid | A |
 | Q14 | Share copy and whether the nickname appears on the image | Candidates in §10; nickname off / on by default | Chosen in #143; nickname off by default | Nickname shown whenever set, no toggle; copy chosen in #143 |
-| Q15 | UI design review | A: the operator reviews the final UI design (screen structure of §9.1 applied to the design system, all states) before #143 is implemented. B: review in the implementation PR only | A | Open |
+| Q15 | UI design review | A: the operator reviews the final UI design (screen structure of §9.1 applied to the design system, all states) before #143 is implemented. B: review in the implementation PR only | A | A |
 
 **Privacy policy and terms** (drafts stay drafts; facts added in #144 with new `TODO(operator)` keys in
 `docs/legal-review.md`): use of the connection country with consent and its disclosure to the partner; what the
