@@ -68,8 +68,8 @@ time-limit feature (#101–#105, #120) is not part of this work.
   applies from the next join; nothing already issued is recalled (it lives on the partner's device).
 - **Where the value is held.** The Worker passes the code to the Coordinator in an internal header; the Coordinator
   keeps it in that connection's attachment and drops it with the connection. It is used for nothing but the award
-  in §4, never logged, never sent except inside a stamp, never written to storage. Holding it before consent is
-  open question Q2.
+  in §4, never logged, never sent except inside a stamp, never written to storage. It is held this way before
+  consent too, so a settings change needs no reconnect (decided, Q2).
 - **What the partner learns.** A stamp reveals the sharing user's connection country to that one partner, even when
   the profile country is blank or different. That is exactly what the consent covers, and the text must say it.
 
@@ -284,7 +284,7 @@ should survive it is settled with the UI review.
 
 ## 10. Sharing
 
-A PNG drawn on a canvas in the browser: collected flags, count, optional nickname, the official logo and the
+A PNG drawn on a canvas in the browser: collected flags, count, the nickname when one is set (always shown, no toggle; Q14), the official logo and the
 service URL. Shared with the Web Share API where files are supported, otherwise "save image" and "copy link".
 No external image API, no upload or server-side storage, nothing posted automatically. The image never contains
 the phrase, any id or credential, or anything about partners. Copy candidates, reviewed in #143:
@@ -363,23 +363,23 @@ usage notifications are set with #34.
 
 ## 13. Open questions for the operator
 
-| # | Question | Options | Recommendation |
-|---|---|---|---|
-| Q1 | Add D1, an exception to "no external DB"? | A: D1 for Passport backup only. B: on-device only, no backup or restore | A |
-| Q2 | Connection country before consent | A: kept in the connection attachment, used only when the join consents. B: the client declares consent before connecting and the Worker forwards nothing otherwise (a settings change needs a reconnect) | A, stated in the privacy policy |
-| Q3 | Stamp binding | A: bearer tokens. B: bound to a device key (adds a stable identifier on the chat path) | A |
-| Q4 | Recovery phrase format | A: 26-character base32 in groups. B: 12 English words (needs a word list). C: Japanese kana string | A in every language, labelled 「復活の呪文」 in Japanese |
-| Q5 | Sync credential lifetime | 30 / 180 / 365 days, renewed on use | 180 |
-| Q6 | Retention of unused backups | A: 24 months. B: 12 months. C: never deleted | A, shown in the UI |
-| Q7 | Abuse limits | A: Turnstile + caps, no IP state. B: add the Workers Rate Limiting binding keyed by IP (changes the "no IP-based state" stance) | A; revisit B if abused |
-| Q8 | D1 location | A: automatic. B: a location hint. C: a jurisdiction (cannot be changed later) | Decide with the `cross-border` legal item; A otherwise |
-| Q9 | World map | A: none in v1. B: add a map | A |
-| Q10 | Launch | A: built but off until the policy texts are final and the operator switches it on. B: on by default | A |
-| Q11 | Reissue revokes other devices | A: yes. B: phrase only | A |
-| Q12 | Which codes are stamps | A: every ISO 3166-1 code in the dataset, territories included. B: a curated list | A |
-| Q13 | Plan | A: start on Workers Free. B: Workers Paid from the start (30-day Time Travel, higher limits) | A, unless chat traffic already needs Paid |
-| Q14 | Share copy and whether the nickname appears on the image by default | Candidates in §10; nickname off / on | Chosen in #143; nickname off by default |
-| Q15 | UI design review | A: the operator reviews the final UI design (screen structure of §9.1 applied to the design system, all states) before #143 is implemented. B: review in the implementation PR only | A |
+| # | Question | Options | Recommendation | Decision (2026-12-14) |
+|---|---|---|---|---|
+| Q1 | Add D1, an exception to "no external DB"? | A: D1 for Passport backup only. B: on-device only, no backup or restore | A | Open |
+| Q2 | Connection country before consent | A: kept in the connection attachment, used only when the join consents. B: the client declares consent before connecting and the Worker forwards nothing otherwise (a settings change needs a reconnect) | A, stated in the privacy policy | A |
+| Q3 | Stamp binding | A: bearer tokens. B: bound to a device key (adds a stable identifier on the chat path) | A | A |
+| Q4 | Recovery phrase format | A: 26-character base32 in groups. B: 12 English words (needs a word list). C: Japanese kana string | A in every language, labelled 「復活の呪文」 in Japanese | Open |
+| Q5 | Sync credential lifetime | 30 / 180 / 365 days, renewed on use | 180 | 180 days |
+| Q6 | Retention of unused backups | A: 24 months. B: 12 months. C: never deleted | A, shown in the UI | Open |
+| Q7 | Abuse limits | A: Turnstile + caps, no IP state. B: add the Workers Rate Limiting binding keyed by IP (changes the "no IP-based state" stance) | A; revisit B if abused | A |
+| Q8 | D1 location | A: automatic. B: a location hint. C: a jurisdiction (cannot be changed later) | Decide with the `cross-border` legal item; A otherwise | A |
+| Q9 | World map | A: none in v1. B: add a map | A | Open |
+| Q10 | Launch | A: built but off until the policy texts are final and the operator switches it on. B: on by default | A | Open |
+| Q11 | Reissue revokes other devices | A: yes. B: phrase only | A | A |
+| Q12 | Which codes are stamps | A: every ISO 3166-1 code in the dataset, territories included. B: a curated list | A | Open |
+| Q13 | Plan | A: start on Workers Free. B: Workers Paid from the start (30-day Time Travel, higher limits) | A, unless chat traffic already needs Paid | Open |
+| Q14 | Share copy and whether the nickname appears on the image | Candidates in §10; nickname off / on by default | Chosen in #143; nickname off by default | Nickname shown whenever set, no toggle; copy chosen in #143 |
+| Q15 | UI design review | A: the operator reviews the final UI design (screen structure of §9.1 applied to the design system, all states) before #143 is implemented. B: review in the implementation PR only | A | Open |
 
 **Privacy policy and terms** (drafts stay drafts; facts added in #144 with new `TODO(operator)` keys in
 `docs/legal-review.md`): use of the connection country with consent and its disclosure to the partner; what the
