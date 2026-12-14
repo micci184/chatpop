@@ -4,6 +4,7 @@ import { LIMITS } from "../../../src/config/limits";
 import {
   ATTACHMENT_VERSION,
   buildConnectRequest,
+  newPassportState,
   readAttachment,
   readSocket,
 } from "../../../src/server/durable-objects/connection";
@@ -66,7 +67,7 @@ class TestClient {
   }
 
   chat(matchId: string, clientMsgId: string, text: string): void {
-    this.send(JSON.stringify({ v: 10, type: "chat.send", matchId, clientMsgId, text }));
+    this.send(JSON.stringify({ v: 11, type: "chat.send", matchId, clientMsgId, text }));
   }
 
   async close(): Promise<void> {
@@ -108,7 +109,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
 
 const join = (profile?: object, locale?: string) =>
   JSON.stringify({
-    v: 10,
+    v: 11,
     type: "queue.join",
     ...(profile && { profile }),
     ...(locale && { locale }),
@@ -292,6 +293,7 @@ describe("profile", () => {
         expect(record.attachment).toEqual({
           ...v2,
           av: ATTACHMENT_VERSION,
+          passport: newPassportState(),
           profile: null,
           locale: null,
           previousPartnerSessionId: null,
@@ -330,6 +332,7 @@ describe("profile", () => {
         expect(record.attachment).toEqual({
           ...v3,
           av: ATTACHMENT_VERSION,
+          passport: newPassportState(),
           profile: { nickname: "そら" },
           locale: null,
           previousPartnerSessionId: null,
@@ -369,6 +372,7 @@ describe("profile", () => {
         expect(record.attachment).toEqual({
           ...v4,
           av: ATTACHMENT_VERSION,
+          passport: newPassportState(),
           previousPartnerSessionId: null,
         });
       }
@@ -378,7 +382,7 @@ describe("profile", () => {
     });
   });
 
-  it("reads v5 and v6 attachments after a deploy; v6's chat end time is dropped and the chat goes on", async () => {
+  it("reads v5, v6 and v7 attachments after a deploy; v6's chat end time is dropped and the chat goes on", async () => {
     const stub = freshCoordinator();
     await runInDurableObject(stub, (_instance, state) => {
       const [, server] = Object.values(new WebSocketPair()) as [WebSocket, WebSocket];
@@ -400,15 +404,20 @@ describe("profile", () => {
         previousPartnerSessionId: null,
         limits: emptyLimitState(),
       };
-      for (const raw of [v5, { ...v5, av: 6, endsAt: now + 300_000 }]) {
+      for (const raw of [v5, { ...v5, av: 6, endsAt: now + 300_000 }, { ...v5, av: 7 }]) {
         server.serializeAttachment(raw);
         const record = readSocket(server);
         expect(record.kind).toBe("live");
         if (record.kind === "live") {
-          expect(record.attachment).toEqual({ ...v5, av: ATTACHMENT_VERSION });
+          // No Passport state before v8: no country and both flags off, so nothing is issued.
+          expect(record.attachment).toEqual({
+            ...v5,
+            av: ATTACHMENT_VERSION,
+            passport: newPassportState(),
+          });
         }
       }
-      for (const av of [5, 6]) {
+      for (const av of [5, 6, 7]) {
         server.serializeAttachment({ av, ended: true });
         expect(readSocket(server).kind).toBe("ended");
       }

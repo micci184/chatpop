@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { StampSchema } from "../passport";
 import { isFatalErrorCode, requiresRetryAfter } from "../protocol/errors";
 import { ClientEventTypeSchema } from "./client-events";
 import {
@@ -164,6 +165,18 @@ export const ErrorEventSchema = z
     }
   });
 
+/**
+ * A POP Passport stamp for the partner's connection country (PASS-02): sent once per match to a side that
+ * collects, when both sides have had a message relayed and the partner shares its country. Never after
+ * `chat.ended`. The stamp is the only place the partner's country appears.
+ */
+export const PassportStampEventSchema = z.strictObject({
+  v: ProtocolVersionSchema,
+  type: z.literal("passport.stamp"),
+  matchId: MatchIdSchema,
+  stamp: StampSchema,
+});
+
 export const ServerEventSchema = z.discriminatedUnion("type", [
   PongEventSchema,
   SessionReadyEventSchema,
@@ -178,6 +191,7 @@ export const ServerEventSchema = z.discriminatedUnion("type", [
   ChatReportedEventSchema,
   ChatReactedEventSchema,
   ChatReactionEventSchema,
+  PassportStampEventSchema,
   ErrorEventSchema,
 ]);
 
@@ -195,6 +209,7 @@ export const SERVER_EVENT_TYPES = [
   "chat.reported",
   "chat.reacted",
   "chat.reaction",
+  "passport.stamp",
   "error",
 ] as const;
 

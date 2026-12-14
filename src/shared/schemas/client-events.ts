@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PassportFlagsSchema } from "../passport";
 import {
   ClientMessageIdSchema,
   MatchIdSchema,
@@ -25,12 +26,14 @@ export const PingEventSchema = z.strictObject({
  * Start waiting for a partner. Allowed in IDLE, or in ENDED after the requeue cooldown. `profile` is the
  * optional top-screen profile (every field optional), handed to the partner. `locale` is the display
  * language: a hint that prefers, never requires, a partner with the same one, and is never passed on.
+ * `passport` carries the POP Passport flags (both default `false`, PASS-02); they apply until the next join.
  */
 export const QueueJoinEventSchema = z.strictObject({
   v: ProtocolVersionSchema,
   type: z.literal("queue.join"),
   profile: ProfileSchema.optional(),
   locale: MatchLocaleSchema.optional(),
+  passport: PassportFlagsSchema.optional(),
 });
 
 /** Stop waiting. Allowed in WAITING. */

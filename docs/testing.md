@@ -23,11 +23,13 @@ visible focus, reduced motion; docs/accessibility.md).
 
 `playwright.config.ts` starts the Vite dev server (`@cloudflare/vite-plugin` runs the Worker and the Durable Object
 in workerd on the same origin) on port 5199 with fixed test values from `tests/e2e/env.ts`: a test-only
-`SESSION_SECRET` and Cloudflare's published "always passes" Turnstile test secret. It never reuses a running
+`SESSION_SECRET` and `PASSPORT_STAMP_SECRET`, and Cloudflare's published "always passes" Turnstile test secret. It
+also turns off Wrangler's real `request.cf` lookup (`CLOUDFLARE_CF_FETCH_ENABLED=false`), so every connection comes
+from the local placeholder country `US` on every machine (`tests/e2e/passport.spec.ts`). It never reuses a running
 `pnpm dev`. No `.dev.vars` is needed, and none may exist while the suite runs: Wrangler reads the Worker's
 variables only from `.dev.vars` when that file exists (the environment is used only without it), so the server
 would sign sessions with another secret than the fixtures. `playwright.config.ts` therefore refuses to start
-while `.dev.vars` exists (or `.env` defines `SESSION_SECRET` / `TURNSTILE_SECRET_KEY`) and says so; move the file
+while `.dev.vars` exists (or `.env` defines `SESSION_SECRET` / `TURNSTILE_SECRET_KEY` / `PASSPORT_STAMP_SECRET`) and says so; move the file
 aside for the run. Traces of failed tests are kept (`test-results/`) and uploaded by CI as an artifact.
 
 **WebKit** (`pnpm test:e2e:webkit`, the `webkit` project in `playwright.config.ts`) runs the same specs in Safari's

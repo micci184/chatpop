@@ -25,7 +25,7 @@ type Key = string;
 
 const T0 = 1_000_000;
 const TIMEOUT = 300_000;
-const LEFT_EXPIRED = { v: 10, type: "queue.left", reason: "expired" };
+const LEFT_EXPIRED = { v: 11, type: "queue.left", reason: "expired" };
 
 function sequentialIds(): () => string {
   let n = 0;
@@ -184,7 +184,7 @@ describe("expiry races", () => {
   it("expiry vs. cancel: cancel first → cancelled, the alarm finds nothing", () => {
     const state = waiting(["a"]);
     const cancelled = ok(cancel(state, "a"));
-    expect(cancelled.send[0]?.event).toEqual({ v: 10, type: "queue.left", reason: "cancelled" });
+    expect(cancelled.send[0]?.event).toEqual({ v: 11, type: "queue.left", reason: "cancelled" });
     expect(expireWaiters(cancelled.state, T0 + TIMEOUT)).toBeNull();
   });
 

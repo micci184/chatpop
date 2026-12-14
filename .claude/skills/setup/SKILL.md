@@ -51,16 +51,17 @@ Dependencies are pinned to exact versions; `--frozen-lockfile` fails instead of 
 ## 3. Create `.dev.vars`
 
 The Worker reads local secrets from `.dev.vars` (git-ignored). Only keys listed in `secrets.required` in
-`wrangler.jsonc` (`SESSION_SECRET`, `TURNSTILE_SECRET_KEY`) are loaded.
+`wrangler.jsonc` (`SESSION_SECRET`, `TURNSTILE_SECRET_KEY`, `PASSPORT_STAMP_SECRET`) are loaded.
 
 ```bash
 test -f .dev.vars || cp .dev.vars.example .dev.vars
 ```
 
 `.dev.vars.example` already sets `TURNSTILE_SECRET_KEY` to Cloudflare's public "always passes" test secret.
-`SESSION_SECRET` is empty on purpose (session endpoints answer 500 until it is set). Unless a valid value
-is already there, generate a random one of at least 32 characters without printing it: the block removes
-any existing `SESSION_SECRET` line (empty, too short or formatted differently, e.g. with spaces around `=`)
+`SESSION_SECRET` is empty on purpose (session endpoints answer 500 until it is set), and so is
+`PASSPORT_STAMP_SECRET` (chat works, but POP Passport issues no stamp until it is set). Unless a valid value
+is already there, generate a random one of at least 32 characters for each without printing it: each block
+removes any existing line for its key (empty, too short or formatted differently, e.g. with spaces around `=`)
 and appends a fresh one, so it also works when the line is missing.
 
 ```bash
@@ -70,23 +71,32 @@ grep -q '^SESSION_SECRET=.\{32,\}$' .dev.vars || {
   printf '\nSESSION_SECRET=%s\n' "$s" >> .dev.vars
   unset s
 }
+grep -q '^PASSPORT_STAMP_SECRET=.\{32,\}$' .dev.vars || {
+  s=$(openssl rand -base64 32)
+  sed -i.bak '/^[[:space:]]*PASSPORT_STAMP_SECRET[[:space:]]*=/d' .dev.vars && rm -f .dev.vars.bak
+  printf '\nPASSPORT_STAMP_SECRET=%s\n' "$s" >> .dev.vars
+  unset s
+}
 ```
 
 Verify without revealing values (each line should print `1`):
 
 ```bash
 grep -c '^SESSION_SECRET=.\{32,\}$' .dev.vars
+grep -c '^PASSPORT_STAMP_SECRET=.\{32,\}$' .dev.vars
 grep -c '^TURNSTILE_SECRET_KEY=.' .dev.vars
 ```
 
-- `SESSION_SECRET` prints `0`: run the block above again (it replaces whatever line is there). If it still
-  prints `0`, check that `openssl rand -base64 32` works, without printing its output into the chat.
-- `SESSION_SECRET` prints `2` or more: there are duplicate lines; run
-  `sed -i.bak '/^[[:space:]]*SESSION_SECRET[[:space:]]*=/d' .dev.vars && rm -f .dev.vars.bak` and then the block.
+- `SESSION_SECRET` or `PASSPORT_STAMP_SECRET` prints `0`: run its block above again (it replaces whatever
+  line is there). If it still prints `0`, check that `openssl rand -base64 32` works, without printing its
+  output into the chat.
+- One of them prints `2` or more: there are duplicate lines; run
+  `sed -i.bak '/^[[:space:]]*SESSION_SECRET[[:space:]]*=/d' .dev.vars && rm -f .dev.vars.bak` (or the same
+  with `PASSPORT_STAMP_SECRET`) and then its block.
 - `TURNSTILE_SECRET_KEY` prints `0`: copy that line from `.dev.vars.example` (it is the public test secret):
   `grep '^TURNSTILE_SECRET_KEY=' .dev.vars.example >> .dev.vars`.
 
-This secret is for local development only. Deployed environments get their own secrets, set outside this
+These secrets are for local development only. Deployed environments get their own secrets, set outside this
 skill with the operator's approval.
 
 ## 4. Start and check the app

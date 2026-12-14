@@ -63,8 +63,9 @@ without printing any value:
 | Finding | Meaning | Severity |
 |---|---|---|
 | `secret-in-vars` | A credential-like name or a required secret is in `vars` (committed, shown in the dashboard) | error |
-| `secret-not-required` | `secrets.required` misses `SESSION_SECRET` or `TURNSTILE_SECRET_KEY` | error |
+| `secret-not-required` | `secrets.required` misses `SESSION_SECRET`, `TURNSTILE_SECRET_KEY` or `PASSPORT_STAMP_SECRET` | error |
 | `emergency-stop-invalid` | `vars.EMERGENCY_STOP` is not exactly `on` / `off` in some scope (vars are not inherited by `env.*`) | error |
+| `passport-stop-invalid` | `vars.PASSPORT_STOP` is set to something other than `on` / `off` in some scope | error |
 | `account-id-committed` | `account_id` is in the committed config | error |
 | `example-has-value` | `.dev.vars.example` holds a value other than Cloudflare's published Turnstile test keys, also in a commented-out `NAME=value` line (a trailing ` # comment` is not a value) | error |
 | `secret-file-tracked` | `.dev.vars`, `.env*`, key files or `.wrangler/` are tracked by git | error |
@@ -118,6 +119,16 @@ generate and pipe it so nobody sees it:
 ```bash
 openssl rand -base64 32 | pnpm wrangler secret put SESSION_SECRET
 ```
+
+For `PASSPORT_STAMP_SECRET` (HMAC key for POP Passport stamps, at least 32 random characters, different from
+`SESSION_SECRET`, used for nothing else), the same way:
+
+```bash
+openssl rand -base64 32 | pnpm wrangler secret put PASSPORT_STAMP_SECRET
+```
+
+Without it chat works but no stamp is issued. Rotating it makes stamps issued before the rotation fail
+verification; rotate it only when it may have been exposed (docs/operations.md).
 
 Rotating `SESSION_SECRET` ends every session; rotate it whenever it may have been exposed. If the Worker does
 not exist yet Wrangler may offer to create it: that is a deploy, so it falls under the same approval and must

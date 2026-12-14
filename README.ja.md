@@ -54,7 +54,9 @@ pnpm install --frozen-lockfile
 cp .dev.vars.example .dev.vars
 ```
 
-`.dev.vars` の `SESSION_SECRET` に 32 文字以上のランダムな値（例: `openssl rand -base64 32` の出力）を設定します。
+`.dev.vars` の `SESSION_SECRET` と `PASSPORT_STAMP_SECRET` に、それぞれ別の 32 文字以上のランダムな値（例:
+`openssl rand -base64 32` の出力）を設定します（`PASSPORT_STAMP_SECRET` がなくてもチャットは動きますが、POP Passport の
+スタンプは発行されません）。
 `.dev.vars` は git の管理対象外で、コミットしてはいけません。`TURNSTILE_SECRET_KEY` には Cloudflare の公開テストキーが
 設定済みで、ローカルでのみ有効です。次に:
 

@@ -9,6 +9,7 @@ The executable form of it lives in `src/shared` and is the source of truth if th
 | `src/shared/protocol/errors.ts` | Which error codes are fatal and the close code that follows each |
 | `src/shared/protocol/codec.ts` | `decodeClientEvent`, `decodeServerEvent`, `encodeEvent`, `utf8ByteLength` |
 | `src/shared/schemas/*` | Zod schemas: identifiers, message text, events, HTTP bodies, enums |
+| `src/shared/passport/index.ts` | POP Passport: the stamp format and the `queue.join` flags (§5 "POP Passport") |
 | `src/shared/types/index.ts` | TypeScript types inferred from the schemas |
 | `src/config/limits.ts` | Every numeric limit (`LIMITS`) |
 
@@ -30,7 +31,7 @@ sequenceDiagram
     W-->>C: 201 {v, sessionExpiresAt} + Set-Cookie (HttpOnly)
     C->>W: GET /api/session  (preflight)
     W-->>C: 200 {v, sessionExpiresAt}
-    C->>W: GET /api/ws?v=10  Upgrade: websocket  (Origin + cookie)
+    C->>W: GET /api/ws?v=11  Upgrade: websocket  (Origin + cookie)
     W->>W: validate Origin, version, session, capacity, stop switch
     W->>D: forward upgrade with the internal sessionId
     D-->>C: 101, then session.ready (state IDLE)
@@ -128,10 +129,10 @@ already updates and a hibernation wake-up rebuilds once from `getWebSockets()`; 
 whose close event has not run yet is not counted. A client shows nothing (not `0`) when the request fails or `at` is
 older than 2 minutes (landing UI: #100).
 
-### `GET /api/ws?v=10` — WebSocket upgrade
+### `GET /api/ws?v=11` — WebSocket upgrade
 
 Clients build the URL with `websocketUrl(location)` (`src/shared/protocol`, `WEBSOCKET_QUERY`): exactly
-`wss://<host>/api/ws?v=10`, never with extra query parameters, which are rejected (`unsupported_version`, below).
+`wss://<host>/api/ws?v=11`, never with extra query parameters, which are rejected (`unsupported_version`, below).
 
 Plain HTTP errors are used only where no legitimate browser client needs to react:
 
@@ -311,6 +312,29 @@ The server keeps the profile only while the connection is `WAITING` (in memory a
 to the partner in `match.found{partner}` and drops it on matching, cancel or expiry. It is never logged or stored. An
 invalid profile makes the whole `queue.join` invalid (`invalid_event`).
 
+### POP Passport (PASS-02)
+
+`queue.join` may carry `passport: { collect?, shareCountry? }` (booleans, both default `false`; `PassportFlagsSchema`
+in `src/shared/passport`). `collect`: this user collects stamps. `shareCountry`: this user lets the partner earn the
+stamp of this user's connection country. They are independent; neither is needed to chat. They apply from this join
+until the next one, so a change (or a withdrawn consent) takes effect from the next `queue.join`. A client never names
+a country: an extra field is `invalid_event`.
+
+The connection country is `request.cf.country` at the upgrade, read by the Worker only while Passport runs and only if
+it is one of the dataset's ISO 3166-1 codes (`isCountryCode`; anything else, `XX`, `T1` or a missing value, is none).
+It is kept with the connection (the attachment) and dropped with it, never logged, stored or sent except inside the
+partner's stamp. It is where the network appears to be, which a VPN or travel changes: not nationality or residence.
+
+Once both sides of a match have each had one `chat.send` relayed, the server decides the stamps of that match, once:
+a side that collects gets `passport.stamp` for its partner's country if the partner shares a valid one. Never after
+`chat.ended`, never twice per match and side, and nothing for a side that does not collect. While Passport is stopped
+(`PASSPORT.enabled` off, or the `PASSPORT_STOP` Worker variable `"on"`; docs/operations.md) the flags are ignored and
+nothing is issued; chat is unchanged either way.
+
+A stamp is `p1.<country>.<issuedAt>.<tag>` (`tag`: HMAC-SHA-256 with the Worker secret `PASSPORT_STAMP_SECRET`,
+base64url): only the format, the country and the issue time, no session, match, partner or Passport identifier. The
+client stores it as it is; only the server can make or verify one.
+
 ### Server → client
 
 | `type` | Payload | Sent when | Client state after |
@@ -328,6 +352,7 @@ invalid profile makes the whole `queue.join` invalid (`invalid_event`).
 | `chat.reported` | `matchId` | report accepted (implies nothing about outcome) | unchanged |
 | `chat.reacted` | `matchId`, `clientReactionId`, `reaction`, `sentAt` | own `chat.react` accepted and relayed (not a delivery receipt); the client draws its own reaction now | unchanged |
 | `chat.reaction` | `matchId`, `reactionId` (UUID v4, server-generated, one per relayed reaction), `reaction`, `sentAt` | partner's reaction; draw each `reactionId` once. None follows `chat.ended` | unchanged |
+| `passport.stamp` | `matchId`, `stamp` | POP Passport: once both sides have sent in this match, to a side that collects, when the partner shares a valid connection country (§5 "POP Passport"). At most one per match and side; none after `chat.ended` | unchanged |
 | `error` | `code`, `fatal`, optional `rejected`, `clientMsgId` (only for `chat.send`), `clientReactionId` (only for `chat.react`), `retryAfterMs` | see §6 | unchanged, or `IDLE` if `fatal` |
 
 Being blocked is reported to the blocked side as `partner_left`, so blocking cannot be detected or retaliated against.
@@ -499,3 +524,4 @@ or on its next frame and must reload.
 | `8` | Timed chat removed again (on hold, [timed-chat.md](timed-chat.md)): `match.found` without `endsAt` / `serverNow`, `chat.ended` without `expired`; the wire is that of `6` under a new number, so tabs of `7` reload. |
 | `9` | Display languages: `queue.join{locale}` also accepts `es`, `fr` and `th` (I18N-03). |
 | `10` | Opening hours: error code `closed` for a `queue.join` outside the daily window, with `retryAfterMs` (HOURS-01). |
+| `11` | POP Passport: `queue.join{passport?: {collect?, shareCountry?}}` and the server event `passport.stamp` (PASS-02, §5 "POP Passport"). |

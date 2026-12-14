@@ -14,7 +14,7 @@ const GOOD_WRANGLER = `{
   // comment with "quotes" and a , before }
   "name": "chatpop", /* block */
   "workers_dev": false,
-  "secrets": { "required": ["SESSION_SECRET", "TURNSTILE_SECRET_KEY",] },
+  "secrets": { "required": ["SESSION_SECRET", "TURNSTILE_SECRET_KEY", "PASSPORT_STAMP_SECRET",] },
   "vars": { "EMERGENCY_STOP": "off" },
 }`;
 
@@ -89,6 +89,22 @@ describe("checkDeployConfig", () => {
     ["not a string", { EMERGENCY_STOP: false }],
   ])("flags an emergency stop that is %s", (_, vars) => {
     expect(ids({ wranglerText: withWrangler({ vars }) })).toContain("emergency-stop-invalid");
+  });
+
+  it.each([
+    ["misspelt", { EMERGENCY_STOP: "off", PASSPORT_STOP: "of" }],
+    ["not a string", { EMERGENCY_STOP: "off", PASSPORT_STOP: true }],
+  ])("flags a Passport stop that is %s", (_, vars) => {
+    expect(ids({ wranglerText: withWrangler({ vars }) })).toContain("passport-stop-invalid");
+  });
+
+  it.each(["on", "off"])("accepts the Passport stop %s, and leaving it unset", (value) => {
+    for (const vars of [
+      { EMERGENCY_STOP: "off", PASSPORT_STOP: value },
+      { EMERGENCY_STOP: "off" },
+    ]) {
+      expect(ids({ wranglerText: withWrangler({ vars }) })).not.toContain("passport-stop-invalid");
+    }
   });
 
   it("requires the emergency stop in every environment, because vars are not inherited", () => {

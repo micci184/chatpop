@@ -99,6 +99,20 @@ deploy approval.
 Not verified locally: the time a configuration deploy takes to reach every location, and the restart dropping
 sockets. Both are drills on the staging environment (§7).
 
+### Stopping POP Passport alone
+
+POP Passport (PASS-02) has its own switch, so a problem with it never needs the emergency stop. The Worker variable
+`PASSPORT_STOP` (`wrangler.jsonc` `vars`, default `"off"`) set to `"on"` stops it: the Worker forwards no connection
+country, the Coordinator ignores the join flags and issues no stamp, and chat goes on unchanged. Any other value also
+stops it (fail closed, logged by category). It is changed like `EMERGENCY_STOP`, with deploy rights and the operator's
+approval, and an ordinary deploy resets it to the committed value. A build can also leave Passport out altogether with
+`PASSPORT.enabled` in `src/config/passport.ts`.
+
+Stamps are signed with the Worker secret `PASSPORT_STAMP_SECRET` (deploy skill, step 4). Without it chat works and no
+stamp is issued (logged once per Coordinator start, category `stamp_secret_misconfigured`). Rotating it makes stamps
+issued before the rotation fail verification once backups exist (PASS-03 accepts the previous key during a rotation);
+rotate it only when it may have been exposed.
+
 ## 2. Load validation
 
 ### What runs where
@@ -253,6 +267,7 @@ What generates billable usage, per chat (from the protocol):
 | POP reaction | — | 1 incoming WebSocket message (2 outgoing), at most 5 per 10 s per session; no storage write, no alarm |
 | Heartbeat | — | none: auto-responded without waking the object |
 | Online count (`GET /api/online`, PRESENCE-01) | 1 per visitor request (answered from the edge cache) | at most 1 request per 30 s per location (cache miss); no timer, no storage |
+| POP Passport stamp (PASS-02) | — | none extra: decided inside the relay of a message (at most two attachment writes per side and match, only when a stamp is possible), signed in memory; no storage write, no alarm, no D1 |
 | Storage | — | a few rows per session (limit state; blocks and reports when used), purged by the alarm |
 
 So usage grows with sessions started and messages sent, not with idle connected time, as long as the Coordinator can

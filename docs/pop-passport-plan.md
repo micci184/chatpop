@@ -1,7 +1,7 @@
 # chatpop POP Passport — design and implementation plan
 
-Status: design approved (PASS-01, #140). Nothing is implemented. The operator decided every question in §13
-on 2026-12-14; #141–#144 follow those decisions. After implementation, `docs/protocol.md`, `docs/architecture.md`,
+Status: design approved (PASS-01, #140). The operator decided every question in §13 on 2026-12-14; #141–#144
+follow those decisions. Implemented: stamp collection (PASS-02, #141). After implementation, `docs/protocol.md`, `docs/architecture.md`,
 `docs/threat-model.md`, `docs/operations.md` and `docs/deployment.md` become the source of truth.
 Plan IDs (PASS-01 …) are not GitHub issue numbers; the mapping is in §14.
 
