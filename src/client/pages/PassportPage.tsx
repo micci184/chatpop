@@ -144,7 +144,12 @@ export function PassportPage({ shareEnvironment }: { shareEnvironment?: ShareEnv
                 key={country}
                 className="relative flex aspect-square min-w-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-control bg-brand p-2 text-on-brand @[20rem]:gap-2"
               >
-                <Flag region={country} locale={locale} className="!h-7 !rounded-[4px] @[20rem]:!h-9" decorative />
+                <Flag
+                  region={country}
+                  locale={locale}
+                  className="!h-7 !rounded-[4px] @[20rem]:!h-9"
+                  decorative
+                />
                 <span className="line-clamp-2 text-center text-[0.8125rem] leading-tight font-bold [overflow-wrap:anywhere] [word-break:auto-phrase]">
                   {regionLabel(country, locale)}
                   {newOnOpen.has(country) && <span className="sr-only">{copy.newLabel}</span>}
