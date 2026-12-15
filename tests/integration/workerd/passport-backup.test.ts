@@ -628,3 +628,131 @@ describe("switches and failures", () => {
     }
   });
 });
+
+// The suite captures console output to audit it; the measurement is printed for docs/operations.md.
+const print = console.info.bind(console);
+
+describe("cost per action (PASS-05)", () => {
+  interface Meter {
+    queries: number;
+    rowsRead: number;
+    rowsWritten: number;
+  }
+
+  /** PASSPORT_DB wrapped to add up D1's own `meta` for every statement (`first` goes through `all`). */
+  function meteredDb(meter: Meter): D1Database {
+    const raw = new WeakMap<object, D1PreparedStatement>();
+    const add = (result: D1Result) => {
+      meter.queries += 1;
+      meter.rowsRead += result.meta.rows_read ?? 0;
+      meter.rowsWritten += result.meta.rows_written ?? 0;
+    };
+    const wrap = (statement: D1PreparedStatement): D1PreparedStatement => {
+      const wrapped = {
+        bind: (...values: unknown[]) => wrap(statement.bind(...values)),
+        run: async () => {
+          const result = await statement.run();
+          add(result);
+          return result;
+        },
+        all: async () => {
+          const result = await statement.all();
+          add(result);
+          return result;
+        },
+        first: async (column?: string) => {
+          const result = await statement.all<Record<string, unknown>>();
+          add(result);
+          const row = result.results[0];
+          if (row === undefined) return null;
+          return column === undefined ? row : (row[column] ?? null);
+        },
+        raw: statement.raw.bind(statement),
+      } as unknown as D1PreparedStatement;
+      raw.set(wrapped, statement);
+      return wrapped;
+    };
+    return {
+      prepare: (query: string) => wrap(DB.prepare(query)),
+      batch: async (statements: D1PreparedStatement[]) => {
+        const results = await DB.batch(statements.map((s) => raw.get(s) ?? s));
+        for (const result of results) add(result);
+        return results;
+      },
+    } as unknown as D1Database;
+  }
+
+  it("reads and writes a few rows per action, measured locally", async () => {
+    const meter: Meter = { queries: 0, rowsRead: 0, rowsWritten: 0 };
+    const metered = bindings({ PASSPORT_DB: meteredDb(meter) });
+    const rows: Record<string, Meter> = {};
+    const measure = async <T>(name: string, action: () => Promise<T>): Promise<T> => {
+      const before = { ...meter };
+      const result = await action();
+      rows[name] = {
+        queries: meter.queries - before.queries,
+        rowsRead: meter.rowsRead - before.rowsRead,
+        rowsWritten: meter.rowsWritten - before.rowsWritten,
+      };
+      return result;
+    };
+    const go = (path: string, options: CallOptions = {}) =>
+      api(path, { ...options, bindings: metered });
+    const stamps = (countries: CountryCode[]) => Promise.all(countries.map((c) => stamp(c)));
+
+    const threeStamps = await stamps(["JP", "FR", "BR"]);
+    const created = await measure("enable", () =>
+      go("", { method: "POST", body: { turnstileToken: turnstileToken(), stamps: threeStamps } }),
+    );
+    expect(created.status).toBe(201);
+    const { phrase } = PassportPhraseResponseSchema.parse(await created.json());
+    const cookie = cookieOf(created) as string;
+
+    expect((await measure("read", () => go("", { cookie }))).status).toBe(200);
+    const oneMore = await stamps(["KR"]);
+    expect(
+      (
+        await measure("mergeNew", () =>
+          go("", { method: "PATCH", cookie, body: { stamps: oneMore } }),
+        )
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await measure("mergeKnown", () =>
+          go("", { method: "PATCH", cookie, body: { stamps: oneMore } }),
+        )
+      ).status,
+    ).toBe(200);
+    const restored = await measure("restore", () =>
+      go("/restore", {
+        method: "POST",
+        body: { turnstileToken: turnstileToken(), phrase, stamps: [] },
+      }),
+    );
+    expect(restored.status).toBe(200);
+    const second = cookieOf(restored) as string;
+    const reissued = await measure("reissue", () =>
+      go("/recovery", { method: "POST", cookie: second }),
+    );
+    expect(reissued.status).toBe(200);
+    const newPhrase = PassportPhraseResponseSchema.parse(await reissued.json()).phrase;
+    const third = cookieOf(await restore(newPhrase)) as string;
+    expect(
+      (await measure("signOut", () => go("/session", { method: "DELETE", cookie: third }))).status,
+    ).toBe(204);
+    const fourth = cookieOf(await restore(newPhrase)) as string;
+    expect(
+      (await measure("delete", () => go("", { method: "DELETE", cookie: fourth }))).status,
+    ).toBe(204);
+
+    print(`[PASS-05] D1 per action: ${JSON.stringify(rows)}`);
+    // Plan §12 assumes a handful of rows per action; the purge on create and restore is bounded by purgeBatch.
+    for (const [name, counts] of Object.entries(rows)) {
+      expect(counts.queries, name).toBeLessThanOrEqual(8);
+      expect(counts.rowsWritten, name).toBeLessThanOrEqual(10);
+      expect(counts.rowsRead, name).toBeLessThanOrEqual(20 + 2 * PASSPORT.backup.purgeBatch);
+    }
+    expect(rows.mergeKnown?.rowsWritten).toBe(0);
+  });
+});

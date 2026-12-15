@@ -368,7 +368,8 @@ through a primary key or unique index. Over the Free daily limits D1 returns err
 pauses; chat is unaffected).
 
 Rough usage per action: create about 6 rows written; a new stamp or nickname change 1 row written and about
-3 read; opening the Passport screen about 2 read and no write; a stored Passport about 1 KB with indexes.
+3 read (measured in #144: 9 written on create with the indexes, and a dozen or more read per upload, growing with
+the collected countries; docs/operations.md §5); opening the Passport screen about 2 read and no write; a stored Passport about 1 KB with indexes.
 
 | Early-stage scenario | D1 writes / day | D1 reads / day | Storage | Extra Worker requests / day |
 |---|---|---|---|---|
@@ -406,6 +407,53 @@ usage notifications are set with #34.
 backup stores, where (Cloudflare D1) and for how long; the Passport cookie and the LocalStorage key; deletion and
 the Time Travel window; that the phrase cannot be recovered; removal of any wording that no personal information
 is held or that location is never derived from the connection.
+
+## 15. Verification (PASS-05, #144, 2026-12-15)
+
+Evidence for every item of #144, all run locally (`pnpm test`, `pnpm test:e2e`, `pnpm test:e2e:webkit`); nothing
+was measured or tested on a deployed environment (operator, #32 / #34). Test files: `I` =
+`tests/integration/workerd/passport.test.ts`, `B` = `tests/integration/workerd/passport-backup.test.ts`, `U` =
+`tests/unit/passport.test.ts` and `tests/unit/passport-backup.test.ts`, `C` = `tests/unit/client/passport-*.test.ts*`,
+`E` = `tests/e2e/passport*.spec.ts`, `A` = `tests/e2e/a11y.spec.ts`.
+
+| Area | Item | Evidence |
+|---|---|---|
+| Functional | Award rule (collect × share, after both sent, once per match, not after the end) | I "stamp award" (the matrix, "issues at most one stamp per match and side", "sends no stamp once the chat has ended"); E (two browsers) |
+| | Consent on / off / withdrawal, per join | I "applies consent per join"; C store "keeps the settings independent and sends only those that are on"; E "switches on /passport, a new-stamp notice in the chat, …" |
+| | Duplicates | I "at most one stamp per match"; C "stores a new stamp once … ignores duplicates"; B "merges stamps idempotently" |
+| | Unknown countries | I "connection country at the upgrade" (missing, `XX`, `T1`, malformed header); U "never signs a country outside the dataset" |
+| | Nickname | B "sets / clears the nickname by last write"; C (settings: validation, saved, restored nickname wins) |
+| | Share | C (share dialog: Web Share with files, save image and copy link fallback, image description); A (share dialog in every language); the image holds the title, count, flags, logo, share line and host only (`shareImage.ts`) |
+| Security | IDOR | B "reads and merges with the cookie only; nothing without it or with another device's"; U "accept only known fields and never a Passport id" |
+| | CSRF | B "refuses GET when the browser says it is cross-site …", "refuses a failed human check, a cross-site request, a non-JSON or oversized body" |
+| | Replay | B "merges stamps idempotently", "delete removes the backup and every credential; a stale device cannot bring it back" |
+| | Forged or edited stamps and LocalStorage | U "refuses tampered, foreign and malformed stamps", "refuses a non-canonical tag spelling"; B (a foreign-key stamp is left out of a merge); C "drops stamps under the wrong country, malformed stamps …" |
+| | Credential handling | U "generates a 256-bit sync token … stores only SHA-256 hashes", "uses its own __Host- cookie"; C "the phrase is returned once and stored nowhere"; restore input has autocomplete and spellcheck off |
+| | Restore abuse limits | B "answers every wrong phrase the same way and writes nothing", "keeps at most maxDevices signed-in devices"; Turnstile on create and restore |
+| | Log audit | `tests/unit/log-audit.test.ts`; B "logs nothing that identifies a backup, a credential or a nickname" |
+| | Secrets in URLs or images | No credential in any URL (routes take none); the share image and link carry no id, phrase or token (C, `shareImage.ts`) |
+| | `security-review` skill | Run on this branch: no high-severity finding; residual risks recorded in `docs/threat-model.md`; anything exploitable would be reported privately (`SECURITY.md`) |
+| Sync | Two devices | B "loses no stamp when two devices merge at the same time" |
+| | Offline changes | C "uploads a new stamp or nickname, and keeps the queue across a failure and a reload", "shares one request between concurrent syncs …" |
+| | Restore, reissue | B "restore (POST /api/passport/restore)", "reissue invalidates the old phrase and every other device"; E (back up and restore across browser contexts) |
+| | Delete then stale device | B "delete removes the backup …; a stale device cannot bring it back"; C "never re-creates it when the server no longer knows the device" |
+| | Device reset | C (settings: reset signs out first when the backup is on, then empties the device) |
+| | Expired credential | B "renews a token past half its lifetime, and refuses an expired one" |
+| Resilience | D1 or the Passport API failing | B "answers 503 when D1 fails or the stamp key is missing"; chat never calls the API (U "is never read on the chat path") |
+| | Passport switched off | B "answers 503 without touching D1 while Passport or the service is stopped"; I "ignores the flags and issues nothing while Passport is stopped" |
+| | Missing stamp key | I "issues nothing without a usable stamp key, logs the category once, and chat goes on" |
+| | Hibernation | I "keeps the decision across hibernation: no stamp is lost or issued twice" |
+| Regression | Full suite, WebKit E2E | `pnpm test`, `pnpm test:e2e`, `pnpm test:e2e:webkit` green on the PR's commit |
+| | Chat cost | `tests/integration/workerd/cost.test.ts` (unchanged); I "cost and storage on the chat path": an awarded stamp adds no storage or alarm write, and nothing Passport-related stays in Coordinator storage |
+| Privacy | Never-stored list | I (no country, stamp or match id in Coordinator storage after a chat); B "stores only the verified countries and the nickname"; D1 schema (`migrations/passport/0001_passport.sql`) has no column for anything on the list; log audits above |
+| Accessibility | Keyboard, reduced motion, 320 px, every display language | `docs/accessibility.md` "POP Passport check" (axe in component tests and A in Chromium and WebKit) |
+| Cost | Rows read / written and requests per action | B "cost per action"; numbers in `docs/operations.md` §5, compared with §12 |
+| Documentation | This plan, threat model, operations, README, legal drafts and `docs/legal-review.md` | Updated in #144; `protocol.md`, `architecture.md`, `deployment.md` and `testing.md` already describe Passport (PASS-02 to PASS-04) and were checked against the code |
+
+**Not verified, and not counted as done:** VoiceOver, TalkBack and NVDA; the Web Share sheet on real iOS and
+Android devices; the clipboard on iOS Safari; translations other than Japanese (native-speaker review); real
+Cloudflare behaviour (`request.cf.country` values, D1 latency, limits and billing, Time Travel), which needs a
+deployed environment (operator); legal review of the policy texts (#31).
 
 ## 14. Issues, dependencies and order
 

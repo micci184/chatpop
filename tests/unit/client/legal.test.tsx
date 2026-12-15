@@ -6,6 +6,9 @@ import legalReview from "../../../docs/legal-review.md?raw";
 import {
   CONTACT_PAGE,
   LEGAL_DOCUMENTS,
+  PASSPORT_COOKIE,
+  PASSPORT_RETENTION_TEXT,
+  PASSPORT_TOKEN_TTL_TEXT,
   PRIVACY,
   REPORT_TTL_TEXT,
   SESSION_COOKIE,
@@ -24,6 +27,8 @@ import { REPORT_REASON_LABELS } from "../../../src/client/features/safety/copy";
 import { LocaleProvider } from "../../../src/client/i18n/locale";
 import { DRAFT_NOTICE, LEGAL_CHROME_COPY, LegalPage } from "../../../src/client/pages/LegalPage";
 import { LIMITS } from "../../../src/config/limits";
+import { PASSPORT } from "../../../src/config/passport";
+import { PASSPORT_COOKIE_NAME } from "../../../src/server/passport/cookie";
 import { SESSION_COOKIE_NAME } from "../../../src/server/session/cookie";
 
 afterEach(cleanup);
@@ -146,6 +151,28 @@ describe("facts match the code", () => {
     expect(SESSION_TTL_TEXT).toBe("24時間");
     expect(privacy).toContain(SESSION_COOKIE);
     expect(privacy).toContain(`Cookieは${SESSION_TTL_TEXT}で無効`);
+  });
+
+  it("describes POP Passport: connection country, consent, backup, its cookie, retention, deletion and Time Travel (PASS-05)", () => {
+    expect(PASSPORT_COOKIE).toBe(PASSPORT_COOKIE_NAME);
+    expect(PASSPORT_TOKEN_TTL_TEXT).toBe(formatDuration(PASSPORT.backup.syncTokenTtlMs));
+    expect(PASSPORT_RETENTION_TEXT).toBe(formatDuration(PASSPORT.backup.retentionMs));
+    expect(privacy).toContain(PASSPORT_COOKIE);
+    expect(privacy).toContain(`Cookieは${PASSPORT_TOKEN_TTL_TEXT}で無効`);
+    expect(privacy).toContain(`最大${PASSPORT.backup.maxDevices}台`);
+    expect(privacy).toContain(`${PASSPORT_RETENTION_TEXT}使われなかったときに自動削除`);
+    expect(privacy).toContain("接続元の国・地域（POP Passport）");
+    expect(privacy).toContain("相手はあなたの接続元の国・地域を知ることになります");
+    expect(privacy).toContain("初期設定はオフ");
+    expect(privacy).toContain("Time Travel");
+    expect(privacy).toContain("D1");
+    expect(terms).toContain("POP Passport");
+    expect(terms).toContain("金銭的な価値はなく");
+    // A nickname may hold a real name: the drafts never claim that no personal information is held.
+    expect(privacy).toContain("個人を特定できる情報になることがあります");
+    for (const text of [privacy, terms]) {
+      expect(text).not.toMatch(/個人情報を(一切)?(保存|保持|収集|取得)(し|せ)ません/);
+    }
   });
 
   it("states the report retention, block cap and every report reason", () => {

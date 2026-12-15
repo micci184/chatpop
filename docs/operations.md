@@ -291,7 +291,7 @@ What generates billable usage, per chat (from the protocol):
 | Heartbeat | — | none: auto-responded without waking the object |
 | Online count (`GET /api/online`, PRESENCE-01) | 1 per visitor request (answered from the edge cache) | at most 1 request per 30 s per location (cache miss); no timer, no storage |
 | POP Passport stamp (PASS-02) | — | none extra: decided inside the relay of a message (at most two attachment writes per side and match, only when a stamp is possible), signed in memory; no storage write, no alarm, no D1 |
-| POP Passport backup (PASS-03, opt-in) | 1 per backup request: on, restore, each upload of a new stamp or nickname, each Passport screen visit | none; D1 instead: an upload reads 2 rows and writes 1 row only when something changed (a repeat writes nothing); create / restore also run a bounded purge |
+| POP Passport backup (PASS-03, opt-in) | 1 per backup request: on, restore, each upload of a new stamp or nickname, each Passport screen visit | none; D1 instead: an upload writes 1 row only when something changed (a repeat writes nothing) and reads a few rows per collected country; create / restore also run a bounded purge (measured below) |
 | Storage | — | a few rows per session (limit state; blocks and reports when used), purged by the alarm |
 
 So usage grows with sessions started and messages sent, not with idle connected time, as long as the Coordinator can
@@ -316,6 +316,29 @@ Relaying never touches storage or the alarm; the single alarm is re-armed only w
 match, end of the last connection). The test fails if a message or reaction ever writes storage or the alarm.
 `GET /api/online` asks the Coordinator at most once per cache window however many visitors ask
 (`tests/integration/workerd/online.test.ts`); the edge cache hit rate itself only exists on Cloudflare (§7).
+
+**POP Passport, measured locally (PASS-05, #144, 2026-12-15).** With both switches on for both sides, a chat that
+awards two stamps adds no storage write and no alarm write to the relay (`tests/integration/workerd/passport.test.ts`
+"cost and storage on the chat path"). The backup API's D1 usage per action, from D1's own `meta`, printed as
+`[PASS-05]` by `tests/integration/workerd/passport-backup.test.ts` "cost per action" (a backup of 3–4 countries; the
+local database also holds the other tests' rows):
+
+| Action | Queries | Rows read | Rows written |
+|---|---|---|---|
+| Turn backup on (3 stamps; includes the purge step) | 5 | 12 | 9 |
+| Open the Passport screen (read) | 2 | 2 | 0 |
+| Upload a new stamp | 3 | 19 | 1 |
+| Upload a known stamp (nothing changes) | 3 | 13 | 0 |
+| Restore on a new device (includes the purge step) | 7 | 19 | 6 |
+| Reissue the phrase | 4 | 6 | 4 |
+| Disconnect this device | 2 | 2 | 1 |
+| Delete the backup | 3 | 7 | 4 |
+
+Writes match the plan's estimate (§12: about 6 on create, 1 per change). Reads of an upload are higher than the
+plan's "about 3" because D1 counts each element the JSON merge walks as a row read, so they grow with the number of
+collected countries (at most 249). At 50 reads per upload, the plan's 10,000-user scenario (about 10,000 backup
+requests a day) reads about 500,000 rows a day, 10% of the Free daily allowance. The test fails if an action exceeds 8 queries or 10 written rows, or if a
+repeated upload writes anything. Usage on Cloudflare itself is measured by the operator (§7).
 
 ## 6. Running the checks
 

@@ -61,6 +61,14 @@ Vulnerabilities are reported privately (SECURITY.md / GitHub Private Vulnerabili
 
 ## Residual risks (accepted)
 
+- **POP Passport (PASS-05, #144).** A partner who collects learns the connection country of someone who chose to
+  share it (country only, after both sent, never which person it was afterwards); stamps are bearer tokens and can be
+  copied between devices by their holder; the backup id is a lasting identifier and a nickname may hold a real
+  name, so the policies never claim that no personal information is held; deleted backups stay restorable by the
+  operator for the D1 Time Travel window; unused backups are purged lazily (on later creates and restores), so
+  deletion after the retention period can be late; the recovery phrase is the only key, so a lost phrase cannot be
+  recovered and a leaked one gives full access until it is reissued. Restore attempts are bounded by Turnstile and
+  a 130-bit phrase rather than a per-client rate limit.
 - Blocking is tied to anonymous sessions; clearing cookies or a new Turnstile pass evades it.
 - Infrastructure providers may process IP addresses; chatpop does not claim absolute anonymity or end-to-end encryption.
 - A user can copy or screenshot a conversation; "not stored" refers to chatpop's servers only.

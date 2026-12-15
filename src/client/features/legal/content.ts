@@ -1,5 +1,6 @@
 import { BRANDING } from "../../../config/branding";
 import { LIMITS } from "../../../config/limits";
+import { PASSPORT } from "../../../config/passport";
 import { REPORT_REASON_LABELS, REPORT_REASONS } from "../safety/copy";
 import { type LegalDocument, operatorTodo, p, ul } from "./document";
 import { formatDuration } from "./duration";
@@ -16,8 +17,14 @@ import { formatDuration } from "./duration";
 export const SESSION_TTL_TEXT = formatDuration(LIMITS.sessionTtlMs);
 /** Report retention (`LIMITS.reportTtlMs`), written exactly, e.g. "30日". */
 export const REPORT_TTL_TEXT = formatDuration(LIMITS.reportTtlMs);
-/** The only cookie the service sets (src/server/session/cookie.ts; checked by tests/unit/client/legal.test.tsx). */
+/** The chat session cookie (src/server/session/cookie.ts; checked by tests/unit/client/legal.test.tsx). */
 export const SESSION_COOKIE = "__Host-chatpop_session";
+/** The POP Passport backup's cookie, set only once a backup is on (src/server/passport/cookie.ts). */
+export const PASSPORT_COOKIE = "__Host-chatpop_passport";
+/** Sync credential lifetime (`PASSPORT.backup.syncTokenTtlMs`), e.g. "180日". */
+export const PASSPORT_TOKEN_TTL_TEXT = formatDuration(PASSPORT.backup.syncTokenTtlMs);
+/** A backup unused this long is deleted (`PASSPORT.backup.retentionMs`), e.g. "730日". */
+export const PASSPORT_RETENTION_TEXT = formatDuration(PASSPORT.backup.retentionMs);
 
 const name = BRANDING.name;
 
@@ -139,8 +146,32 @@ export const TERMS: LegalDocument = {
       ],
     },
     {
+      id: "passport",
+      heading: "7. POP Passport",
+      blocks: [
+        p(
+          "POP Passport は、会話した相手の接続元の国・地域のスタンプを集める任意の機能です。「スタンプを集める」と「自分の接続元の国を相手に提供する」は、どちらも初期設定はオフで、オフのままでも会話できます。",
+        ),
+        p(
+          "スタンプは記念のためのもので、金銭的な価値はなく、換金・交換・順位づけはできません。",
+          "接続元の国・地域は、接続に使っているネットワークから判定したもので、VPNや旅行中は実際と違うことがあり、相手の国籍や住んでいる場所を示すものではありません。",
+        ),
+        p(
+          "スタンプはお使いのブラウザに保存されるため、ブラウザのデータを消すと失われます。任意のバックアップをオンにすると、表示される復活の呪文で別の端末に引き継げます。",
+          "復活の呪文は再表示できず、運営者も知ることができないため、なくした場合は引き継げません。復活の呪文は他人に教えないでください。他人の呪文を使ってはいけません。",
+        ),
+        p(
+          "運営者は、障害や不正な利用への対応のため、POP Passport だけを停止することがあります。POP Passport を終了するときは、バックアップを削除します。",
+          operatorTodo(
+            "passport-termination",
+            "POP Passport を終了するときの告知の方法と時期、バックアップを削除するまでの期間",
+          ),
+        ),
+      ],
+    },
+    {
       id: "suspension",
-      heading: "7. サービスの停止・変更・終了",
+      heading: "8. サービスの停止・変更・終了",
       blocks: [
         p(
           "運営者は、障害、保守、利用の急増、不正な利用への対応などのため、予告なく本サービスの全部または一部を停止することがあります。",
@@ -154,7 +185,7 @@ export const TERMS: LegalDocument = {
     },
     {
       id: "liability",
-      heading: "8. 免責",
+      heading: "9. 免責",
       blocks: [
         p(
           operatorTodo(
@@ -166,7 +197,7 @@ export const TERMS: LegalDocument = {
     },
     {
       id: "changes",
-      heading: "9. 本規約の変更",
+      heading: "10. 本規約の変更",
       blocks: [
         p(
           "運営者は、本規約を変更することがあります。変更後の本規約は、このページに掲載した時点から適用します。",
@@ -179,12 +210,12 @@ export const TERMS: LegalDocument = {
     },
     {
       id: "law",
-      heading: "10. 準拠法・管轄",
+      heading: "11. 準拠法・管轄",
       blocks: [p(operatorTodo("governing-law", "準拠法と管轄裁判所"))],
     },
     {
       id: "contact",
-      heading: "11. お問い合わせ",
+      heading: "12. お問い合わせ",
       blocks: [p("本規約についてのお問い合わせは、お問い合わせページの窓口までお寄せください。")],
     },
   ],
@@ -212,9 +243,13 @@ export const PRIVACY: LegalDocument = {
           ["メールアドレス、電話番号、本名、性別: 入力欄がなく、受け取りません。"],
           [
             "任意のプロフィール（ニックネーム、年代、国・地域、都道府県・州など）: 自己申告のものだけを使い、位置情報やIPアドレスから推測しません。相手を探している間だけサーバーのメモリ上に置き、マッチした相手に渡したら破棄します。保存もログへの記録もしません。",
+            "（POP Passport の接続元の国・地域はこれとは別のもので、下記「2. 扱う情報と利用目的」のとおり、オンにした場合だけ扱います。）",
           ],
           [
             "IPアドレスやブラウザの種類（ユーザーエージェント）: 本サービスのプログラムは保存もログへの記録もしません。ただし、下記「4. 外部のサービス」のとおり、インフラ事業者が処理することがあります。",
+          ],
+          [
+            "POP Passport のスタンプをどの会話・どの相手から受け取ったか: 記録しません。スタンプには国・地域と発行日時だけが含まれ、会話や相手、匿名セッションを示す情報は含みません。",
           ],
         ),
       ],
@@ -246,6 +281,22 @@ export const PRIVACY: LegalDocument = {
             `1つのセッションにつき最大${LIMITS.blockMaxPerSession}件で、それを超えると、そのセッションのいちばん古いブロックと置き換えます。`,
           ],
           [
+            "POP Passport（端末内）: 「スタンプを集める」をオンにした場合、集めたスタンプ（国・地域のコード、発行日時、改ざん防止の署名）、Passport 用のニックネーム（任意）、スイッチの設定を、お使いのブラウザ（localStorage）に保存します。",
+            "バックアップをオンにしない限り、これらをサーバーに送りません。",
+          ],
+          [
+            "接続元の国・地域（POP Passport）: 「自分の接続元の国を相手に提供する」をオンにした場合だけ、接続に使っているネットワークからインフラ事業者が判定した国・地域を、接続しているあいだだけサーバーのメモリ上に置きます。",
+            "会話の相手が「スタンプを集める」をオンにしていて、双方が1回以上メッセージを送ったときに、その国・地域のスタンプを相手に渡します。これにより、相手はあなたの接続元の国・地域を知ることになります。市区町村や位置情報は扱いません。",
+            "保存もログへの記録もしません。初期設定はオフで、オフにすると次に相手を探すときから渡しません。",
+          ],
+          [
+            "POP Passport のバックアップ（任意）: オンにした場合だけ、ランダムな内部ID、集めた国・地域の一覧、Passport 用のニックネーム（設定した場合）、作成・更新・最後に使われた日時、",
+            "復活の呪文と端末ごとの同期用の値のハッシュ（元の値は保存しません）、同期用の値の有効期限を、サーバーのデータベースに保存します。",
+            `バックアップをオンにした端末や引き継いだ端末には、同期用の値を含むCookie（${PASSPORT_COOKIE}）を保存します。Cookieは${PASSPORT_TOKEN_TTL_TEXT}で無効になり（使っているあいだは延長されます）、1つのバックアップにつき最大${PASSPORT.backup.maxDevices}台までです。`,
+            "目的は、別の端末への引き継ぎと、端末どうしのスタンプの同期です。バックアップは、チャットの匿名セッション、会話、相手、IPアドレスとは結びつけません。",
+            "ニックネームに本名などを入れると、個人を特定できる情報になることがあります。",
+          ],
+          [
             `通報の記録: 通報が送信されたときだけ、通報の理由（${REPORT_REASONS.map((reason) => REPORT_REASON_LABELS[reason]).join("、")}のいずれか）、`,
             `どの会話についての通報か（会話の内部ID）、通報した側とされた側の内部ID、通報の日時と削除予定の日時、通報ごとにランダムに作る管理用のIDを保存し、${REPORT_TTL_TEXT}後に自動削除します。`,
             "会話の本文、自由記述、IPアドレスは含みません。保存件数には上限があり、上限に達すると古いものから置き換えます。",
@@ -266,6 +317,9 @@ export const PRIVACY: LegalDocument = {
           "通報とブロックの記録を見ることができるのは、本サービスを運用するインフラ（Cloudflare）の運営者のアカウントで権限を持つ者だけです。",
           "本サービスには、これらの記録を表示する画面やAPIはありません。",
         ),
+        p(
+          "POP Passport のバックアップも、同じ権限を持つ者だけがデータベースで見ることができます。本サービスの画面とAPIでは、同期用のCookieか復活の呪文を持つ端末だけが、そのバックアップを読み書き・削除できます。",
+        ),
         p(operatorTodo("access-holders", "記録を閲覧する担当者の範囲と管理方法")),
       ],
     },
@@ -279,7 +333,7 @@ export const PRIVACY: LegalDocument = {
         ),
         ul(
           [
-            "Cloudflare Workers / Durable Objects（サーバーとデータの保管）: 通信はCloudflareのネットワークを経由するため、IPアドレスなどの接続情報がCloudflareで処理されます。",
+            "Cloudflare Workers / Durable Objects / D1（サーバーとデータの保管。D1 は POP Passport のバックアップにだけ使います）: 通信はCloudflareのネットワークを経由するため、IPアドレスなどの接続情報がCloudflareで処理されます。",
             "本サービスでは、障害対応のためにインフラのログ機能を有効にしています。このログにはアクセス日時、URL、IPアドレスなどのリクエスト情報が含まれることがあります。",
             operatorTodo(
               "platform-logs",
@@ -287,7 +341,7 @@ export const PRIVACY: LegalDocument = {
             ),
           ],
           [
-            "Cloudflare Turnstile（ロボットでないことの確認）: 「はじめる」を押したときに、Cloudflareの確認用スクリプトがブラウザで動作し、確認に必要な情報（ブラウザの情報など）がCloudflareに送られます。",
+            "Cloudflare Turnstile（ロボットでないことの確認）: 「はじめる」を押したとき、POP Passport のバックアップをオンにするときと引き継ぐときに、Cloudflareの確認用スクリプトがブラウザで動作し、確認に必要な情報（ブラウザの情報など）がCloudflareに送られます。",
             "本サービスのサーバーは確認結果だけをCloudflareに問い合わせ、その際に利用者のIPアドレスは送りません。",
           ],
         ),
@@ -336,8 +390,25 @@ export const PRIVACY: LegalDocument = {
           ],
           ["ブロックの記録: ブロックした側のセッションの有効期限に自動削除します。"],
           [`通報の記録: ${REPORT_TTL_TEXT}後に自動削除します。`],
+          [
+            "POP Passport（端末内）: 設定画面の「この端末の Passport をリセット」か、ブラウザのデータの削除で消えます。",
+          ],
+          [
+            `POP Passport のバックアップ: 利用者が設定画面で削除するまで、または${PASSPORT_RETENTION_TEXT}使われなかったときに自動削除します。削除すると、すべての端末の同期用の値も無効になります。`,
+            "自動削除の処理は、バックアップがオンにされたときや引き継がれたときにまとめて行うため、期間を過ぎてから少し遅れることがあります。",
+            `同期用のCookieは${PASSPORT_TOKEN_TTL_TEXT}で無効になり、「この端末をバックアップから外す」でもすぐに無効にできます。`,
+          ],
         ),
         p(
+          "POP Passport のバックアップのデータベースは、障害からの復旧のため、過去の時点の状態に戻せる仕組み（Time Travel）を常に備えています。",
+          "このため、削除したバックアップも、その期間のあいだは運営者が復元できる状態で残ります。運営者は障害からの復旧のためにだけ使います。",
+          operatorTodo(
+            "time-travel-window",
+            "利用するプランに応じた Time Travel の期間（Workers Free は7日間、Workers Paid は30日間）の記載",
+          ),
+        ),
+        p(
+          "POP Passport のバックアップは、利用者が設定画面からいつでも削除できます。",
           "内部IDはどの利用者のものかを運営者が知る手段がないため、利用者からの申し出によって特定の記録を探して開示・削除することは、通常はできません。",
           operatorTodo(
             "data-requests",
@@ -366,6 +437,7 @@ export const PRIVACY: LegalDocument = {
         p(
           "運営者は、保存する情報を最小限にし、自動削除し、記録へのアクセスをインフラのアカウントの権限で制限しています。",
           "セッションのCookieは署名で改ざんを防ぎ、ブラウザのスクリプトからは読めない設定（HttpOnly）にしています。",
+          "POP Passport の復活の呪文と同期用の値は、ハッシュにしてから保存し、元の値はサーバーに残しません。同期用のCookieもブラウザのスクリプトからは読めない設定にしています。",
         ),
       ],
     },

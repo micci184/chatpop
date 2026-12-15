@@ -23,6 +23,7 @@ WebSocket Hibernation を使う SQLite バックエンドの Durable Object、�
 - トップ画面にオンライン人数を表示します（合計のみで、個人ごとの情報は出しません）。
 - 開く時間を毎日の時間帯に絞れます（既定は常時開放）。時間外は新しい相手探しを受け付けず、トップ画面に開く時刻を表示します。
 - テキストチャット、入力中表示、チャット終了、再検索、相手の退出通知。
+- POP Passport（任意、初期設定はオフ）: 話した相手が提供を選んだときに、その接続元の国のスタンプを集められます。スタンプは端末に保存し、任意の復活の呪文つきバックアップで別の端末に引き継げます。シェア画像はブラウザ内で作ります。
 - POP Reactions: ワンタップの5種類のリアクション（Good・Heart・Laugh・Celebrate・POP）。両方の画面で短く浮かび上がります。セッションごとに回数を制限し、保存せず、受信表示はオフにでき、Reduced Motion では短いフェードになります。
 - ブロック（同じ相手とは再びマッチしない）と通報（運営者向けの、明示的で期限付きの記録）。
 - 匿名セッション: アカウントなし。任意のニックネーム・年代・国や地域（検索でき、国旗つき）・都道府県や州などは相手に表示され、保存しません。マッチングはランダムで、表示言語が同じ相手を少しだけ優先します（それで待つのは最大10秒）。セッション開始ごとに Cloudflare Turnstile で確認します。
@@ -36,6 +37,8 @@ WebSocket Hibernation を使う SQLite バックエンドの Durable Object、�
 - **絶対的な匿名性やエンドツーエンド暗号化（E2EE）は保証しません。** 通信は HTTPS / WSS で行われ、メッセージはサーバーの
   メモリ上で平文のまま中継されます。IP アドレスなどの接続情報はインフラ事業者（Cloudflare）が処理し、基盤側のリクエスト
   ログはアプリケーションの管理外です。
+- **Passport の国はおおよそです。** 相手のネットワーク接続の国で（VPN や旅行で変わります）、国籍や住んでいる場所ではなく、
+  スタンプに価値はありません。
 - **ブロックは匿名セッション単位です。** Cookie を消して新しいセッションを始めた相手は識別できません。
 - **通報は記録であり、判定ではありません。** 通報には理由と仮名のセッション ID だけを期限付きで運営者向けに残します。何かを
   証明するものではなく、メッセージ本文は含みません。
@@ -111,6 +114,7 @@ CI はすべてのプルリクエストでこれらを実行します。各テ�
 | 表示言語と翻訳 | [docs/i18n.md](docs/i18n.md) |
 | 国・地域のデータ | [docs/geo-data.md](docs/geo-data.md) |
 | 機能の計画: プロフィール・地域・言語・オンライン人数・次の相手、POP Reactions（日本語） | [docs/feature-expansion-plan.md](docs/feature-expansion-plan.md)、[docs/pop-reactions-plan.md](docs/pop-reactions-plan.md) |
+| POP Passport の計画・決定事項・検証 | [docs/pop-passport-plan.md](docs/pop-passport-plan.md) |
 | 時間制限つきチャット（保留中、初回リリースには含めない） | [docs/timed-chat.md](docs/timed-chat.md) |
 | 依存関係と固定の理由 | [docs/dependencies.md](docs/dependencies.md) |
 | サードパーティのライセンス | [docs/licenses.md](docs/licenses.md) |

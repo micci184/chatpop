@@ -150,6 +150,10 @@ target; conformance is not claimed.
 Not verified, and not counted as done: VoiceOver, TalkBack and NVDA; the Web Share sheet on real iOS and Android
 devices (Chromium on a desktop takes the fallback); copying with the clipboard on iOS Safari.
 
+Re-run for the POP Passport validation (PASS-05, #144, 2026-12-15): the same automated checks in Chromium and WebKit
+(`pnpm test:e2e`, `pnpm test:e2e:webkit`) and the component axe tests, with no change needed; the screen-reader
+pass is still open and stays listed above.
+
 ## Checklist
 
 ### Layout (plan §8.3)

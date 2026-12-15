@@ -43,6 +43,7 @@ every page that uses it.
 | `liability` | terms | Scope of the operator's liability and disclaimers (relation to the Consumer Contract Act and other laws) |
 | `terms-change-procedure` | terms | How changes to the terms are announced and when they take effect |
 | `governing-law` | terms | Governing law and competent court |
+| `passport-termination` | terms | How and when the end of POP Passport is announced, and how long backups are kept before they are deleted |
 | `access-holders` | privacy | Who may read reports and blocks (Cloudflare account members with Durable Object access), and how access is managed |
 | `platform-logs` | privacy | Which request fields Workers observability (enabled in `wrangler.jsonc`) records and for how long; whether to keep it on (also I-32 / I-34) |
 | `third-party-links` | privacy | Check the referenced Cloudflare policies and that the links are current |
@@ -50,6 +51,7 @@ every page that uses it.
 | `telecom-business-act` | privacy | Result of the administrative check on the Telecommunications Business Act and other laws, and any notification or statement required |
 | `data-requests` | privacy | Policy and channel for disclosure / correction / deletion requests (including whether the act applies to the data held) |
 | `minors-protection` | privacy | Measures to protect minors, consistent with `age-policy` |
+| `time-travel-window` | privacy | The D1 Time Travel window of the plan in use (Workers Free 7 days, Workers Paid 30 days), during which deleted POP Passport backups can still be restored by the operator |
 | `privacy-change-procedure` | privacy | How changes to the privacy policy are announced |
 | `contact-channel` | contact | The contact channel (address or form). Not a personal address in this repository |
 | `contact-response` | contact | Whether and when inquiries are answered; how long inquiries are kept |
@@ -94,6 +96,15 @@ any required procedure. Claude Code does not and cannot conclude this. Record on
 | The service can be stopped without notice; ongoing chats end | operations.md §1 (emergency stop) |
 | Blocking is per anonymous session and can be evaded | threat-model.md residual risks, plan §7.2 |
 | Reports are not verified, and outcomes are not reported back to the reporter | architecture.md "Blocks and reports", report dialog copy |
+| POP Passport is optional; both switches are off by default and chat works with them off | pop-passport-plan §2–§3, `src/client/features/passport/store.ts` |
+| The connection country comes from the network (`request.cf.country`), is held only while connected, never stored or logged, and goes to the partner only as a stamp when the partner collects, both opted in per join, after both sides sent | pop-passport-plan §3–§4, protocol.md §5, `tests/integration/workerd/passport.test.ts` |
+| A stamp holds only a country code, issue time and signature; nothing records which chat or partner it came from; stamps have no value | pop-passport-plan §4, `src/server/passport/stamp.ts` |
+| On-device Passport data stays in `localStorage` and is sent nowhere unless the backup is on; "Reset this device" removes it | client-state.md "Privacy" |
+| The backup (opt-in) stores a random id, countries, the optional nickname, created / updated / last-active times, SHA-256 hashes of the phrase and sync tokens and their expiry; nothing links it to a chat session, match, partner or IP | `migrations/passport/0001_passport.sql`, pop-passport-plan §5.2 and §11 |
+| `__Host-chatpop_passport` (HttpOnly) only once a backup is on; valid `PASSPORT.backup.syncTokenTtlMs`, renewed while used; at most `PASSPORT.backup.maxDevices` devices | pop-passport-plan §6, `src/server/passport/cookie.ts`, `src/config/passport.ts` |
+| A backup is deleted by its user at any time, or when unused for `PASSPORT.backup.retentionMs`; deletion revokes every device | pop-passport-plan §11, `tests/integration/workerd/passport-backup.test.ts` |
+| D1 Time Travel keeps deleted backups restorable by the operator for its window; used for disaster recovery only | pop-passport-plan §11, Cloudflare D1 documentation |
+| Turnstile also runs when a backup is turned on and when one is restored | protocol.md "Passport backup API" |
 
 When any of these behaviours changes, update the drafts and this table in the same pull request.
 
