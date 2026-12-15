@@ -1,4 +1,5 @@
-import { type ReactNode, useEffect, useRef } from "react";
+import { lazy, type ReactNode, Suspense, useEffect, useRef } from "react";
+import { PASSPORT } from "../config/passport";
 import { CONTACT_PAGE, PRIVACY, TERMS } from "./features/legal/content";
 import { syncPassport } from "./features/passport/backup";
 import { ChatScreen } from "./features/session/ChatScreen";
@@ -86,10 +87,31 @@ function renderFlow(flow: ChatFlow, verification: LandingPageProps["verification
   }
 }
 
+const PassportPage = lazy(() =>
+  import("./pages/PassportPage").then((m) => ({ default: m.PassportPage })),
+);
+const PassportSettingsPage = lazy(() =>
+  import("./pages/PassportSettingsPage").then((m) => ({ default: m.PassportSettingsPage })),
+);
+
 const staticPages: Record<string, () => ReactNode> = {
   "/terms": () => <LegalPage document={TERMS} />,
   "/privacy": () => <LegalPage document={PRIVACY} />,
   "/contact": () => <LegalPage document={CONTACT_PAGE} />,
+  // POP Passport (PASS-04): two static pages, only when Passport is on in this build. Loaded on demand, so
+  // the chat's own bundle does not carry them.
+  ...(PASSPORT.enabled && {
+    "/passport": () => (
+      <Suspense>
+        <PassportPage />
+      </Suspense>
+    ),
+    "/passport/settings": () => (
+      <Suspense>
+        <PassportSettingsPage />
+      </Suspense>
+    ),
+  }),
 };
 
 export interface AppProps {

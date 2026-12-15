@@ -7,6 +7,7 @@ import { Composer } from "../features/chat/Composer";
 import type { ChatMessage } from "../features/chat/chatState";
 import { CHAT_DOCUMENT_TITLE_I18N } from "../features/chat/copy";
 import { MessageList } from "../features/chat/MessageList";
+import { StampToast } from "../features/passport/StampToast";
 import { ReactionBar } from "../features/reactions/ReactionBar";
 import { ReactionOverlay } from "../features/reactions/ReactionOverlay";
 import type { ReactionStore } from "../features/reactions/store";
@@ -152,6 +153,7 @@ export function ChatPage({
           reactions={reactions}
         />
         <SafetyNotice reportStatus={reportStatus} blockStatus={blockStatus} />
+        <StampToast />
         <MessageList
           messages={messages}
           partnerTyping={partnerTyping}

@@ -11,6 +11,8 @@ export interface TurnstileWidgetProps {
   /** A fresh one-time token. Use it once, then remount the widget for another. */
   onToken: (token: string) => void;
   onProblem: (problem: TurnstileWidgetProblem) => void;
+  /** The action the server expects for this check (default: starting a chat). */
+  action?: string;
   className?: string;
 }
 
@@ -19,7 +21,13 @@ export interface TurnstileWidgetProps {
  * `appearance: "interaction-only"` keeps it invisible unless Cloudflare needs the visitor to interact; the
  * widget's own iframe handles keyboard and screen-reader access. Remount (change `key`) to start over.
  */
-export function TurnstileWidget({ siteKey, onToken, onProblem, className }: TurnstileWidgetProps) {
+export function TurnstileWidget({
+  siteKey,
+  onToken,
+  onProblem,
+  action = TURNSTILE_ACTION,
+  className,
+}: TurnstileWidgetProps) {
   const container = useRef<HTMLDivElement>(null);
   const handlers = useRef({ onToken, onProblem });
   handlers.current = { onToken, onProblem };
@@ -38,7 +46,7 @@ export function TurnstileWidget({ siteKey, onToken, onProblem, className }: Turn
         try {
           const widgetId = turnstile.render(element, {
             sitekey: siteKey,
-            action: TURNSTILE_ACTION,
+            action,
             language: turnstileLanguage(localeRef.current),
             size: "flexible",
             appearance: "interaction-only",
@@ -65,7 +73,7 @@ export function TurnstileWidget({ siteKey, onToken, onProblem, className }: Turn
       cancelled = true;
       remove?.();
     };
-  }, [siteKey]);
+  }, [siteKey, action]);
 
   return <div ref={container} className={className} />;
 }

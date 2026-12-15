@@ -263,6 +263,21 @@ export function applyBackupState(
   });
 }
 
+/**
+ * Reset this device (PASS-04 "Reset this device"): stamps, settings, nickname and backup state are removed.
+ * The server backup, if any, is untouched (the sync cookie stays until it expires or is signed out). Call
+ * `signOutDevice` first when the device should also leave its backup.
+ */
+export function resetPassport(): void {
+  current = EMPTY_PASSPORT;
+  try {
+    storage()?.removeItem(PASSPORT_STORAGE_KEY);
+  } catch {
+    // Nothing stored or storage unavailable: the in-memory reset still applies to this page.
+  }
+  for (const listener of listeners) listener();
+}
+
 /** The UI has shown these countries as new (all of them when omitted). */
 export function markStampsSeen(countries?: readonly CountryCode[]): void {
   const state = readPassport();

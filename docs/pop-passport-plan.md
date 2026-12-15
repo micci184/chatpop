@@ -279,8 +279,24 @@ Main flows:
 6. **Delete.** Settings → "Delete server backup" or "Reset this device", each with its own confirmation naming
    what is removed and what stays.
 
-Leaving the top page for `/passport` is a normal navigation, as for the legal pages; whether an entered profile
-should survive it is settled with the UI review.
+Leaving the top page for `/passport` is a normal navigation, as for the legal pages. Decided in the UI review
+(#143): the profile typed on the top page survives it, kept in `sessionStorage` only when the Passport link is
+followed and removed as soon as the top page reads it back (`src/client/features/landing/draft.ts`).
+
+**As built (#143).** The operator reviewed a mockup of every screen and state on the design system before
+implementation (Q15) and approved it. Built as reviewed, with these details settled on the way:
+
+- The entry is the last link of the footer row, with a stamp icon and the count in brackets once there is one.
+- Collected countries are a two-column grid (three from a wide container) of flag, name and a check mark, with a
+  "NEW" badge (and screen-reader text) on the ones collected since the page was last opened; the countries not
+  collected yet are a folded list with a dashed-circle mark. Names wrap instead of being cut off.
+- Settings: "Reissue the phrase" and "Disconnect this device" also ask for confirmation (they sign other devices or
+  this one out). Resetting this device first disconnects it from its backup when one is on, so it stops counting
+  as one of the backup's devices; the backup itself stays.
+- The phrase dialog warns before the page is left (`beforeunload`) while the phrase is on screen.
+- The chat notice is a pill laid over the top edge of the messages under the header for 5 s; it neither slides nor
+  fades, so reduced motion needs no other variant. Its own polite live region announces it (not `ChatAnnouncer`).
+- Share: the dialog previews the canvas itself (no `blob:` image, so the CSP is unchanged).
 
 ## 10. Sharing
 
@@ -289,6 +305,9 @@ service URL. Shared with the Web Share API where files are supported, otherwise 
 No external image API, no upload or server-side storage, nothing posted automatically. The image never contains
 the phrase, any id or credential, or anything about partners. Copy candidates, reviewed in #143:
 "Meet strangers. Collect the world." / "Little chats. A big world." / 「世界中の人と話して、世界を集めよう。」
+Chosen in #143 (Q14): 「世界中の人と話して、世界を集めよう。」, translated into each display language
+(`PASSPORT_COPY.tagline`). The image's title is the Passport's title ("<nickname>'s Passport", or "My Passport"); at
+most 45 flags are drawn and the count tells the rest.
 Edited images are not prevented.
 
 ## 11. Security, privacy and operations
@@ -379,8 +398,8 @@ usage notifications are set with #34.
 | Q11 | Reissue revokes other devices | A: yes. B: phrase only | A | A |
 | Q12 | Which codes are stamps | A: every ISO 3166-1 code in the dataset, territories included. B: a curated list | A | A |
 | Q13 | Plan | A: start on Workers Free. B: Workers Paid from the start (30-day Time Travel, higher limits) | A, unless chat traffic already needs Paid | A |
-| Q14 | Share copy and whether the nickname appears on the image | Candidates in §10; nickname off / on by default | Chosen in #143; nickname off by default | Nickname shown whenever set, no toggle; copy chosen in #143 |
-| Q15 | UI design review | A: the operator reviews the final UI design (screen structure of §9.1 applied to the design system, all states) before #143 is implemented. B: review in the implementation PR only | A | A |
+| Q14 | Share copy and whether the nickname appears on the image | Candidates in §10; nickname off / on by default | Chosen in #143; nickname off by default | Nickname shown whenever set, no toggle; copy: 「世界中の人と話して、世界を集めよう。」, translated (#143) |
+| Q15 | UI design review | A: the operator reviews the final UI design (screen structure of §9.1 applied to the design system, all states) before #143 is implemented. B: review in the implementation PR only | A | A (reviewed and approved in #143) |
 
 **Privacy policy and terms** (drafts stay drafts; facts added in #144 with new `TODO(operator)` keys in
 `docs/legal-review.md`): use of the connection country with consent and its disclosure to the partner; what the

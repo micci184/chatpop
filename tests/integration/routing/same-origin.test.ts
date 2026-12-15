@@ -75,6 +75,13 @@ describe("SPA and API on one origin", () => {
     },
   );
 
+  it.each(["/passport", "/passport/settings"])(
+    "serves the SPA shell for the POP Passport page %s",
+    async (path) => {
+      await expectSpaShell(path);
+    },
+  );
+
   it("serves the API from the Worker on the same origin", async () => {
     await expectJson("/api/health", 200, { status: "ok" });
   });

@@ -2,6 +2,10 @@ import { createRequire } from "node:module";
 import type { Page } from "@playwright/test";
 import { ENDED_COPY } from "../../src/client/features/ended/endedView";
 import { WAITING_COPY } from "../../src/client/features/matching/copy";
+import { PASSPORT_COPY } from "../../src/client/features/passport/copy";
+import { PASSPORT_STORAGE_KEY } from "../../src/client/features/passport/store";
+import { LOCALES } from "../../src/client/i18n/locale";
+import { COUNTRY_CODES } from "../../src/shared/geo";
 import { expect, tabKey, test } from "./fixtures";
 
 // Accessibility in a real browser (#74, WCAG 2.2 AA as the target). The component tests run axe in
@@ -220,4 +224,85 @@ test("reduced motion stops the waiting animation", async ({ newUser }) => {
       .filter((duration) => duration > 10),
   );
   expect(running, "animations longer than 10 ms under reduced motion").toEqual([]);
+});
+
+// POP Passport (PASS-04): both pages and their dialogs in every display language, at 320 px and on a
+// desktop, by keyboard. The collection is put in the device storage as the chat would leave it.
+test("POP Passport pages and dialogs pass axe, reflow and keyboard checks in every language", async ({
+  page,
+}) => {
+  test.setTimeout(120_000); // 8 languages × 2 widths × 4 views
+  const tag = "A".repeat(43);
+  const countries = ["JP", "FR", "BR", "TH", "US", "GB", "AU", "MX"];
+  const passport = {
+    v: 2,
+    collect: true,
+    shareCountry: false,
+    stamps: Object.fromEntries(countries.map((c) => [c, `p1.${c}.1765000000000.${tag}`])),
+    unseen: ["AU"],
+    nickname: "Mika",
+    backup: { on: false, stampsPending: false, nicknamePending: false, lost: false },
+  };
+  await page.goto("/terms"); // any page of this origin, to reach its storage
+  for (const locale of LOCALES) {
+    const copy = PASSPORT_COPY[locale];
+    await page.evaluate(
+      ([key, value, lang]) => {
+        localStorage.setItem(key, value);
+        localStorage.setItem("chatpop.locale", lang);
+      },
+      [PASSPORT_STORAGE_KEY, JSON.stringify(passport), locale] as const,
+    );
+    for (const width of [320, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto("/passport");
+      await expect(page.locator("html")).toHaveAttribute("lang", locale);
+      await expect(
+        page.getByRole("heading", { level: 1, name: copy.titleWithNickname("Mika") }),
+      ).toBeVisible();
+      await page.getByText(copy.notCollected(COUNTRY_CODES.length - countries.length)).click();
+      await audit(page, `/passport ${locale} ${width}px`);
+      await expectNoHorizontalScroll(page, `/passport ${locale} ${width}px`);
+
+      // Opened by keyboard, so focus has an opener to return to (WebKit does not focus a clicked button).
+      await page.getByRole("button", { name: copy.share }).focus();
+      await page.keyboard.press("Enter");
+      await expect(page.getByRole("dialog", { name: copy.shareTitle })).toBeVisible();
+      await audit(page, `share dialog ${locale} ${width}px`);
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toBeHidden();
+      await expect(page.getByRole("button", { name: copy.share })).toBeFocused();
+
+      await page.goto("/passport/settings");
+      await expect(page.getByRole("heading", { level: 1, name: copy.settingsTitle })).toBeVisible();
+      await audit(page, `/passport/settings ${locale} ${width}px`);
+      await expectNoHorizontalScroll(page, `/passport/settings ${locale} ${width}px`);
+      for (const [open, title] of [
+        [copy.restore, copy.restoreTitle],
+        [copy.resetDevice, copy.resetTitle],
+      ] as const) {
+        await page.getByRole("button", { name: open }).click();
+        await expect(page.getByRole("dialog", { name: title })).toBeVisible();
+        await audit(page, `${title} ${locale} ${width}px`);
+        await expectNoHorizontalScroll(page, `${title} ${locale} ${width}px`);
+        await page.keyboard.press("Escape");
+        await expect(page.getByRole("dialog")).toBeHidden();
+      }
+    }
+  }
+
+  // Keyboard: every control is reached with a visible focus ring, and the switches toggle with Space.
+  // The pages load on demand: wait for them before pressing Tab.
+  await page.goto("/passport/settings");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expectVisibleFocus(page, "/passport/settings", 8);
+  const collect = page.getByRole("switch").first();
+  await collect.focus();
+  const before = await collect.getAttribute("aria-checked");
+  await page.keyboard.press("Space");
+  await expect(collect).not.toHaveAttribute("aria-checked", before ?? "");
+  await page.goto("/passport");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expectVisibleFocus(page, "/passport", 4);
+  await page.evaluate(() => localStorage.clear());
 });

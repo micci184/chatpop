@@ -126,7 +126,7 @@ architecture.md "Blocks and reports"; the report dialog states the same (`REPORT
 
 ## Privacy
 
-Two things are kept in the browser. The display language: one `localStorage` key (`chatpop.locale`), written only
+Three things are kept in the browser. The display language: one `localStorage` key (`chatpop.locale`), written only
 when the user switches by hand and read back only if it is one of `LOCALES`. A language detected from the browser
 is not stored. Switching re-renders the copy in place; it keeps the typed profile and opens no connection.
 
@@ -144,6 +144,14 @@ The backup (`src/client/features/passport/backup.ts`) uploads queued changes aft
 on a timer. A failed request leaves the queue in storage for the next try. `passport_signed_out` turns the backup off
 on this device and sets `lost`; the device keeps its collection and never turns a backup on again by itself, so a
 deleted backup is not brought back.
+
+The Passport screens (PASS-04): `/passport` marks the countries it shows as new as seen (`markStampsSeen`), and
+"Reset this device" removes the key (`resetPassport`), after disconnecting the device from its backup when one is on.
+
+The top page's profile form while the visitor looks at POP Passport: one `sessionStorage` key
+(`chatpop.landingDraft`, `src/client/features/landing/draft.ts`), written only when the Passport link is followed
+and removed as soon as the top page reads it back. It holds what was typed (nickname, age group, country,
+subdivision), never sent anywhere, and is gone when the tab closes.
 
 Message bodies live only in the chat screen's controller state and are discarded with it; they, the session cookie
 and tokens are never logged or persisted, and frames are never logged. Chat text is rendered as plain text (I-15).

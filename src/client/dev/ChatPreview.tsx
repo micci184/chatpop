@@ -3,11 +3,14 @@ import { PROTOCOL_VERSION } from "../../shared/protocol";
 import type { ClientEvent } from "../../shared/types";
 import type { ChatMessage, ChatServerEvent } from "../features/chat/chatState";
 import { useChatController } from "../features/chat/useChatController";
+import { addStamp } from "../features/passport/store";
 import { ChatPage } from "../pages/ChatPage";
 
 /**
  * Dev-only chat preview with a mock server (no network). Open `/?gallery=chat` while running
- * `pnpm dev`. Messages starting with the commands `/fail`, `/rate` or `/end` are rejected with
+ * `pnpm dev`. `/stamp CC` adds a demo POP Passport stamp for country CC to this browser (shows the new-stamp
+ * notice; unsigned, so a backup refuses it; reset it in /passport/settings). Messages starting with the
+ * commands `/fail`, `/rate` or `/end` are rejected with
  * `internal_error`, `rate_limited` or `stale_match`; anything else is acknowledged and answered
  * by the mock partner.
  */
@@ -94,6 +97,10 @@ function ChatDemo() {
         receive({ v: PROTOCOL_VERSION, type: "error", code, fatal: false, clientMsgId }),
       );
     const command = text.split(/\s/, 1)[0];
+    if (command === "/stamp") {
+      const country = (text.split(/\s+/)[1] ?? "FR").toUpperCase();
+      later(300, () => addStamp(`p1.${country}.${Date.now()}.${"0".repeat(43)}`));
+    }
     if (command === "/fail") return reject("internal_error");
     if (command === "/end") return reject("stale_match");
     if (command === "/rate") {
