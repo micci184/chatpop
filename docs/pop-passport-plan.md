@@ -232,7 +232,7 @@ final UI is worked out on the design system in #143 and reviewed by the operator
 
 | Where | What is added | Notes |
 |---|---|---|
-| Top page | One text link "POP Passport" (with the count once there is one) in the footer link row | The start button stays the only primary action; no new field, step or dialog before a chat |
+| Top page | One text link "POP Passport" (with the count once there is one) in the footer link row (moved under the start form in PASS-06) | The start button stays the only primary action; no new field, step or dialog before a chat |
 | `/passport` | Title (nickname or "My Passport"), count, stamp grid, Share, link to settings | A static page like the legal pages; works without a session, a connection or Turnstile |
 | `/passport/settings` | Nickname, collect stamps, share my connection country, backup and recovery phrase, restore, delete and reset | One page of sections; confirmations and the phrase use the existing `Dialog` |
 | Chat screen | A small toast under the header when a stamp is new | Text and flag only, no link (leaving the page ends the chat, ADR-004), disappears by itself |
@@ -297,6 +297,14 @@ implementation (Q15) and approved it. Built as reviewed, with these details sett
 - The chat notice is a pill laid over the top edge of the messages under the header for 5 s; it neither slides nor
   fades, so reduced motion needs no other variant. Its own polite live region announces it (not `ChatAnnouncer`).
 - Share: the dialog previews the canvas itself (no `blob:` image, so the CSP is unchanged).
+
+**Restyled (PASS-06, #156).** After PASS-05 the operator reviewed a second mockup for a more collection-like look
+and approved it; behaviour, data and the API did not change. The entry moved from the footer to a row under the
+start form (stamp icon, name, tagline, count, chevron). `/passport` shows a large count, the collected countries as
+lime tiles (flag and name, the "NEW" badge) ending in a locked tile that opens the countries not collected yet, and
+a full-width charcoal Share button with the backup state under it; the back and settings links are icon buttons
+with accessible names. Settings are grouped by dividers, and the backup is one switch: on runs the human check and
+shows the phrase, off asks to disconnect this device (the server backup stays; deleting it is separate).
 
 ## 10. Sharing
 

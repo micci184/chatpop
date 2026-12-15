@@ -430,7 +430,7 @@ async function tab(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe("keyboard operation", () => {
-  it("landing: language, profile fields, start, then the footer links, in reading order", async () => {
+  it("landing: language, profile fields, start, the Passport entry, then the footer links, in reading order", async () => {
     const user = userEvent.setup();
     render(<LandingPage onStart={noop} />);
     await tab(user);
@@ -441,6 +441,8 @@ describe("keyboard operation", () => {
     }
     await tab(user);
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "はじめる" }));
+    await tab(user);
+    expect(document.activeElement).toBe(screen.getByRole("link", { name: /POP Passport/ }));
     for (const name of ["利用規約", "プライバシーポリシー"]) {
       await tab(user);
       expect(document.activeElement?.textContent).toBe(name);

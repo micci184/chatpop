@@ -81,7 +81,7 @@ large/bold-large text and UI component boundaries 3:1.
 | Foreground | Background | Ratio | Used for | Result |
 |---|---|---|---|---|
 | on-brand (charcoal) | brand | 13.49 | Primary CTA, own chat bubble | AA |
-| on-primary (off-white) | primary | 14.90 | Charcoal fills (badges, selected states) | AA |
+| on-primary (off-white) | primary | 14.90 | Charcoal fills (badges, selected states, the `inverse` button) | AA |
 | on-primary (off-white) | danger | 7.06 | Danger button | AA |
 | primary | background | 14.90 | Headings, ghost buttons, links, focus outline | AA |
 | primary | surface | 14.90 | Dialog titles, chat header and menu | AA |
@@ -103,7 +103,7 @@ exempt from contrast requirements but are also never the only state cue.
 
 ## Components
 
-`src/client/components/`: `Button` (primary / secondary / ghost / danger, pill or rounded,
+`src/client/components/`: `Button` (primary / inverse / secondary / ghost / danger, pill or rounded,
 min 44px), `Card`, `Bubble` (own / partner; plain text only, author announced to screen readers),
 `Input` / `TextArea` (visible label, linked hint and error, `aria-invalid`), `Dialog` (native
 modal `<dialog>`: focus trap, Escape, labelled title/description), `Logo`.

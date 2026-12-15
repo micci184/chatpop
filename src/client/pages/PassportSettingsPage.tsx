@@ -26,7 +26,8 @@ import {
   setPassportSettings,
 } from "../features/passport/store";
 import {
-  headerLinkClass,
+  Divider,
+  iconLinkClass,
   PassportCheck,
   PassportFrame,
   Switch,
@@ -234,32 +235,36 @@ export function PassportSettingsPage({ siteKey }: PassportSettingsPageProps) {
   return (
     <PassportFrame>
       <header className="flex flex-col items-start gap-4">
-        <a href={PASSPORT_PATH} className={headerLinkClass}>
-          <ArrowLeft aria-hidden="true" className="size-5 shrink-0" />
-          {copy.backToPassport}
-        </a>
+        <nav className="-mx-2 -mb-2">
+          <a href={PASSPORT_PATH} className={iconLinkClass} aria-label={copy.backToPassport}>
+            <ArrowLeft aria-hidden="true" className="size-6" />
+          </a>
+        </nav>
         <h1 className="font-display text-display font-extrabold text-primary">
           {copy.settingsTitle}
         </h1>
       </header>
 
-      <main className="flex flex-col gap-10">
-        <section className="flex flex-col gap-4">
-          <form noValidate onSubmit={saveNickname}>
-            <Input
-              label={copy.nickname}
-              hint={copy.nicknameHint}
-              value={nickname}
-              autoComplete="off"
-              maxLength={NICKNAME_MAX_CODE_POINTS * 2}
-              onChange={(event) => setNickname(event.target.value)}
-              onBlur={() => saveNickname()}
-              {...(nicknameError && { error: copy.nicknameInvalid })}
-            />
-          </form>
+      <main className="flex flex-col gap-6">
+        <form noValidate onSubmit={saveNickname}>
+          <Input
+            label={copy.nickname}
+            hint={copy.nicknameHint}
+            value={nickname}
+            autoComplete="off"
+            maxLength={NICKNAME_MAX_CODE_POINTS * 2}
+            onChange={(event) => setNickname(event.target.value)}
+            onBlur={() => saveNickname()}
+            {...(nicknameError && { error: copy.nicknameInvalid })}
+          />
+        </form>
+
+        <Divider />
+        <section className="flex flex-col gap-3">
           <Switch
             checked={passport.collect}
             label={copy.collect}
+            hint={copy.collectHint}
             onChange={(collect) => setPassportSettings({ collect })}
           />
           <Switch
@@ -271,8 +276,9 @@ export function PassportSettingsPage({ siteKey }: PassportSettingsPageProps) {
           <p className="text-body text-muted">{copy.settingsNote}</p>
         </section>
 
-        <section aria-labelledby="passport-backup" className="flex flex-col gap-4">
-          <h2 id="passport-backup" className="font-display text-title font-extrabold text-primary">
+        <Divider />
+        <section aria-labelledby="passport-backup" className="flex flex-col gap-3">
+          <h2 id="passport-backup" className="sr-only">
             {copy.backup}
           </h2>
           {passport.backup.lost && (
@@ -280,44 +286,60 @@ export function PassportSettingsPage({ siteKey }: PassportSettingsPageProps) {
               {copy.lostText}
             </p>
           )}
-          <div>
-            <SyncBadge state={syncState} />
-          </div>
-          <p className="text-body text-muted">{on ? copy.backupOnText : copy.backupOffText}</p>
+          {/* On starts the human check and shows the phrase; off asks before removing this device. */}
+          <Switch
+            checked={on}
+            label={copy.backup}
+            hint={on ? copy.backupOnText : copy.backupOffText}
+            onChange={(next) => {
+              if (busy || enableCheck) return;
+              if (next) setEnableCheck(true);
+              else setConfirm("signOut");
+            }}
+          />
+          {enableCheck && (
+            <PassportCheck siteKey={siteKey} onToken={(t) => void onEnableToken(t)} />
+          )}
+          {on && (
+            <div>
+              <SyncBadge state={syncState} />
+            </div>
+          )}
           {syncState === "unavailable" && (
             <p className="text-body text-text">{copy.unavailableText}</p>
           )}
-          <div className="flex flex-col items-start gap-3">
-            {on ? (
-              <>
-                <Button variant="secondary" disabled={busy} onClick={() => setConfirm("reissue")}>
-                  {copy.reissue}
-                </Button>
-                <Button variant="secondary" disabled={busy} onClick={() => setConfirm("signOut")}>
-                  {copy.signOut}
-                </Button>
-              </>
-            ) : (
-              <>
-                <Button disabled={busy || enableCheck} onClick={() => setEnableCheck(true)}>
-                  {copy.enable}
-                </Button>
-                {enableCheck && (
-                  <PassportCheck siteKey={siteKey} onToken={(t) => void onEnableToken(t)} />
-                )}
-                <Button variant="secondary" disabled={busy} onClick={() => setRestoreOpen(true)}>
-                  {copy.restore}
-                </Button>
-              </>
-            )}
-          </div>
         </section>
 
-        <section
-          aria-labelledby="passport-data"
-          className="flex flex-col gap-2 border-t border-border pt-6"
-        >
-          <h2 id="passport-data" className="font-bold text-text">
+        <Divider />
+        <section aria-labelledby="passport-phrase" className="flex flex-col items-start gap-3">
+          <h2 id="passport-phrase" className="font-display text-lead font-extrabold text-primary">
+            {copy.phraseTitle}
+          </h2>
+          {on ? (
+            <Button
+              variant="secondary"
+              block
+              disabled={busy}
+              className="!border-primary !bg-transparent hover:!bg-accent"
+              onClick={() => setConfirm("reissue")}
+            >
+              {copy.reissue}
+            </Button>
+          ) : (
+            <Button
+              variant="ghost"
+              disabled={busy}
+              className="-mx-2 !px-2 underline underline-offset-4"
+              onClick={() => setRestoreOpen(true)}
+            >
+              {copy.restore}
+            </Button>
+          )}
+        </section>
+
+        <Divider />
+        <section aria-labelledby="passport-data" className="flex flex-col gap-1">
+          <h2 id="passport-data" className="sr-only">
             {copy.dataTitle}
           </h2>
           {on && (

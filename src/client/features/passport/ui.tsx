@@ -9,13 +9,6 @@ import { TURNSTILE_SITE_KEY } from "../turnstile/siteKey";
 import { TurnstileWidget, type TurnstileWidgetProblem } from "../turnstile/TurnstileWidget";
 import { PASSPORT_COPY } from "./copy";
 
-/** Text links in the Passport pages' headers (as on the legal pages). */
-export const headerLinkClass = cx(
-  "tap-target inline-flex items-center gap-1 rounded-control px-2 -mx-2",
-  "font-bold text-primary underline underline-offset-4",
-  "transition-colors ease-standard duration-fast hover:bg-accent",
-);
-
 /** Page frame shared by `/passport` and `/passport/settings`: the legal pages' width and safe-area padding. */
 export function PassportFrame({ children }: { children: ReactNode }) {
   return (
@@ -43,7 +36,7 @@ export function Switch({
   const copy = useCopy(PASSPORT_COPY);
   const hintId = useId();
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col">
       <button
         type="button"
         role="switch"
@@ -55,7 +48,7 @@ export function Switch({
           "cursor-pointer transition-colors ease-standard duration-fast hover:bg-accent",
         )}
       >
-        <span className="font-bold text-text">{label}</span>
+        <span className="font-display text-lead font-extrabold text-primary">{label}</span>
         <span className="flex shrink-0 items-center gap-2">
           <span className="text-body text-muted" aria-hidden="true">
             {checked ? copy.switchOn : copy.switchOff}
@@ -63,14 +56,14 @@ export function Switch({
           <span
             aria-hidden="true"
             className={cx(
-              "relative inline-flex h-7 w-12 items-center rounded-pill border-2",
+              "relative inline-flex h-8 w-14 items-center rounded-pill border-2",
               checked ? "border-primary bg-brand" : "border-border bg-accent",
             )}
           >
             <span
               className={cx(
-                "absolute size-5 rounded-pill bg-primary transition-[left] ease-standard duration-fast",
-                checked ? "left-[calc(100%-1.375rem)]" : "left-0.5",
+                "absolute size-6 rounded-pill transition-[left] ease-standard duration-fast",
+                checked ? "left-[calc(100%-1.625rem)] bg-primary" : "left-0.5 bg-muted",
               )}
             />
           </span>
@@ -84,6 +77,17 @@ export function Switch({
     </div>
   );
 }
+
+/** The thin rule between the Passport pages' groups. */
+export function Divider() {
+  return <hr className="m-0 border-0 border-t border-border/40" />;
+}
+
+/** A 44px round icon button-link for the Passport pages' top bar; the name is for screen readers. */
+export const iconLinkClass = cx(
+  "tap-target inline-grid size-11 place-items-center rounded-pill text-primary",
+  "transition-colors ease-standard duration-fast hover:bg-accent",
+);
 
 export type SyncState = "off" | "synced" | "pending" | "unavailable";
 
