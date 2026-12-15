@@ -94,9 +94,11 @@ test("switches on /passport, a new-stamp notice in the chat, and the stamp on th
   await a.leave();
   await a.page.goto("/");
   const entry = a.page.getByRole("link", { name: /POP Passport/ });
-  await expect(entry).toContainText("(1)");
+  await expect(entry).toContainText(PASSPORT_CHAT_COPY.ja.entryCount(1));
   await entry.click();
+  // One country tile, then the locked tile.
   const collected = a.page.getByRole("heading", { name: copy.collected }).locator("xpath=..");
-  await expect(collected.getByRole("listitem")).toHaveText([/アメリカ合衆国/]);
-  await expect(collected.getByRole("listitem")).toContainText(copy.newLabel.trim());
+  await expect(collected.getByRole("listitem")).toHaveCount(2);
+  await expect(collected.getByRole("listitem").first()).toHaveText(/アメリカ合衆国/);
+  await expect(collected.getByRole("listitem").first()).toContainText(copy.newLabel.trim());
 });

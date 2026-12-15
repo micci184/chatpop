@@ -154,6 +154,13 @@ Re-run for the POP Passport validation (PASS-05, #144, 2026-12-15): the same aut
 (`pnpm test:e2e`, `pnpm test:e2e:webkit`) and the component axe tests, with no change needed; the screen-reader
 pass is still open and stays listed above.
 
+Restyle (PASS-06, #156, 2026-12-15): the same automated checks after the new layout. The back and settings icon links
+are named with `aria-label`; the country tiles keep the name as text (flags stay decorative); the locked tile is a
+button whose name starts with its visible text ("N to go") and adds the not-collected count, with `aria-expanded`
+and `aria-controls` for the list it opens; the backup switch keeps its state in text and its explanation tied with
+`aria-describedby`; the Passport entry on the top page is one link read as name, tagline and count, and comes right
+after the start button in the Tab order.
+
 ## Checklist
 
 ### Layout (plan §8.3)

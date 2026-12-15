@@ -1,4 +1,4 @@
-import { Check, ChevronDown, Stamp } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Stamp } from "lucide-react";
 import {
   type FormEvent,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -501,6 +501,38 @@ export function LandingPage({ onStart, verification, loadOnline }: LandingPagePr
               )}
             </div>
           </form>
+
+          {PASSPORT.enabled && (
+            <div className="mt-8 border-t border-border/40 pt-4">
+              <a
+                href="/passport"
+                className="tap-target -mx-2 flex items-center gap-3 rounded-control px-2 py-2 transition-colors ease-standard duration-fast hover:bg-accent"
+                onClick={() => saveLandingDraft({ nickname, ageGroup, region, subdivision })}
+              >
+                <span
+                  aria-hidden="true"
+                  className="grid size-11 shrink-0 place-items-center rounded-pill bg-brand text-on-brand"
+                >
+                  <Stamp className="size-5" />
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="font-display text-lead font-extrabold text-primary">
+                    {passportCopy.entry}
+                  </span>
+                  <span className="text-body text-muted [word-break:auto-phrase]">
+                    {passportCopy.entryTagline}
+                  </span>
+                </span>
+                {collectedCount > 0 && (
+                  <span className="shrink-0 rounded-pill bg-accent px-2.5 font-bold leading-7 text-text tabular-nums">
+                    <span aria-hidden="true">{collectedCount}</span>
+                    <span className="sr-only">{passportCopy.entryCount(collectedCount)}</span>
+                  </span>
+                )}
+                <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-primary" />
+              </a>
+            </div>
+          )}
         </main>
 
         <footer className="-mx-4 mt-6">
@@ -521,21 +553,6 @@ export function LandingPage({ onStart, verification, loadOnline }: LandingPagePr
                   {copy.contact}
                 </a>
               </li>
-              {PASSPORT.enabled && (
-                <li>
-                  <a
-                    href="/passport"
-                    className={cx(linkClass, "gap-1")}
-                    onClick={() => saveLandingDraft({ nickname, ageGroup, region, subdivision })}
-                  >
-                    <Stamp aria-hidden="true" className="size-4 shrink-0" />
-                    {passportCopy.entry}
-                    {collectedCount > 0 && (
-                      <span className="font-bold text-text tabular-nums">({collectedCount})</span>
-                    )}
-                  </a>
-                </li>
-              )}
             </ul>
           </nav>
         </footer>

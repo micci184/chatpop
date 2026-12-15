@@ -97,7 +97,19 @@ describe("/passport", () => {
     const share = screen.getByRole("switch", { name: ja.shareCountry });
     expect(share.getAttribute("aria-describedby")).toBeTruthy();
     expect(screen.getByText(ja.shareCountryHint)).toBeTruthy();
-    expect(screen.getByText(ja.notCollected(COUNTRY_CODES.length))).toBeTruthy();
+    // The locked tile opens the countries not collected yet, folded at first.
+    const locked = screen.getByRole("button", {
+      name: `${ja.remaining(COUNTRY_CODES.length)} ${ja.notCollected(COUNTRY_CODES.length)}`,
+    });
+    expect(locked.getAttribute("aria-expanded")).toBe("false");
+    const missing = document.getElementById(locked.getAttribute("aria-controls") ?? "");
+    expect(missing?.hidden).toBe(true);
+    fireEvent.click(locked);
+    expect(locked.getAttribute("aria-expanded")).toBe("true");
+    expect(missing?.hidden).toBe(false);
+    expect(within(missing as HTMLElement).getAllByRole("listitem")).toHaveLength(
+      COUNTRY_CODES.length,
+    );
     await expectNoAxeViolations();
   });
 
@@ -109,8 +121,10 @@ describe("/passport", () => {
     ).toBeTruthy();
     const list = screen.getByRole("heading", { name: ja.collected })
       .nextElementSibling as HTMLElement;
+    // Three country tiles, then the locked tile.
     const items = within(list)
       .getAllByRole("listitem")
+      .slice(0, -1)
       .map((li) => li.textContent);
     expect(items).toHaveLength(3);
     expect(items.some((text) => text?.includes("フランス") && text.includes(ja.newLabel))).toBe(
@@ -119,7 +133,14 @@ describe("/passport", () => {
     expect(items.filter((text) => text?.includes(ja.newLabel))).toHaveLength(1);
     // Shown as new now: the store forgets it, so the next visit shows it as collected only.
     expect(readPassport().unseen).toEqual([]);
-    expect(screen.getByText(ja.notCollected(COUNTRY_CODES.length - 3))).toBeTruthy();
+    expect(
+      screen.getByRole("button", {
+        name: `${ja.remaining(COUNTRY_CODES.length - 3)} ${ja.notCollected(COUNTRY_CODES.length - 3)}`,
+      }),
+    ).toBeTruthy();
+    expect(screen.getByRole("link", { name: ja.statusOff }).getAttribute("href")).toBe(
+      "/passport/settings",
+    );
     await expectNoAxeViolations();
   });
 
@@ -192,9 +213,9 @@ describe("/passport/settings", () => {
 
   it("shows the backup as off with enable and restore, and no server delete", () => {
     renderIn(<PassportSettingsPage siteKey={null} />);
-    expect(screen.getByText(ja.statusOff)).toBeTruthy();
+    const backup = screen.getByRole("switch", { name: ja.backup });
+    expect(backup.getAttribute("aria-checked")).toBe("false");
     expect(screen.getByText(ja.backupOffText)).toBeTruthy();
-    expect(screen.getByRole("button", { name: ja.enable })).toBeTruthy();
     expect(screen.getByRole("button", { name: ja.restore })).toBeTruthy();
     expect(screen.queryByRole("button", { name: ja.deleteBackup })).toBeNull();
     expect(screen.getByRole("button", { name: ja.resetDevice })).toBeTruthy();
@@ -202,7 +223,7 @@ describe("/passport/settings", () => {
 
   it("runs the human check before enabling and explains when it cannot start", () => {
     renderIn(<PassportSettingsPage siteKey={null} />);
-    fireEvent.click(screen.getByRole("button", { name: ja.enable }));
+    fireEvent.click(screen.getByRole("switch", { name: ja.backup }));
     const alerts = screen.getAllByRole("alert").map((alert) => alert.textContent);
     expect(alerts.some((text) => text !== "")).toBe(true);
     expect(requests).toEqual([]);
@@ -326,13 +347,15 @@ describe("top page entry", () => {
     vi.unstubAllGlobals();
   });
 
-  it("links to Passport with the collected count, beside the site links", () => {
+  it("links to Passport with the collected count, under the start form", () => {
     seed(["JP", "FR"]);
     renderIn(<App path="/" />);
     const link = screen.getByRole("link", { name: /POP Passport/ });
     expect(link.getAttribute("href")).toBe("/passport");
-    expect(link.textContent).toContain("(2)");
-    expect(link.closest("footer")).toBeTruthy();
+    expect(link.textContent).toContain(PASSPORT_CHAT_COPY.ja.entryTagline);
+    expect(link.textContent).toContain(PASSPORT_CHAT_COPY.ja.entryCount(2));
+    expect(link.closest("main")).toBeTruthy();
+    expect(link.closest("footer")).toBeNull();
   });
 
   it("keeps the profile form across a visit to Passport", () => {

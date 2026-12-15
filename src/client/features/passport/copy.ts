@@ -17,6 +17,8 @@ export interface PassportCopy {
   countSuffix: (total: number) => string;
   intro: string;
   collect: string;
+  /** One line under the collect switch. */
+  collectHint: string;
   shareCountry: string;
   shareCountryHint: string;
   switchOn: string;
@@ -25,6 +27,8 @@ export interface PassportCopy {
   share: string;
   collected: string;
   notCollected: (count: number) => string;
+  /** The locked tile's visible text (its accessible name is `notCollected`). */
+  remaining: (count: number) => string;
   newBadge: string;
   /** Screen-reader text for the new badge. */
   newLabel: string;
@@ -44,10 +48,8 @@ export interface PassportCopy {
   backupOnText: string;
   unavailableText: string;
   lostText: string;
-  enable: string;
   restore: string;
   reissue: string;
-  signOut: string;
   dataTitle: string;
   deleteBackup: string;
   resetDevice: string;
@@ -121,6 +123,7 @@ export const PASSPORT_COPY: Localized<PassportCopy> = {
     intro:
       "チャットした相手の国・地域のスタンプを集められます。お互いに1通ずつ送ると、相手が国を提供していればスタンプが1つ届きます。国は相手の接続元（ネットワーク）から判定され、名前や会話の内容は記録されません。",
     collect: "スタンプを集める",
+    collectHint: "会話した相手の国・地域のスタンプを受け取ります。",
     shareCountry: "自分の接続元の国を相手に提供する",
     shareCountryHint:
       "オンにすると、相手が自分の国のスタンプを受け取れます。接続しているネットワークの国で、VPN や旅行中は実際と違うことがあり、国籍や住んでいる場所を示すものではありません。",
@@ -128,9 +131,10 @@ export const PASSPORT_COPY: Localized<PassportCopy> = {
     switchOff: "オフ",
     settingsNote:
       "どちらもオフのままでもチャットできます。変更は次に相手を探すときから反映されます。",
-    share: "シェアする",
+    share: "Passport をシェア",
     collected: "集めた国・地域",
     notCollected: (count) => `まだ集めていない国・地域（${count}）`,
+    remaining: (count) => `あと ${count}`,
     newBadge: "NEW",
     newLabel: "（新しいスタンプ）",
     disabled: "POP Passport は現在お休みしています。",
@@ -151,10 +155,8 @@ export const PASSPORT_COPY: Localized<PassportCopy> = {
     unavailableText: "変更はこの端末に残っていて、次に開いたときに送られます。",
     lostText:
       "この端末はバックアップから外れました（ほかの端末で呪文を再発行したか、バックアップが削除されました）。集めたスタンプはこの端末に残っています。",
-    enable: "バックアップをオンにする",
     restore: "復活の呪文で引き継ぐ",
     reissue: "新しい復活の呪文を発行",
-    signOut: "この端末をバックアップから外す",
     dataTitle: "データの削除",
     deleteBackup: "サーバーのバックアップを削除",
     resetDevice: "この端末の Passport をリセット",
@@ -228,15 +230,17 @@ export const PASSPORT_COPY: Localized<PassportCopy> = {
     intro:
       "Collect a stamp for the country or region of the people you chat with. Once you have both sent a message, you get a stamp if they share their country. The country comes from their connection (network); no names or messages are recorded.",
     collect: "Collect stamps",
+    collectHint: "Receive a stamp for your chat partner's country or region.",
     shareCountry: "Share my connection country",
     shareCountryHint:
       "When on, the people you chat with can get your country’s stamp. It is the country of the network you are connected through: with a VPN or while travelling it may differ, and it says nothing about your nationality or where you live.",
     switchOn: "On",
     switchOff: "Off",
     settingsNote: "You can chat with both turned off. Changes apply from your next search.",
-    share: "Share",
+    share: "Share your Passport",
     collected: "Collected",
     notCollected: (count) => `Not collected yet (${count})`,
+    remaining: (count) => `${count} to go`,
     newBadge: "NEW",
     newLabel: " (new stamp)",
     disabled: "POP Passport is taking a break right now.",
@@ -257,10 +261,8 @@ export const PASSPORT_COPY: Localized<PassportCopy> = {
     unavailableText: "Your changes stay on this device and are sent the next time you open it.",
     lostText:
       "This device is no longer connected to the backup (the phrase was reissued on another device, or the backup was deleted). Your stamps are still on this device.",
-    enable: "Turn on backup",
     restore: "Restore with a recovery phrase",
     reissue: "Get a new recovery phrase",
-    signOut: "Disconnect this device",
     dataTitle: "Delete data",
     deleteBackup: "Delete the server backup",
     resetDevice: "Reset Passport on this device",
@@ -334,6 +336,7 @@ export const PASSPORT_COPY: Localized<PassportCopy> = {
     intro:
       "채팅한 상대의 국가·지역 스탬프를 모을 수 있습니다. 서로 메시지를 한 번씩 보내면, 상대가 국가를 제공한 경우 스탬프가 하나 도착합니다. 국가는 상대의 접속(네트워크)으로 판단하며, 이름이나 대화 내용은 기록되지 않습니다.",
     collect: "스탬프 모으기",
+    collectHint: "대화 상대의 국가·지역 스탬프를 받습니다.",
     shareCountry: "내 접속 국가를 상대에게 제공",
     shareCountryHint:
       "켜면 상대가 내 국가의 스탬프를 받을 수 있습니다. 접속한 네트워크의 국가이며, VPN이나 여행 중에는 실제와 다를 수 있고 국적이나 사는 곳을 나타내지 않습니다.",
@@ -341,9 +344,10 @@ export const PASSPORT_COPY: Localized<PassportCopy> = {
     switchOff: "끔",
     settingsNote:
       "둘 다 꺼도 채팅할 수 있습니다. 변경 사항은 다음에 상대를 찾을 때부터 적용됩니다.",
-    share: "공유하기",
+    share: "Passport 공유",
     collected: "모은 국가·지역",
     notCollected: (count) => `아직 모으지 않은 국가·지역 (${count})`,
+    remaining: (count) => `${count}개 남음`,
     newBadge: "NEW",
     newLabel: " (새 스탬프)",
     disabled: "POP Passport는 지금 쉬고 있습니다.",
@@ -364,10 +368,8 @@ export const PASSPORT_COPY: Localized<PassportCopy> = {
     unavailableText: "변경 사항은 이 기기에 남아 있고, 다음에 열 때 전송됩니다.",
     lostText:
       "이 기기는 백업에서 해제되었습니다(다른 기기에서 문구를 다시 발급했거나 백업이 삭제되었습니다). 모은 스탬프는 이 기기에 남아 있습니다.",
-    enable: "백업 켜기",
     restore: "복구 문구로 가져오기",
     reissue: "새 복구 문구 발급",
-    signOut: "이 기기를 백업에서 해제",
     dataTitle: "데이터 삭제",
     deleteBackup: "서버 백업 삭제",
     resetDevice: "이 기기의 Passport 초기화",
@@ -440,15 +442,17 @@ export const PASSPORT_COPY: Localized<PassportCopy> = {
     intro:
       "可以收集聊天对象所在国家或地区的印章。双方各发送一条消息后，如果对方提供了国家，你就会收到一枚印章。国家根据对方的连接（网络）判断，不会记录名字或聊天内容。",
     collect: "收集印章",
+    collectHint: "收到聊天对象所在国家或地区的印章。",
     shareCountry: "向对方提供我的连接所在国家",
     shareCountryHint:
       "开启后，对方可以获得你所在国家的印章。这是你所连接网络的国家，使用 VPN 或旅行时可能与实际不同，也不代表你的国籍或居住地。",
     switchOn: "开",
     switchOff: "关",
     settingsNote: "两项都关闭也可以聊天。更改从下次寻找对象时生效。",
-    share: "分享",
+    share: "分享 Passport",
     collected: "已收集的国家和地区",
     notCollected: (count) => `尚未收集的国家和地区（${count}）`,
+    remaining: (count) => `还剩 ${count}`,
     newBadge: "NEW",
     newLabel: "（新印章）",
     disabled: "POP Passport 目前暂停中。",
@@ -469,10 +473,8 @@ export const PASSPORT_COPY: Localized<PassportCopy> = {
     unavailableText: "更改保留在此设备上，下次打开时发送。",
     lostText:
       "此设备已与备份断开（在其他设备上重新发放了口令，或备份已被删除）。收集的印章仍保留在此设备上。",
-    enable: "开启备份",
     restore: "用恢复口令找回",
     reissue: "发放新的恢复口令",
-    signOut: "将此设备与备份断开",
     dataTitle: "删除数据",
     deleteBackup: "删除服务器备份",
     resetDevice: "重置此设备上的 Passport",
@@ -542,15 +544,17 @@ export const PASSPORT_COPY: Localized<PassportCopy> = {
     intro:
       "可以收集聊天對象所在國家或地區的印章。雙方各傳送一則訊息後，如果對方提供了國家，你就會收到一枚印章。國家依對方的連線（網路）判斷，不會記錄名字或聊天內容。",
     collect: "收集印章",
+    collectHint: "收到聊天對象所在國家或地區的印章。",
     shareCountry: "向對方提供我的連線所在國家",
     shareCountryHint:
       "開啟後，對方可以獲得你所在國家的印章。這是你所連線網路的國家，使用 VPN 或旅行時可能與實際不同，也不代表你的國籍或居住地。",
     switchOn: "開",
     switchOff: "關",
     settingsNote: "兩項都關閉也可以聊天。變更從下次尋找對象時生效。",
-    share: "分享",
+    share: "分享 Passport",
     collected: "已收集的國家和地區",
     notCollected: (count) => `尚未收集的國家和地區（${count}）`,
+    remaining: (count) => `還剩 ${count}`,
     newBadge: "NEW",
     newLabel: "（新印章）",
     disabled: "POP Passport 目前暫停中。",
@@ -571,10 +575,8 @@ export const PASSPORT_COPY: Localized<PassportCopy> = {
     unavailableText: "變更保留在此裝置上，下次開啟時傳送。",
     lostText:
       "此裝置已與備份中斷（在其他裝置上重新發放了口令，或備份已被刪除）。收集的印章仍保留在此裝置上。",
-    enable: "開啟備份",
     restore: "用復原口令找回",
     reissue: "發放新的復原口令",
-    signOut: "將此裝置與備份中斷",
     dataTitle: "刪除資料",
     deleteBackup: "刪除伺服器備份",
     resetDevice: "重設此裝置上的 Passport",
@@ -644,6 +646,7 @@ export const PASSPORT_COPY: Localized<PassportCopy> = {
     intro:
       "Consigue un sello del país o región de las personas con quienes chateas. Cuando las dos partes han enviado un mensaje, recibes un sello si la otra persona comparte su país. El país se obtiene de su conexión (red); no se guardan nombres ni mensajes.",
     collect: "Coleccionar sellos",
+    collectHint: "Recibe un sello del país o región de la persona con quien chateas.",
     shareCountry: "Compartir el país de mi conexión",
     shareCountryHint:
       "Si lo activas, las personas con quienes chateas pueden conseguir el sello de tu país. Es el país de la red a la que estás conectado: con una VPN o de viaje puede ser otro, y no indica tu nacionalidad ni dónde vives.",
@@ -651,9 +654,10 @@ export const PASSPORT_COPY: Localized<PassportCopy> = {
     switchOff: "No",
     settingsNote:
       "Puedes chatear con los dos desactivados. Los cambios se aplican desde tu próxima búsqueda.",
-    share: "Compartir",
+    share: "Compartir tu Passport",
     collected: "Conseguidos",
     notCollected: (count) => `Aún no conseguidos (${count})`,
+    remaining: (count) => `Faltan ${count}`,
     newBadge: "NUEVO",
     newLabel: " (sello nuevo)",
     disabled: "POP Passport está en pausa por ahora.",
@@ -676,10 +680,8 @@ export const PASSPORT_COPY: Localized<PassportCopy> = {
       "Tus cambios siguen en este dispositivo y se enviarán la próxima vez que lo abras.",
     lostText:
       "Este dispositivo ya no está conectado a la copia (se emitió una frase nueva en otro dispositivo o se eliminó la copia). Tus sellos siguen en este dispositivo.",
-    enable: "Activar la copia",
     restore: "Recuperar con una frase",
     reissue: "Obtener una frase nueva",
-    signOut: "Desconectar este dispositivo",
     dataTitle: "Eliminar datos",
     deleteBackup: "Eliminar la copia del servidor",
     resetDevice: "Restablecer el Passport de este dispositivo",
@@ -753,6 +755,7 @@ export const PASSPORT_COPY: Localized<PassportCopy> = {
     intro:
       "Collectez un tampon du pays ou de la région des personnes avec qui vous discutez. Une fois que chacun a envoyé un message, vous recevez un tampon si l’autre personne partage son pays. Le pays vient de sa connexion (réseau) ; aucun nom ni message n’est enregistré.",
     collect: "Collecter des tampons",
+    collectHint: "Recevez un tampon du pays ou de la région de votre interlocuteur.",
     shareCountry: "Partager le pays de ma connexion",
     shareCountryHint:
       "Activé, les personnes avec qui vous discutez peuvent obtenir le tampon de votre pays. C’est le pays du réseau auquel vous êtes connecté : avec un VPN ou en voyage, il peut être différent, et il n’indique ni votre nationalité ni votre lieu de résidence.",
@@ -760,9 +763,10 @@ export const PASSPORT_COPY: Localized<PassportCopy> = {
     switchOff: "Non",
     settingsNote:
       "Vous pouvez discuter avec les deux désactivés. Les changements s’appliquent à votre prochaine recherche.",
-    share: "Partager",
+    share: "Partager votre Passport",
     collected: "Collectés",
     notCollected: (count) => `Pas encore collectés (${count})`,
+    remaining: (count) => `Encore ${count}`,
     newBadge: "NOUVEAU",
     newLabel: " (nouveau tampon)",
     disabled: "POP Passport fait une pause pour le moment.",
@@ -785,10 +789,8 @@ export const PASSPORT_COPY: Localized<PassportCopy> = {
       "Vos modifications restent sur cet appareil et seront envoyées à la prochaine ouverture.",
     lostText:
       "Cet appareil n’est plus relié à la sauvegarde (la phrase a été renouvelée sur un autre appareil, ou la sauvegarde a été supprimée). Vos tampons restent sur cet appareil.",
-    enable: "Activer la sauvegarde",
     restore: "Récupérer avec une phrase",
     reissue: "Obtenir une nouvelle phrase",
-    signOut: "Déconnecter cet appareil",
     dataTitle: "Supprimer des données",
     deleteBackup: "Supprimer la sauvegarde du serveur",
     resetDevice: "Réinitialiser le Passport de cet appareil",
@@ -865,15 +867,17 @@ export const PASSPORT_COPY: Localized<PassportCopy> = {
     intro:
       "สะสมแสตมป์ของประเทศหรือภูมิภาคของคนที่คุณแชทด้วย เมื่อทั้งสองฝ่ายส่งข้อความกันคนละครั้ง คุณจะได้รับแสตมป์หากอีกฝ่ายแชร์ประเทศ ประเทศดูจากการเชื่อมต่อ (เครือข่าย) ของอีกฝ่าย และไม่มีการบันทึกชื่อหรือข้อความ",
     collect: "สะสมแสตมป์",
+    collectHint: "รับแสตมป์ประเทศหรือภูมิภาคของคู่สนทนา",
     shareCountry: "แชร์ประเทศของการเชื่อมต่อของฉัน",
     shareCountryHint:
       "เมื่อเปิด คนที่คุณแชทด้วยจะได้รับแสตมป์ประเทศของคุณ เป็นประเทศของเครือข่ายที่คุณเชื่อมต่ออยู่ หากใช้ VPN หรือเดินทางอาจไม่ตรงกับความจริง และไม่ได้บอกสัญชาติหรือที่อยู่ของคุณ",
     switchOn: "เปิด",
     switchOff: "ปิด",
     settingsNote: "ปิดทั้งสองอย่างก็ยังแชทได้ การเปลี่ยนแปลงมีผลตั้งแต่การค้นหาครั้งถัดไป",
-    share: "แชร์",
+    share: "แชร์ Passport",
     collected: "ประเทศและภูมิภาคที่สะสมแล้ว",
     notCollected: (count) => `ยังไม่ได้สะสม (${count})`,
+    remaining: (count) => `อีก ${count}`,
     newBadge: "NEW",
     newLabel: " (แสตมป์ใหม่)",
     disabled: "POP Passport หยุดพักชั่วคราว",
@@ -894,10 +898,8 @@ export const PASSPORT_COPY: Localized<PassportCopy> = {
     unavailableText: "การเปลี่ยนแปลงยังอยู่ในอุปกรณ์นี้ และจะถูกส่งเมื่อเปิดครั้งถัดไป",
     lostText:
       "อุปกรณ์นี้ไม่ได้เชื่อมต่อกับข้อมูลสำรองแล้ว (มีการออกวลีใหม่บนอุปกรณ์อื่น หรือข้อมูลสำรองถูกลบ) แสตมป์ที่สะสมไว้ยังอยู่ในอุปกรณ์นี้",
-    enable: "เปิดการสำรองข้อมูล",
     restore: "กู้คืนด้วยวลีกู้คืน",
     reissue: "ขอวลีกู้คืนใหม่",
-    signOut: "ยกเลิกการเชื่อมต่ออุปกรณ์นี้",
     dataTitle: "ลบข้อมูล",
     deleteBackup: "ลบข้อมูลสำรองบนเซิร์ฟเวอร์",
     resetDevice: "รีเซ็ต Passport ในอุปกรณ์นี้",

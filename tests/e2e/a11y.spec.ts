@@ -260,7 +260,10 @@ test("POP Passport pages and dialogs pass axe, reflow and keyboard checks in eve
       await expect(
         page.getByRole("heading", { level: 1, name: copy.titleWithNickname("Mika") }),
       ).toBeVisible();
-      await page.getByText(copy.notCollected(COUNTRY_CODES.length - countries.length)).click();
+      // The locked tile opens the countries not collected yet.
+      await page
+        .getByRole("button", { name: copy.notCollected(COUNTRY_CODES.length - countries.length) })
+        .click();
       await audit(page, `/passport ${locale} ${width}px`);
       await expectNoHorizontalScroll(page, `/passport ${locale} ${width}px`);
 

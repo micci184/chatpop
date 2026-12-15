@@ -1,11 +1,14 @@
 import type { ButtonHTMLAttributes } from "react";
 import { cx } from "../lib/cx";
 
-export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
+export type ButtonVariant = "primary" | "inverse" | "secondary" | "ghost" | "danger";
 export type ButtonSize = "md" | "lg";
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  /** `primary` is the Acid Green CTA with charcoal text; use at most one per screen. */
+  /**
+   * `primary` is the Acid Green CTA with charcoal text; use at most one per screen. `inverse` is the charcoal
+   * CTA for a screen whose content is already lime (the Passport tiles), never next to a `primary`.
+   */
   variant?: ButtonVariant;
   size?: ButtonSize;
   /** `pill` (999px) for CTAs, `rounded` (16px) for compact controls. */
@@ -23,6 +26,7 @@ const variantClass: Record<ButtonVariant, string> = {
     "disabled:bg-accent disabled:text-muted disabled:opacity-100 disabled:hover:brightness-100",
     "aria-disabled:bg-accent aria-disabled:text-muted aria-disabled:opacity-100",
   ),
+  inverse: "border-transparent bg-primary text-on-primary hover:brightness-125",
   secondary: "border-transparent bg-accent text-primary hover:brightness-95",
   ghost: "border-transparent bg-transparent text-primary hover:bg-accent",
   danger: "border-transparent bg-danger text-on-primary hover:brightness-110",

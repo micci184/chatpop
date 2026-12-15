@@ -62,6 +62,7 @@ export function Gallery() {
           </Button>
           <div className="flex flex-wrap gap-3">
             <Button>Primary</Button>
+            <Button variant="inverse">Inverse</Button>
             <Button variant="secondary">Secondary</Button>
             <Button variant="ghost">Ghost</Button>
             <Button variant="danger">通報する</Button>
