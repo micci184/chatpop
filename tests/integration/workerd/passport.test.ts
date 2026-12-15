@@ -314,6 +314,62 @@ describe("stamp award", () => {
   });
 });
 
+describe("cost and storage on the chat path (PASS-05)", () => {
+  it("awards a stamp with no storage or alarm write, and leaves no Passport trace in storage", async () => {
+    const stub = await freshCoordinator();
+    const a = await connect(stub, "FR");
+    const b = await connect(stub, "JP");
+    const both = { collect: true, shareCountry: true };
+    const matchId = await pair(a, b, both, both);
+
+    const writes = { storage: 0, alarm: 0 };
+    await runInDurableObject(stub, (_instance: MatchingCoordinator, state) => {
+      const exec = state.storage.sql.exec.bind(state.storage.sql);
+      vi.spyOn(state.storage.sql, "exec").mockImplementation((query, ...bindings) => {
+        if (/^\s*(INSERT|UPDATE|DELETE|REPLACE)/i.test(query)) writes.storage += 1;
+        return exec(query, ...bindings);
+      });
+      for (const method of ["setAlarm", "deleteAlarm"] as const) {
+        const original = state.storage[method].bind(state.storage) as (...args: never[]) => unknown;
+        vi.spyOn(state.storage, method).mockImplementation(((...args: never[]) => {
+          writes.alarm += 1;
+          return original(...args);
+        }) as never);
+      }
+    });
+    a.chat(matchId, "a-1");
+    b.chat(matchId, "b-1");
+    a.chat(matchId, "a-2");
+    b.chat(matchId, "b-2");
+    await settle();
+    const [stampA] = stamps(a);
+    const [stampB] = stamps(b);
+    expect([stampA, stampB]).toEqual([expect.any(String), expect.any(String)]);
+    // The award rides on the relay of the second side's first message: no storage, no alarm (plan §4, §12).
+    expect(writes).toEqual({ storage: 0, alarm: 0 });
+
+    a.send({ v: 11, type: "chat.leave", matchId });
+    await settle();
+    await a.close();
+    await b.close();
+    await settle();
+    // Whatever the Coordinator keeps after the chat (limit state) holds no country, stamp or match id.
+    const stored = await runInDurableObject(stub, (_instance: MatchingCoordinator, state) => {
+      const tables = state.storage.sql
+        .exec<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'")
+        .toArray()
+        .map((row) => row.name)
+        .filter((name) => !name.startsWith("_cf_") && !name.startsWith("sqlite_"));
+      return JSON.stringify(
+        tables.map((name) => state.storage.sql.exec(`SELECT * FROM "${name}"`).toArray()),
+      );
+    });
+    for (const secret of [stampA, stampB, matchId, '"FR"', '"JP"'] as string[]) {
+      expect(stored).not.toContain(secret);
+    }
+  });
+});
+
 describe("switches and failures", () => {
   it("ignores the flags and issues nothing while Passport is stopped", async () => {
     const stub = await freshCoordinator((instance) => {

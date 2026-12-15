@@ -4,8 +4,8 @@ import { describeIssues } from "./validation";
 /**
  * POP Passport (PASS-02, docs/pop-passport-plan.md): the build switch.
  *
- * - `enabled`: when `false`, the SPA sends no Passport flags with `queue.join` (and, from PASS-04, shows no
- *   entry to Passport), and the server ignores the flags and issues no stamp. Chat is unaffected either way.
+ * - `enabled`: when `false`, the SPA sends no Passport flags with `queue.join` and shows no Passport entry or
+ *   pages (PASS-04), and the server ignores the flags and issues no stamp. Chat is unaffected either way.
  *
  * - `backup`: limits of the optional server backup (PASS-03).
  *

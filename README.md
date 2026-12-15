@@ -25,6 +25,7 @@ deploy to your own Cloudflare account, with Agent Skills that guide each step.
 - Optional opening hours: a daily window (always open by default). Outside it no new search is accepted and the top screen shows when the service opens.
 - Text chat with typing indicator, end of chat, requeue, and a "partner left" notice.
 - POP Reactions: five one-tap reactions (Good, Heart, Laugh, Celebrate, POP) that float up briefly on both screens; rate-limited per session, never stored, can be hidden, and reduced to a fade under Reduced Motion.
+- POP Passport (optional, off by default): collect a stamp for the connection country of the people you talk with, when they choose to share it. Stamps stay on the device; an opt-in backup with a recovery phrase moves them to another device; a share image is drawn in the browser.
 - Block (the pair is not matched again) and report (an explicit, time-limited record for the operator).
 - Anonymous sessions: no account. An optional nickname, age group, country / region (searchable, with flags) and state / province are shown to the partner and never stored. Matching is random, with a light preference for someone using the same display language that never makes anyone wait more than 10 s longer. A Cloudflare Turnstile check starts each session.
 - Display language: Japanese, English, Korean, Simplified Chinese, Traditional Chinese, Spanish, French or Thai, switchable on the top screen (translations other than Japanese are not yet reviewed by native speakers, see [docs/i18n.md](docs/i18n.md)).
@@ -37,6 +38,8 @@ deploy to your own Cloudflare account, with Agent Skills that guide each step.
 - **No absolute anonymity and no end-to-end encryption.** Messages travel over HTTPS / WSS and are relayed by the
   server in plain text in memory. Infrastructure providers (Cloudflare) process connection data such as IP
   addresses, and the platform's own request logs are outside the application's control.
+- **A Passport country is approximate.** It is the country of the partner's network connection (VPNs and travel
+  change it), not a nationality or residence, and stamps carry no value.
 - **Blocking is per anonymous session.** Someone who clears cookies and starts a new session is not recognized.
 - **Reports are records, not verdicts.** A report keeps only a reason and pseudonymous session ids, for a limited
   time, for the operator; it is not proof of anything, and no message text is attached.
@@ -111,6 +114,7 @@ CI runs all of them on every pull request. What each suite covers: [docs/testing
 | Display languages and translations | [docs/i18n.md](docs/i18n.md) |
 | Country and subdivision data | [docs/geo-data.md](docs/geo-data.md) |
 | Feature plans: profiles, regions, languages, online count and Next; POP Reactions (Japanese) | [docs/feature-expansion-plan.md](docs/feature-expansion-plan.md), [docs/pop-reactions-plan.md](docs/pop-reactions-plan.md) |
+| POP Passport plan, decisions and verification | [docs/pop-passport-plan.md](docs/pop-passport-plan.md) |
 | Timed chat (on hold, not in the first release) | [docs/timed-chat.md](docs/timed-chat.md) |
 | Dependencies and why they are pinned | [docs/dependencies.md](docs/dependencies.md) |
 | Third-party licenses | [docs/licenses.md](docs/licenses.md) |
