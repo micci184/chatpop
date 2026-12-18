@@ -221,7 +221,7 @@ category when reached.
 - **Accessibility** (WCAG 2.2 AA target, no conformance claim): keyboard and screen-reader operation, state never
   by flag or color alone (text and an icon shape), tap targets, reduced motion, 320 px.
 - **i18n.** `Localized` copy for all eight shipped display languages (ja, en, ko, zh-Hans, zh-Hant, es, fr, th);
-  languages added later by #134 must include it (a missing locale is a type error).
+  a missing locale is a type error.
 
 ### 9.1 Screen structure, flows and wireframes (proposal)
 
