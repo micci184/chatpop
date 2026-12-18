@@ -13,11 +13,11 @@ to the installed production closure; the build ships their license texts (`THIRD
 | hono | 5.0.1 | `Hono#request` / `basePath` verified by unit tests |
 | vite | 8.4.2 | |
 | @vitejs/plugin-react | 6.3.1 | peer `vite ^8` |
-| @cloudflare/vite-plugin | 1.72.1 | See below |
-| wrangler | 4.173.1 | Requires Node.js >= 22.19 |
+| @cloudflare/vite-plugin | 1.72.3 | Stays on 1.x; see below |
+| wrangler | 4.175.0 | Requires Node.js >= 22.19; the minimum `@cloudflare/vite-plugin` 1.72.3 accepts (peer `^4.175.0`) |
 | typescript | 7.0.2 | |
 | vitest | 5.1.2 | peer `vite ^6.4 \|\| ^7 \|\| ^8` |
-| @cloudflare/vitest-plugin | 1.11.3 | Workers Vitest integration (I-02). See below |
+| @cloudflare/vitest-plugin | 1.12.1 | Workers Vitest integration (I-02). See below |
 | @types/node | 26.6.12 | |
 | @types/react / @types/react-dom | 19.3.3 / 19.3.0 | |
 | @biomejs/biome | 2.6.10 | Lint + format (I-04); see below |
@@ -39,18 +39,31 @@ cached), with a small typed wrapper in `src/client/features/turnstile`.
 Motion (plan §3) is not installed: the reaction animations are CSS keyframes (`src/client/features/reactions/reactions.css`).
 
 Worker runtime types are generated from `wrangler.jsonc` into `src/server/worker-configuration.d.ts`
-(`pnpm cf-typegen`, workerd 1.20261207.1, `compatibility_date` 2026-12-07) instead of using `@cloudflare/workers-types`.
+(`pnpm cf-typegen`, workerd 1.20261210.1, `compatibility_date` 2026-12-07) instead of using `@cloudflare/workers-types`.
 
 pnpm can resolve a package one patch behind its latest release (hono stayed at 5.0.0 until 5.0.1 was old enough);
 this is pnpm 11's default minimum release age and is intentional supply-chain hardening.
 
 ## Decision: `@cloudflare/vite-plugin` stays on 1.x
 
-`@cloudflare/vite-plugin` 2.0.0 (released 2026-12-08) no longer reads `wrangler.jsonc`.
-It requires a `cloudflare.config.ts` that imports from the new `cf` CLI package,
-and `cf` requires Node.js `^22.23 || ^24.22 || ^26.12`.
-Version 1.72.1 supports Vite 8 and Wrangler 4.171+ and keeps `wrangler.jsonc` as planned in §9.
-Revisit the migration to 2.x (and the required Node.js upgrade) once it has matured.
+Checked again on 2026-12-19 with 2.0.3 (Dependabot PR #160, closed). Version 2 is not a drop-in upgrade:
+
+- It no longer reads `wrangler.jsonc` and refuses to start while one exists without a `cloudflare.config.ts`.
+  That file uses a new configuration format (`@cloudflare/config`, re-exported by the `cf` CLI package as `cf/config`),
+  while `pnpm cf-typegen`, `pnpm db:migrate:local`, the Workers Vitest integration, the routing tests and
+  `pnpm check:deploy` keep reading `wrangler.jsonc`, so the two would have to be kept in step.
+- `pnpm build` writes the Cloudflare Build Output (`.cloudflare/output/v1/`) instead of `dist/` and the
+  `.wrangler/deploy/config.json` redirect, and Wrangler refuses to deploy a project that has that output:
+  deploying moves to `cf deploy`. The deploy workflow, `scripts/check-dist.ts`, the deploy bundle and their tests
+  would all change with it.
+- The new deploy path cannot be verified without a Cloudflare account, and the deploy workflow is the one path that
+  must not be changed unverified.
+
+So the plugin stays on 1.x. 1.72.3 (2026-12-17) is pinned because it is the latest 1.x and, with `wrangler` 4.175.0
+and `@cloudflare/vitest-plugin` 1.12.1, puts `pnpm dev`, `pnpm preview` and the tests on one `miniflare`
+(5.20261210.1) and one workerd (1.20261210.1); 1.72.1 ran `vite dev` on its own `miniflare` 5.20261201.0-beta.
+The migration to 2.x waits until production is prepared (#32), when the new deploy path can be verified against a
+real environment.
 
 ## Decision: Biome for lint and format (I-04)
 
@@ -77,8 +90,8 @@ with a 7-day cooldown. Major versions arrive as separate PRs; record the reason 
 Checked on 2026-12-11. `@cloudflare/vitest-pool-workers` (latest 0.23.0) only supports `vitest ^4.1`
 and bundles an older Wrangler, so it cannot run with vitest 5.1.2.
 Its successor `@cloudflare/vitest-plugin` declares peer `vitest ^4.1.0 || ^5.0.0` and reads `wrangler.jsonc`.
-1.11.3 is pinned because it depends on `miniflare` 5.20261208.1, the same version as `wrangler` 4.173.1,
-so tests and `pnpm dev` / `pnpm preview` run the same workerd (1.20261208.1).
+1.12.1 is pinned because it depends on `miniflare` 5.20261210.1, the same version as `wrangler` 4.175.0 and
+`@cloudflare/vite-plugin` 1.72.3, so tests and `pnpm dev` / `pnpm preview` run the same workerd (1.20261210.1).
 
 The Workers Vitest integration dispatches requests to the Worker directly and bypasses the
 Static Assets router, so the SPA / API routing on one origin is tested separately in Node with
