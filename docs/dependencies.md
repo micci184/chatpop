@@ -10,21 +10,21 @@ to the installed production closure; the build ships their license texts (`THIRD
 | Package | Version | Notes |
 |---|---|---|
 | react / react-dom | 19.3.1 | |
-| hono | 5.0.0 | `Hono#request` / `basePath` verified by unit tests |
+| hono | 5.0.1 | `Hono#request` / `basePath` verified by unit tests |
 | vite | 8.4.2 | |
 | @vitejs/plugin-react | 6.3.1 | peer `vite ^8` |
 | @cloudflare/vite-plugin | 1.72.1 | See below |
-| wrangler | 4.172.1 | Requires Node.js >= 22.19 |
+| wrangler | 4.173.1 | Requires Node.js >= 22.19 |
 | typescript | 7.0.2 | |
 | vitest | 5.1.2 | peer `vite ^6.4 \|\| ^7 \|\| ^8` |
-| @cloudflare/vitest-plugin | 1.11.1 | Workers Vitest integration (I-02). See below |
-| @types/node | 26.6.11 | |
+| @cloudflare/vitest-plugin | 1.11.3 | Workers Vitest integration (I-02). See below |
+| @types/node | 26.6.12 | |
 | @types/react / @types/react-dom | 19.3.3 / 19.3.0 | |
 | @biomejs/biome | 2.6.10 | Lint + format (I-04); see below |
 | zod | 4.6.7 | Added in I-03 for the shared protocol schemas (`src/shared/schemas`); runs in both the SPA and the Worker, no install scripts |
 | tailwindcss / @tailwindcss/vite | 4.3.5 | I-05. Styling mapped to the CSS custom properties; `@tailwindcss/vite` peer `vite ^5.2 \|\| ^6 \|\| ^7 \|\| ^8`, verified with `pnpm build` on Vite 8.4.2 |
 | @fontsource/nunito | 5.3.1 | I-05. Self-hosted Nunito 800 (Latin subset), SIL OFL 1.1; avoids external font requests. See `docs/design-tokens.md` |
-| @testing-library/react / dom / user-event | 16.3.3 / 10.4.2 / 14.6.14 | I-05. Component tests (render, keyboard, focus) |
+| @testing-library/react / dom / user-event | 16.3.3 / 10.4.2 / 14.6.15 | I-05. Component tests (render, keyboard, focus) |
 | happy-dom | 21.0.4 | I-05. DOM environment for component tests; implements `HTMLDialogElement.showModal` |
 | @playwright/test | 1.66.0 | I-23. End-to-end tests in real browsers (`pnpm test:e2e`, `docs/testing.md`). Apache-2.0, dev-only, no install scripts: browsers are downloaded explicitly (`playwright install chromium`, in CI as its own step), so `allowBuilds` is unchanged. Chosen as the plan's E2E runner (§13); one package covers browser control, multiple independent contexts, request interception and the dev-server lifecycle |
 | lucide-react | 1.90.0 | #83. POP reaction icons (`ThumbsUp`, `Heart`, `Zap`; plan §3 names Lucide for icons). ISC, no dependencies, peer `react ^16.5.1 \|\| … \|\| ^19`, no install scripts. Named imports only, so the build carries just those three icons: the SPA's JS grew by 9.5 kB (3.5 kB gzip) with all of #83, icons and reaction code together (418.4 → 427.9 kB, 127.2 → 130.8 kB gzip). 1.90.0 rather than 1.91.0 because 1.91.0 was younger than pnpm's minimum release age, which is kept rather than excluded. Existing icons are not migrated |
@@ -41,7 +41,7 @@ Motion (plan §3) is not installed: the reaction animations are CSS keyframes (`
 Worker runtime types are generated from `wrangler.jsonc` into `src/server/worker-configuration.d.ts`
 (`pnpm cf-typegen`, workerd 1.20261207.1, `compatibility_date` 2026-12-07) instead of using `@cloudflare/workers-types`.
 
-pnpm resolved some packages one patch behind the latest release (e.g. hono 5.0.0 vs 5.0.1);
+pnpm can resolve a package one patch behind its latest release (hono stayed at 5.0.0 until 5.0.1 was old enough);
 this is pnpm 11's default minimum release age and is intentional supply-chain hardening.
 
 ## Decision: `@cloudflare/vite-plugin` stays on 1.x
@@ -77,8 +77,8 @@ with a 7-day cooldown. Major versions arrive as separate PRs; record the reason 
 Checked on 2026-12-11. `@cloudflare/vitest-pool-workers` (latest 0.23.0) only supports `vitest ^4.1`
 and bundles an older Wrangler, so it cannot run with vitest 5.1.2.
 Its successor `@cloudflare/vitest-plugin` declares peer `vitest ^4.1.0 || ^5.0.0` and reads `wrangler.jsonc`.
-1.11.1 is pinned because it depends on `miniflare` 5.20261207.1, the same version as `wrangler` 4.172.1,
-so tests and `pnpm dev` / `pnpm preview` run the same workerd (1.20261207.1).
+1.11.3 is pinned because it depends on `miniflare` 5.20261208.1, the same version as `wrangler` 4.173.1,
+so tests and `pnpm dev` / `pnpm preview` run the same workerd (1.20261208.1).
 
 The Workers Vitest integration dispatches requests to the Worker directly and bypasses the
 Static Assets router, so the SPA / API routing on one origin is tested separately in Node with

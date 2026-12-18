@@ -18,7 +18,7 @@ from the installed packages (`scripts/third-party-licenses.ts`), so it cannot dr
 | react | 19.3.1 | MIT | | SPA |
 | react-dom | 19.3.1 | MIT | | SPA |
 | scheduler | 0.28.0 | MIT | react-dom | SPA (React internals) |
-| hono | 5.0.0 | MIT | | Worker HTTP routing |
+| hono | 5.0.1 | MIT | | Worker HTTP routing |
 | zod | 4.6.7 | MIT | | Protocol schemas in the SPA and the Worker |
 | @fontsource/nunito | 5.3.1 | OFL-1.1 | | The Nunito 800 font file (Latin subset), self-hosted |
 | lucide-react | 1.90.0 | ISC | | POP reaction icons (`ThumbsUp`, `Heart`, `Zap`), the chat header's `Shuffle`, the country search (`Check`, `ChevronDown`, `X`), the legal pages' `ArrowLeft` |
