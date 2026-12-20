@@ -257,7 +257,7 @@ describe("ChatPage: Next (UI-08)", () => {
     );
     await userEvent.click(screen.getByRole("button", { name: "メニュー" }));
     await userEvent.click(screen.getByRole("button", { name: "会話を終了する" }));
-    await userEvent.click(screen.getByRole("button", { name: "終了する" }));
+    await userEvent.click(screen.getByRole("button", { name: "あいさつせずに終了" }));
     expect(onLeave).toHaveBeenCalledTimes(1);
     const next = screen.getByRole("button", { name: "次の相手をさがす" }) as HTMLButtonElement;
     expect(next.disabled).toBe(true);
@@ -687,8 +687,45 @@ describe("ChatPage: end menu", () => {
     await user.click(menu);
     await user.click(screen.getByRole("button", { name: "会話を終了する" }));
     expect(sendSpy).not.toHaveBeenCalled();
-    await user.click(screen.getByRole("button", { name: "終了する" }));
+    await user.click(screen.getByRole("button", { name: "あいさつせずに終了" }));
     expect(sendSpy).toHaveBeenCalledWith({ v: 12, type: "chat.leave", matchId: MATCH });
+  });
+
+  // FAREWELL-01: three choices; focus starts on staying; the goodbye goes before the leave.
+  it("starts the end dialog on 'keep chatting', which sends nothing", async () => {
+    setup();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "メニュー" }));
+    await user.click(screen.getByRole("button", { name: "会話を終了する" }));
+    const dialog = screen.getByRole("dialog", { name: "会話を終了しますか？" });
+    const keep = within(dialog).getByRole("button", { name: "会話を続ける" });
+    expect(document.activeElement).toBe(keep);
+    expect(
+      within(dialog)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["あいさつして終了", "あいさつせずに終了", "会話を続ける"]);
+    expect(within(dialog).getByText(/話してくれてありがとう！またね/)).toBeTruthy();
+    await user.click(keep);
+    expect(sendSpy).not.toHaveBeenCalled();
+  });
+
+  it("sends the goodbye as an ordinary message, then leaves", async () => {
+    setup();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "メニュー" }));
+    await user.click(screen.getByRole("button", { name: "会話を終了する" }));
+    await user.click(screen.getByRole("button", { name: "あいさつして終了" }));
+    expect(sendSpy.mock.calls.map(([e]) => e)).toEqual([
+      {
+        v: 12,
+        type: "chat.send",
+        matchId: MATCH,
+        clientMsgId: expect.any(String),
+        text: "話してくれてありがとう！またね",
+      },
+      { v: 12, type: "chat.leave", matchId: MATCH },
+    ]);
   });
 
   it("blocks only after the block dialog is confirmed", async () => {

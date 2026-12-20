@@ -33,6 +33,8 @@ The status mark is decorative (`aria-hidden`); the heading says what happened.
 | `blocked` | 相手をブロックしました | report only (block already done) |
 | `connection_lost` (client) | 接続が切れました | neither: a new connection has no last match (threat-model.md) |
 
+- **Parting words (FAREWELL-01).** With `partner_left`, a canned goodbye that was the partner's last message (within
+  5 s) is shown under the body as a labelled figure (`partingWords`, client-state.md "Privacy"). Typed text never is.
 - **No forced rematch.** Nothing calls `onSearchAgain` except a click.
 - **Requeue cooldown.** The server enforces `LIMITS.requeueCooldownMs`. I-18 passes
   `requeue="cooldown"` until `requeueReadyAt(endedAt)` (or after a `rate_limited` answer), then `"ready"`;

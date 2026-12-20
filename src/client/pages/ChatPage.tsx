@@ -154,8 +154,11 @@ export function ChatPage({
       <main className="flex h-full w-full max-w-content flex-col bg-surface pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] sm:border-x-2 sm:border-accent">
         <ChatHeader
           partner={partner}
-          onLeave={() => {
+          onLeave={(farewell) => {
             setLeaving(true);
+            // The goodbye goes first on the same socket, so the partner reads it before `chat.ended`.
+            // A goodbye the server refuses (rate limit, a chat that just ended) never holds up leaving.
+            if (farewell !== null) onSend(farewell);
             onLeave();
           }}
           onNext={onNext}

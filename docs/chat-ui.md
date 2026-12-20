@@ -54,7 +54,16 @@ There is no clock or remaining time: timed chat is on hold ([timed-chat.md](time
 
 ### End menu
 
-Leave (with a confirmation dialog), the "show partner's reactions" switch, block and report. Block and report open `BlockDialog` / `ReportDialog`
+Leave (with a confirmation dialog), the "show partner's reactions" switch, the "translate messages" switch, block and
+report.
+
+The leave dialog (FAREWELL-01) offers three full-width choices, top to bottom: "あいさつして終了" / "Say goodbye and
+leave" (primary), "あいさつせずに終了" / "Leave without a message" (secondary) and "会話を続ける" / "Keep chatting"
+(ghost). Focus starts on "Keep chatting" (`Dialog` `initialFocus`), Escape keeps chatting, and the dialog names the
+goodbye it would send. The goodbye is a fixed line in the sender's display language (`FAREWELL_COPY`,
+`src/client/features/chat/farewell.ts`), sent as an ordinary `chat.send` right before `chat.leave` on the same
+socket, so the Coordinator relays it before `chat.ended{partner_left}`; a refused goodbye never stops the leave. No
+protocol change. "Next", block, report and a lost connection never show this dialog. Block and report open `BlockDialog` / `ReportDialog`
 (I-16, see [end-and-error-screens.md](end-and-error-screens.md)); `ChatPage`'s `onBlock()` / `onReport(reason)`
 fire only after confirmation. All menu items are plain charcoal text (no
 danger color: danger text on the accent hover would be 4.39:1, below AA, see design-tokens.md).

@@ -144,6 +144,11 @@ The translation switches (TRANS-02): one `localStorage` key (`chatpop.translatio
 `profile.allowTranslation: true` with the next `queue.join`; `receive` stays on the device. Translations themselves
 live only in the chat page's memory, beside the messages by key, and are dropped with it (translation-plan.md §14).
 
+Parting words (FAREWELL-01): the end screen after `partner_left` shows the partner's last message only when it is one
+of the canned goodbyes of `FAREWELL_COPY` (any display language) and arrived within `PARTING_WORDS_WINDOW_MS` (5 s)
+before the end. `useChatFlow` keeps that one fixed text in memory until the next match; typed messages are never
+kept past the chat, as before.
+
 The match alerts (NOTIFY-01): one `localStorage` key (`chatpop.matchAlerts`, `src/client/features/notify/settings.ts`)
 with two switches, `sound` and `notify`, both off by default. Nothing else is kept and nothing is sent: on
 `match.found` the flow hands the match id to `matchAlerts()` (`alerts.ts`), which remembers the last 16 ids so a match

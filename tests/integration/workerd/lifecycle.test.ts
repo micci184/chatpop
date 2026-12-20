@@ -206,6 +206,47 @@ describe("chat.leave", () => {
     expect([a.frames, b.frames]).toEqual([[], []]);
   });
 
+  // FAREWELL-01: the client sends its canned goodbye and the leave back to back on one socket.
+  it("hands a goodbye sent right before the leave to the partner before chat.ended", async () => {
+    const stub = freshCoordinator();
+    const a = await connect(stub);
+    const b = await connect(stub);
+    const matchId = await pair(a, b);
+
+    a.chat(matchId, "bye", "Thanks for the chat! Bye");
+    a.leave(matchId);
+
+    expect(await b.next()).toMatchObject({
+      type: "chat.message",
+      matchId,
+      text: "Thanks for the chat! Bye",
+    });
+    expect(await b.next()).toEqual(ended(matchId, "partner_left"));
+    expect((await a.next()).type).toBe("chat.ack");
+    expect(await a.next()).toEqual(ended(matchId, "left"));
+    await settle();
+    expect([a.frames, b.frames]).toEqual([[], []]);
+  });
+
+  it("still ends the chat when the goodbye is refused", async () => {
+    const stub = freshCoordinator();
+    const a = await connect(stub);
+    const b = await connect(stub);
+    const matchId = await pair(a, b);
+
+    // The partner left first: the goodbye is stale, and the leave is too; the side is already ENDED.
+    b.leave(matchId);
+    expect(await b.next()).toEqual(ended(matchId, "left"));
+    expect(await a.next()).toEqual(ended(matchId, "partner_left"));
+    a.chat(matchId, "bye", "Thanks for the chat! Bye");
+    a.leave(matchId);
+    expect(await a.next()).toEqual(stale("chat.send", "bye"));
+    expect(await a.next()).toEqual(stale("chat.leave"));
+    expect(await attachment(stub, a)).toMatchObject({ state: "ENDED" });
+    await settle();
+    expect(b.frames).toEqual([]);
+  });
+
   it("is stale_match outside MATCHED (IDLE, WAITING) and changes nothing", async () => {
     const stub = freshCoordinator();
     const a = await connect(stub);

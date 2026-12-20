@@ -173,7 +173,7 @@ export class User {
 
   async leave(): Promise<void> {
     await this.openMenuItem("会話を終了する");
-    await this.page.getByRole("dialog").getByRole("button", { name: "終了する" }).click();
+    await this.page.getByRole("dialog").getByRole("button", { name: "あいさつせずに終了" }).click();
   }
 
   async expectEnded(title: string): Promise<void> {
