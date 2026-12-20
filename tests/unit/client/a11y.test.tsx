@@ -515,6 +515,9 @@ describe("keyboard operation", () => {
     expect(document.activeElement).toBe(screen.getByRole("region", { name: "会話" }));
     await tab(user);
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "再送信" }));
+    // ICEBREAK-01: the topic idea button sits in the composer pill, before the field, while the draft is empty.
+    await tab(user);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "話題のヒント" }));
     await tab(user);
     const input = screen.getByRole("textbox", { name: "メッセージ" });
     expect(document.activeElement).toBe(input);
