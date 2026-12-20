@@ -298,6 +298,11 @@ implementation (Q15) and approved it. Built as reviewed, with these details sett
   fades, so reduced motion needs no other variant. Its own polite live region announces it (not `ChatAnnouncer`).
 - Share: the dialog previews the canvas itself (no `blob:` image, so the CSP is unchanged).
 
+**Installed app (PWA-01, #163).** An app added to the home screen can keep its storage apart from the browser
+(iPhone and iPad give it its own), so stamps collected in Safari do not appear in the installed app and the other way
+round. Nothing new is built for this: the settings say so under the recovery phrase heading, and the existing backup
+and recovery phrase move the stamps.
+
 **Restyled (PASS-06, #156).** After PASS-05 the operator reviewed a second mockup for a more collection-like look
 and approved it; behaviour, data and the API did not change. The entry moved from the footer to a row under the
 start form (stamp icon, name, tagline, count, chevron). `/passport` shows a large count, the collected countries as

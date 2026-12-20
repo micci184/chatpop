@@ -141,6 +141,23 @@ describe("production security headers", () => {
     }
   });
 
+  // PWA-01: the manifest and the installed-app icons come from the build with the document headers.
+  it("serves the web app manifest and its icons with their content types", async () => {
+    const res = await fetchBuilt("/manifest.webmanifest");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("application/manifest+json");
+    expectHeaders(res, DOCUMENT_SECURITY_HEADERS);
+    const manifest = (await res.json()) as { start_url: string; icons: { src: string }[] };
+    expect(manifest.start_url).toBe("/");
+    for (const { src } of manifest.icons) {
+      const icon = await fetchBuilt(src);
+      expect(icon.status, src).toBe(200);
+      expect(icon.headers.get("content-type"), src).toBe("image/png");
+      expectHeaders(icon, DOCUMENT_SECURITY_HEADERS);
+      await icon.body?.cancel();
+    }
+  });
+
   it("does not serve the _headers file itself", async () => {
     const res = await fetchBuilt("/_headers");
     expect(await res.text()).not.toContain("Content-Security-Policy");

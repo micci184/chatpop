@@ -42,7 +42,9 @@ service all follow from it; `index.html` names no brand (the `chatpop:brand-head
 
 1. Put the files in `public/assets/` (`.svg`, `.png`, `.ico` or `.webp`). Paths in `BRANDING` must be
    `/assets/<file>`; nothing may load from another origin (the CSP allows self-hosted images only).
-2. Set `BRANDING.logo` (`src`, `width`, `height`), `BRANDING.icons` (`svg`, `ico`, `png`) and
+2. Set `BRANDING.logo` (`src`, `width`, `height`), `BRANDING.icons` (`svg`, `ico`, and the PNG icons `png`
+   512×512, `png192` 192×192, `maskable` 512×512 with the mark inside the central safe zone, `appleTouch`
+   180×180; the build checks each size), `BRANDING.shortName` (≤ 12, the name under the home screen icon) and
    `BRANDING.ogImage` (1200×630 link preview). For an SVG
    logo, `width` × `height` must equal its `viewBox` size; the build checks this and that every file exists.
 3. **Check SVG files before using them.** An SVG is code. It must be a plain drawing:

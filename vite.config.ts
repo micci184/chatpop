@@ -10,8 +10,8 @@ import {
   renderThirdPartyNotices,
 } from "./scripts/third-party-licenses.ts";
 import { BRANDING } from "./src/config/branding";
-import { injectBrandHead } from "./src/config/document-head";
-import { THEME } from "./src/config/theme";
+import { injectBrandHead, renderWebManifest, WEB_MANIFEST_PATH } from "./src/config/document-head";
+import { checkTheme, THEME } from "./src/config/theme";
 import { devDocumentHeaders } from "./src/server/security/dev-headers";
 import { renderHeadersFile } from "./src/server/security/headers";
 
@@ -84,6 +84,36 @@ function brandHead(): Plugin {
   };
 }
 
+/**
+ * Web app manifest (PWA-01, docs/customization.md): generated from src/config/branding.ts and the theme's
+ * colors. The build emits it into the client output; the dev server answers it from memory.
+ */
+function webManifest(): Plugin {
+  const render = () => {
+    const css = readFileSync(
+      fileURLToPath(new URL(`./public${THEME.stylesheet}`, import.meta.url)),
+      "utf8",
+    );
+    const { colors } = checkTheme(css);
+    const theme = colors[THEME.themeColorToken as keyof typeof colors];
+    if (!theme || !colors.background) throw new Error("The theme has no colors for the manifest");
+    return renderWebManifest(BRANDING, { theme, background: colors.background });
+  };
+  return {
+    name: "chatpop:web-manifest",
+    configureServer(server) {
+      server.middlewares.use(WEB_MANIFEST_PATH, (_req, res) => {
+        res.setHeader("Content-Type", "application/manifest+json");
+        res.end(render());
+      });
+    },
+    generateBundle() {
+      if (this.environment.name !== "client") return;
+      this.emitFile({ type: "asset", fileName: WEB_MANIFEST_PATH.slice(1), source: render() });
+    },
+  };
+}
+
 // The Cloudflare plugin runs the Worker in workerd during `vite dev`,
 // so the SPA and the API share one origin locally as they do in production.
 export default defineConfig(({ command }) => ({
@@ -96,6 +126,7 @@ export default defineConfig(({ command }) => ({
     tailwindcss(),
     cloudflare(),
     securityHeaders(),
+    webManifest(),
     thirdPartyNotices(),
   ],
   build: {
