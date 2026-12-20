@@ -315,6 +315,7 @@ export function PassportSettingsPage({ siteKey }: PassportSettingsPageProps) {
           <h2 id="passport-phrase" className="font-display text-lead font-extrabold text-primary">
             {copy.phraseTitle}
           </h2>
+          <p className="text-body text-muted">{copy.appStorageNote}</p>
           {on ? (
             <Button
               variant="secondary"

@@ -14,6 +14,7 @@
     "tests/unit/log-audit.test.ts",
     "tests/unit/oss-docs.test.ts",
     "tests/unit/geo.test.ts",
+    "tests/unit/brand-icons.test.ts",
     "scripts"
   ]
 }

@@ -43,6 +43,8 @@ export const BrandingSchema = z.strictObject({
   taglineEs: PlainText(80),
   taglineFr: PlainText(80),
   taglineTh: PlainText(80),
+  /** Name under the home screen icon (web app manifest `short_name`). */
+  shortName: PlainText(12),
   /** `<meta name="description">`. */
   description: PlainText(160),
   /** Public source repository (the "source code" link on the landing page). */
@@ -53,8 +55,20 @@ export const BrandingSchema = z.strictObject({
     width: z.int().min(1).max(4_000),
     height: z.int().min(1).max(4_000),
   }),
-  /** Favicons (SVG, ICO fallback) and the Apple touch icon (PNG). */
-  icons: z.strictObject({ svg: AssetPath, ico: AssetPath, png: AssetPath }),
+  /**
+   * Favicons (SVG, ICO fallback) and the installed-app icons (PWA-01): `png` 512×512 and `png192`
+   * 192×192 (the mark on its rounded tile), `maskable` 512×512 (full-bleed background, the mark inside the
+   * central safe zone so Android's masks never clip it) and `appleTouch` 180×180 (full-bleed, iOS rounds it).
+   * The build checks every file exists and each PNG has its size (src/config/document-head.ts).
+   */
+  icons: z.strictObject({
+    svg: AssetPath,
+    ico: AssetPath,
+    png: AssetPath,
+    png192: AssetPath,
+    maskable: AssetPath,
+    appleTouch: AssetPath,
+  }),
   /** Link-preview image (Open Graph / Twitter card), 1200×630. Advertise only shipped features. */
   ogImage: AssetPath,
 });
@@ -80,6 +94,7 @@ export const BRANDING = defineBranding({
   taglineEs: "Con alguien que no conoces, solo un rato.",
   taglineFr: "Avec quelqu’un d’inconnu, juste un instant.",
   taglineTh: "คุยกับใครสักคนที่ไม่รู้จัก แค่สักพัก",
+  shortName: "chatpop",
   description: "知らない誰かと、ちょっとだけ。登録不要・無料・広告なしの匿名ランダムチャット。",
   repositoryUrl: "https://github.com/micci184/chatpop",
   logo: { src: "/assets/logo.svg", width: 1813, height: 488 },
@@ -87,6 +102,9 @@ export const BRANDING = defineBranding({
     svg: "/assets/favicon.svg",
     ico: "/assets/favicon.ico",
     png: "/assets/favicon.png",
+    png192: "/assets/icon-192.png",
+    maskable: "/assets/icon-maskable-512.png",
+    appleTouch: "/assets/apple-touch-icon.png",
   },
   ogImage: "/assets/ogp.png",
 } as const);

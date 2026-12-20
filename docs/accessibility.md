@@ -161,6 +161,15 @@ and `aria-controls` for the list it opens; the backup switch keeps its state in 
 `aria-describedby`; the Passport entry on the top page is one link read as name, tagline and count, and comes right
 after the start button in the Tab order.
 
+## Install guidance (PWA-01, #163, 2026-12-20)
+
+- Automated: axe in the component tests on both kinds of guidance (the install button, the iPhone / iPad steps);
+  the E2E checks it appears after the start button and never in the installed app.
+- The guidance is a paragraph and real buttons: "Add" (secondary, 44 px) and a 44 px close button named "Close the
+  Add to Home Screen tip"; the Share icon in the iOS steps is decorative and the step names the button in words.
+- Not verified, and not counted as done: installing and opening the app on a real Android phone and iPhone / iPad,
+  and the guidance with VoiceOver and TalkBack.
+
 ## Checklist
 
 ### Layout (plan §8.3)

@@ -22,6 +22,10 @@ they carry the WebSocket and no document.
 
 ## Document policy (SPA shell and assets)
 
+The web app manifest (`/manifest.webmanifest`, PWA-01) loads under `default-src 'self'` (no `manifest-src` needed).
+There is no Service Worker: Chromium finds the app installable without one (checked in `tests/e2e/pwa.spec.ts`), so
+`worker-src` stays `'none'` and nothing can cache pages, `/api` responses, cookies or chat text.
+
 ```
 Content-Security-Policy:
   default-src 'self';

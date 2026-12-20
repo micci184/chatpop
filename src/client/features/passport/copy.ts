@@ -60,6 +60,8 @@ export interface PassportCopy {
   cancel: string;
 
   phraseTitle: string;
+  /** Under the recovery phrase heading: an installed app may keep separate storage (PWA-01). */
+  appStorageNote: string;
   phraseDescription: string;
   copy: string;
   copied: string;
@@ -167,6 +169,8 @@ export const PASSPORT_COPY: Localized<PassportCopy> = {
     cancel: "キャンセル",
 
     phraseTitle: "復活の呪文",
+    appStorageNote:
+      "ホーム画面に追加したアプリとブラウザでは、スタンプが別々に保存されることがあります（iPhone・iPad など）。移すときは復活の呪文を使ってください。",
     phraseDescription:
       "別の端末でこの Passport を引き継ぐときに使います。表示はこの1回だけです。運営者も含め、だれも再表示や照会はできません。",
     copy: "コピー",
@@ -273,6 +277,8 @@ export const PASSPORT_COPY: Localized<PassportCopy> = {
     cancel: "Cancel",
 
     phraseTitle: "Your recovery phrase",
+    appStorageNote:
+      "An app added to the Home Screen may keep its stamps apart from the browser (on iPhone and iPad, for example). Use the recovery phrase to move them.",
     phraseDescription:
       "Use it to restore this Passport on another device. It is shown only this once; nobody, not even the operator, can show or look it up again.",
     copy: "Copy",
@@ -380,6 +386,8 @@ export const PASSPORT_COPY: Localized<PassportCopy> = {
     cancel: "취소",
 
     phraseTitle: "복구 문구",
+    appStorageNote:
+      "홈 화면에 추가한 앱과 브라우저는 스탬프를 따로 저장할 수 있어요(iPhone·iPad 등). 옮길 때는 복구 문구를 사용하세요.",
     phraseDescription:
       "다른 기기에서 이 Passport를 가져올 때 사용합니다. 이번 한 번만 표시되며, 운영자를 포함해 누구도 다시 보여 주거나 조회할 수 없습니다.",
     copy: "복사",
@@ -485,6 +493,8 @@ export const PASSPORT_COPY: Localized<PassportCopy> = {
     cancel: "取消",
 
     phraseTitle: "恢复口令",
+    appStorageNote:
+      "添加到主屏幕的应用与浏览器可能会分别保存印章（如 iPhone、iPad）。要转移时，请使用恢复口令。",
     phraseDescription:
       "在其他设备上找回此 Passport 时使用。仅显示这一次，包括运营方在内，任何人都无法再次显示或查询。",
     copy: "复制",
@@ -587,6 +597,8 @@ export const PASSPORT_COPY: Localized<PassportCopy> = {
     cancel: "取消",
 
     phraseTitle: "復原口令",
+    appStorageNote:
+      "加入主畫面的 App 與瀏覽器可能會分別保存印章（如 iPhone、iPad）。要轉移時，請使用復原口令。",
     phraseDescription:
       "在其他裝置上找回此 Passport 時使用。只會顯示這一次，包括營運方在內，任何人都無法再次顯示或查詢。",
     copy: "複製",
@@ -692,6 +704,8 @@ export const PASSPORT_COPY: Localized<PassportCopy> = {
     cancel: "Cancelar",
 
     phraseTitle: "Tu frase de recuperación",
+    appStorageNote:
+      "Una app añadida a la pantalla de inicio puede guardar sus sellos aparte del navegador (por ejemplo, en iPhone y iPad). Usa la frase de recuperación para pasarlos.",
     phraseDescription:
       "Sirve para recuperar este Passport en otro dispositivo. Solo se muestra esta vez: nadie, ni siquiera quien gestiona el servicio, puede volver a mostrarla ni consultarla.",
     copy: "Copiar",
@@ -802,6 +816,8 @@ export const PASSPORT_COPY: Localized<PassportCopy> = {
     cancel: "Annuler",
 
     phraseTitle: "Votre phrase de récupération",
+    appStorageNote:
+      "Une app ajoutée à l’écran d’accueil peut garder ses tampons à part du navigateur (sur iPhone et iPad, par exemple). Utilisez la phrase de récupération pour les transférer.",
     phraseDescription:
       "Elle sert à récupérer ce Passport sur un autre appareil. Elle n’est affichée que cette fois : personne, pas même l’exploitant, ne peut la réafficher ni la consulter.",
     copy: "Copier",
@@ -910,6 +926,8 @@ export const PASSPORT_COPY: Localized<PassportCopy> = {
     cancel: "ยกเลิก",
 
     phraseTitle: "วลีกู้คืนของคุณ",
+    appStorageNote:
+      "แอปที่เพิ่มไปยังหน้าจอโฮมอาจเก็บแสตมป์แยกจากเบราว์เซอร์ (เช่น บน iPhone และ iPad) ใช้วลีกู้คืนเพื่อย้ายแสตมป์",
     phraseDescription:
       "ใช้เพื่อกู้คืน Passport นี้บนอุปกรณ์อื่น จะแสดงเพียงครั้งนี้เท่านั้น ไม่มีใคร รวมถึงผู้ดูแลบริการ ที่จะแสดงหรือค้นหาได้อีก",
     copy: "คัดลอก",

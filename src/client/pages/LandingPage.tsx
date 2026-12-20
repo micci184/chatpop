@@ -21,6 +21,7 @@ import {
 import { Button, Logo } from "../components";
 import { OpeningNotice } from "../features/hours/OpeningNotice";
 import { useOpeningStatus } from "../features/hours/useOpeningStatus";
+import { InstallHint } from "../features/install/InstallHint";
 import { LANDING_COPY_I18N } from "../features/landing/copy";
 import { clearLandingDraft, readLandingDraft, saveLandingDraft } from "../features/landing/draft";
 import { PASSPORT_CHAT_COPY } from "../features/passport/chatCopy";
@@ -502,8 +503,9 @@ export function LandingPage({ onStart, verification, loadOnline }: LandingPagePr
             </div>
           </form>
 
-          {PASSPORT.enabled && (
-            <div className="mt-8 border-t border-border/40 pt-4">
+          {/* Extras under the start form; the rule disappears when there is nothing to show. */}
+          <div className="mt-8 flex flex-col border-t border-border/40 pt-4 empty:hidden">
+            {PASSPORT.enabled && (
               <a
                 href="/passport"
                 className="tap-target -mx-2 flex items-center gap-3 rounded-control px-2 py-2 transition-colors ease-standard duration-fast hover:bg-accent"
@@ -531,8 +533,9 @@ export function LandingPage({ onStart, verification, loadOnline }: LandingPagePr
                 )}
                 <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-primary" />
               </a>
-            </div>
-          )}
+            )}
+            <InstallHint />
+          </div>
         </main>
 
         <footer className="-mx-4 mt-6">

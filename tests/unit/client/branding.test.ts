@@ -15,9 +15,50 @@ import {
   checkBrandAssets,
   injectBrandHead,
   renderBrandHead,
+  renderWebManifest,
 } from "../../../src/config/document-head";
 import { defineLimits, LIMITS, type LimitsInput, LimitsSchema } from "../../../src/config/limits";
 import { checkTheme, colorRedefinitions, THEME } from "../../../src/config/theme";
+
+describe("web app manifest (PWA-01)", () => {
+  const manifest = JSON.parse(
+    renderWebManifest(BRANDING, { theme: "#FAFAF2", background: "#FAFAF1" }),
+  ) as Record<string, unknown> & { icons: { src: string; sizes: string; purpose: string }[] };
+
+  it("is built from the brand and the theme colors, root-relative and standalone", () => {
+    expect(manifest).toMatchObject({
+      id: "/",
+      name: BRANDING.name,
+      short_name: BRANDING.shortName,
+      description: BRANDING.description,
+      start_url: "/",
+      scope: "/",
+      display: "standalone",
+      theme_color: "#FAFAF2",
+      background_color: "#FAFAF1",
+    });
+    expect(manifest.icons).toEqual([
+      { src: BRANDING.icons.png192, sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: BRANDING.icons.png, sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: BRANDING.icons.maskable, sizes: "512x512", type: "image/png", purpose: "maskable" },
+    ]);
+    // Nothing but the brand: no absolute URL, session, Passport or environment identifier.
+    expect(JSON.stringify(manifest)).not.toMatch(/https?:|session|passport|token/i);
+  });
+
+  it("follows a rebrand", () => {
+    const other = { ...BRANDING, name: "hushline", shortName: "hush" };
+    expect(
+      JSON.parse(renderWebManifest(other, { theme: "#000000", background: "#FFFFFF" })),
+    ).toMatchObject({ name: "hushline", short_name: "hush", theme_color: "#000000" });
+  });
+
+  it("rejects an overlong short name", () => {
+    expect(BrandingSchema.safeParse({ ...BRANDING, shortName: "x".repeat(13) }).success).toBe(
+      false,
+    );
+  });
+});
 
 describe("limits", () => {
   it("the shipped limits pass the schema, including every key main defines", () => {
@@ -163,6 +204,7 @@ describe("branding", () => {
     taglineEs: "Di hola.",
     taglineFr: "Dites bonjour.",
     taglineTh: "ทักทายกันหน่อย",
+    shortName: "hushline",
     description: "Say hi. ひとことから、はじめよう。",
     repositoryUrl: "https://example.com/hushline",
     logo: { src: "/assets/hushline/logo.svg", width: 300, height: 80 },
@@ -170,6 +212,9 @@ describe("branding", () => {
       svg: "/assets/hushline/icon.svg",
       ico: "/assets/favicon.ico",
       png: "/assets/icon.png",
+      png192: "/assets/hushline/icon-192.png",
+      maskable: "/assets/hushline/maskable.png",
+      appleTouch: "/assets/hushline/apple-touch.png",
     },
     ogImage: "/assets/hushline/og.png",
   };
@@ -303,11 +348,20 @@ describe("page head", () => {
   });
 
   describe("brand assets", () => {
+    /** The first bytes of a PNG of the given size, read as latin1 like the build does. */
+    const png = (size: number) => {
+      const int = (n: number) =>
+        String.fromCharCode(n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255);
+      return `\x89PNG\r\n\x1a\n\0\0\0\rIHDR${int(size)}${int(size)}`;
+    };
     const files: Record<string, string> = {
       "/assets/logo.svg": logoSvg,
       "/assets/favicon.svg": "<svg/>",
       "/assets/favicon.ico": "ico",
-      "/assets/favicon.png": "png",
+      "/assets/favicon.png": png(512),
+      "/assets/icon-192.png": png(192),
+      "/assets/icon-maskable-512.png": png(512),
+      "/assets/apple-touch-icon.png": png(180),
       "/assets/ogp.png": "png",
     };
     const readAsset = (path: string) => files[path] ?? null;
@@ -325,6 +379,19 @@ describe("page head", () => {
       expect(checkBrandAssets(typo, readAsset)).toEqual([
         "BRANDING.logo.src: /assets/logo-typo-x7q.svg does not exist under public/",
         "BRANDING.icons.png: /assets/favicon-typo-x7q.png does not exist under public/",
+      ]);
+    });
+
+    it("reports an installed-app icon of the wrong size or format", () => {
+      const read = (path: string) =>
+        path === "/assets/apple-touch-icon.png"
+          ? png(512)
+          : path === "/assets/icon-192.png"
+            ? "GIF89a"
+            : readAsset(path);
+      expect(checkBrandAssets(BRANDING, read)).toEqual([
+        "BRANDING.icons.png192: /assets/icon-192.png must be a PNG",
+        "BRANDING.icons.appleTouch: /assets/apple-touch-icon.png is 512×512, must be 180×180",
       ]);
     });
 
