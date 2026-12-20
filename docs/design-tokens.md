@@ -97,6 +97,15 @@ large/bold-large text and UI component boundaries 3:1.
 | brand | background | 1.10 | — | **Never text or the only boundary: lime marks a fill, not an edge** |
 | accent | background | 1.15 | — | **Grey fills are not boundaries: pair with position, text or a border** |
 
+Device themes (THEME-01, approved in #170) replace only the neutrals and keep the brand pair (`on-brand` on `brand`
+13.49). The build checks every pair in each (`checkTheme`); the lowest ratio per theme:
+
+| Theme | Lowest text pair | Lowest non-text pair |
+|---|---|---|
+| Dark | muted on accent 6.36 | focus (olive `#7A8F27`) next to brand 3.13 |
+| Sand | muted on accent 5.56 | border on surface 4.41 |
+| Mist | muted on accent 5.50 | border on surface 4.29 |
+
 Rule: `muted` and `danger` text appears only on `surface`. On `background` or `accent`, place it
 inside a surface card or use `text` / `primary` instead. Disabled controls (50% opacity) are
 exempt from contrast requirements but are also never the only state cue.

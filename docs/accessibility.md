@@ -206,6 +206,17 @@ after the start button in the Tab order.
 - Not verified, and not counted as done: notifications and sound on real devices and operating systems, Focus / Do
   Not Disturb modes, and screen readers reading a notification.
 
+## Device themes (THEME-01, #170, 2026-12-21)
+
+- Automated: the build checks every contrast pair in every theme (`checkTheme`); the E2E runs axe (WCAG 2.2 AA tags,
+  color contrast included) on the top, chat, end and Passport screens in each theme, in Chromium and WebKit, and
+  checks the theme is set before `<body>` exists (no flash) and that a corrupt stored value falls back.
+- The picker is a native radio group named "テーマ" / "Theme" (arrow keys move and apply); "Match this device" has
+  its explanation linked with `aria-describedby`. Switching mid-chat keeps focus, the draft and the connection.
+- Forced colors and `prefers-contrast` are unchanged: themes only change the custom properties.
+- Not verified, and not counted as done: real devices (iOS Safari's status bar color from `theme-color`), screen
+  readers, and native-speaker review of the theme names in the seven non-Japanese languages.
+
 ## Topic ideas (ICEBREAK-01, #167, 2026-12-21)
 
 - Automated: component tests for "Use" (fills the empty field, focus returns, nothing is sent, no request),

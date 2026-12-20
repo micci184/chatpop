@@ -63,9 +63,14 @@ export const BrandingSchema = z.strictObject({
     .nullable(),
   /** Public source repository (the "source code" link on the landing page). */
   repositoryUrl: z.url({ protocol: /^https$/ }),
-  /** Wordmark image. `width` / `height` are its intrinsic size (the SVG viewBox), for the aspect ratio. */
+  /**
+   * Wordmark image. `width` / `height` are its intrinsic size (the SVG viewBox), for the aspect ratio.
+   * `darkSrc` is the variant for dark themes (THEME-01, `scheme: "dark"`), the same size; share images and OGP
+   * always use `src`.
+   */
   logo: z.strictObject({
     src: AssetPath,
+    darkSrc: AssetPath,
     width: z.int().min(1).max(4_000),
     height: z.int().min(1).max(4_000),
   }),
@@ -113,7 +118,7 @@ export const BRANDING = defineBranding({
   // Set to the production origin once it is fixed (#32).
   siteUrl: null,
   repositoryUrl: "https://github.com/micci184/chatpop",
-  logo: { src: "/assets/logo.svg", width: 1813, height: 488 },
+  logo: { src: "/assets/logo.svg", darkSrc: "/assets/logo-dark.svg", width: 1813, height: 488 },
   icons: {
     svg: "/assets/favicon.svg",
     ico: "/assets/favicon.ico",

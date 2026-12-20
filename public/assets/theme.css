@@ -64,6 +64,47 @@
   /* Layout */
   --tap-target: 44px;
   --content-max: 560px;
+
+  color-scheme: light;
+}
+
+/* Device themes (THEME-01, approved in #170): only the neutrals change; the brand lime and the charcoal on it
+ * stay. Each block holds colors and color-scheme only, lies over :root and is checked for contrast like it
+ * (src/config/theme.ts, THEME.themes); data-theme is set before the first paint by /assets/theme-init.js. */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --color-primary: #F1F2E8; /* off-white headings, icons, strong controls */
+  --color-background: #15180F;
+  --color-accent: #2B3024;
+  --color-surface: #1B1F16;
+  --color-text: #ECEDE3;
+  --color-muted: #B1B3A6;
+  --color-danger: #FF8F9E;
+  --color-on-primary: #15180F; /* dark text on the light primary and danger fills */
+  --color-border: #8C8F80;
+  --color-focus: #7A8F27; /* olive: >= 3:1 on the dark fills and next to lime */
+}
+[data-theme="sand"] {
+  color-scheme: light;
+  --color-primary: #262219;
+  --color-background: #F6F0E4;
+  --color-accent: #E8E0CF;
+  --color-surface: #FBF7EF;
+  --color-text: #262219;
+  --color-muted: #5C5646;
+  --color-on-primary: #FBF7EF;
+  --color-border: #7A7362;
+}
+[data-theme="mist"] {
+  color-scheme: light;
+  --color-primary: #1D2228;
+  --color-background: #F1F4F6;
+  --color-accent: #E1E6EA;
+  --color-surface: #F8FAFB;
+  --color-text: #1D2228;
+  --color-muted: #525B63;
+  --color-on-primary: #F8FAFB;
+  --color-border: #6F7880;
 }
 @media (prefers-reduced-motion: reduce) {
   :root { --motion-fast: 0ms; --motion-normal: 0ms; --motion-match: 0ms; }

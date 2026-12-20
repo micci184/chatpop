@@ -61,7 +61,7 @@ The chatpop brand assets are original work of the project and are covered by the
 
 | File | What it is | Used by |
 |---|---|---|
-| `public/assets/logo.svg`, `logo-dark.svg` | The wordmark with the lime burst, as SVG paths (no font file); the dark variant for charcoal backgrounds (not used by the app today) | Landing, legal pages, README |
+| `public/assets/logo.svg`, `logo-dark.svg` | The wordmark with the lime burst, as SVG paths (no font file); the dark variant for charcoal backgrounds (dark themes, THEME-01) | Landing, legal pages, README |
 | `public/assets/favicon.svg`, `favicon.ico`, `favicon.png` | The speech-bubble mark with the burst | Browser tab, home screen icon; the end / error status mark is drawn from it |
 | `public/assets/ogp.png` | 1200 × 630 share image: logo, tagline, "登録不要・無料・広告なし" and an illustrative phone mock-up | `og:image` (with `twitter:card`) |
 | `public/assets/theme.css` | The Acid Green color, shape, type and motion tokens | Every screen |

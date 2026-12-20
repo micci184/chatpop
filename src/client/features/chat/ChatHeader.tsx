@@ -10,6 +10,8 @@ import { useSubdivisionNames } from "../profile/subdivisions";
 import { REACTION_COPY } from "../reactions/copy";
 import type { ReactionStore } from "../reactions/store";
 import { canStartSafetyAction, type SafetyActionStatus } from "../safety/status";
+import { THEME_COPY } from "../theme/copy";
+import { ThemeDialog } from "../theme/ThemeSettings";
 import { TRANSLATION_COPY } from "../translation/copy";
 import { setTranslationSettings } from "../translation/settings";
 import { useTranslationSettings } from "../translation/TranslationSettings";
@@ -195,6 +197,8 @@ export function ChatHeader({
   const canReport = canStartSafetyAction(reportStatus);
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const [themeOpen, setThemeOpen] = useState(false);
+  const themeCopy = useCopy(THEME_COPY);
   const keepChattingRef = useRef<HTMLButtonElement>(null);
   const menuId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -328,6 +332,16 @@ export function ChatHeader({
           <li>
             <ReceiveTranslationSwitch partnerAllows={partner.allowTranslation === true} />
           </li>
+          {/* THEME-01: switch colors mid-chat; the chat, its draft and the connection stay. */}
+          <li>
+            <button
+              type="button"
+              className={cx(itemClass, "text-text")}
+              onClick={() => choose(() => setThemeOpen(true))}
+            >
+              {themeCopy.title}
+            </button>
+          </li>
           {/* Block / report act on the partner: set apart from leaving, same look as each other. */}
           <li aria-hidden="true" className="mx-4 my-1 border-t border-accent" />
           <li>
@@ -352,6 +366,8 @@ export function ChatHeader({
           </li>
         </ul>
       </div>
+
+      <ThemeDialog open={themeOpen} onClose={() => setThemeOpen(false)} />
 
       {/* FAREWELL-01: leave with a canned goodbye, leave quietly, or stay; focus starts on staying. */}
       <Dialog

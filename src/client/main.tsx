@@ -3,7 +3,11 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 // Registers the `beforeinstallprompt` listener before React mounts (PWA-01).
 import "./features/install/installPrompt";
+import { watchTheme } from "./features/theme/preference";
 import "./styles/index.css";
+
+// THEME-01: /assets/theme-init.js set the theme before the first paint; keep it in step from here on.
+watchTheme();
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Root element #root not found");
