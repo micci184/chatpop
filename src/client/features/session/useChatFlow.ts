@@ -5,6 +5,7 @@ import type { Profile } from "../../../shared/schemas";
 import type { ClientEvent, MatchId, ReportReason, ServerEvent } from "../../../shared/types";
 import { useLocale } from "../../i18n/locale";
 import type { ChatServerEvent } from "../chat/chatState";
+import { FAREWELL_COPY } from "../chat/farewell";
 import type { RetryIntent } from "../matching/matchingState";
 import { matchAlerts } from "../notify/alerts";
 import { syncPassport } from "../passport/backup";
@@ -62,7 +63,21 @@ export interface ChatFlow {
   /** Chat / end screen: block or report the current or last partner. */
   block: () => void;
   report: (reason: ReportReason) => void;
+  /**
+   * End screen: the partner's canned goodbye (FAREWELL-01) when it was their last message and arrived just before
+   * `chat.ended{partner_left}`; it would otherwise vanish with the chat screen. Only one of the fixed goodbyes, in
+   * any display language, is kept: anything typed is discarded with the conversation as before. Page memory only.
+   */
+  partingWords: string | null;
 }
+
+/** How soon before `partner_left` the partner's goodbye counts as their parting words. */
+export const PARTING_WORDS_WINDOW_MS = 5_000;
+
+/** The canned goodbyes of every display language: the only texts kept past the end of a chat. */
+const FAREWELLS: ReadonlySet<string> = new Set(
+  Object.values(FAREWELL_COPY).map((copy) => copy.farewell),
+);
 
 /** Chat events of one match, buffered until the chat screen subscribes. */
 interface ChatChannel {
@@ -180,11 +195,34 @@ export function useChatFlow({
   }, []);
 
   const send = useCallback((event: ClientEvent) => connection.current?.send(event) ?? false, []);
+  const lastPartnerMessage = useRef<{ matchId: string; text: string; at: number } | null>(null);
+  const [partingWords, setPartingWords] = useState<string | null>(null);
 
   const handleEvent = useCallback(
     (event: ServerEvent) => {
       const now = Date.now();
       const before = stateRef.current;
+
+      if (event.type === "chat.message") {
+        lastPartnerMessage.current = FAREWELLS.has(event.text)
+          ? { matchId: event.matchId, text: event.text, at: now }
+          : null;
+      }
+      if (event.type === "match.found") {
+        lastPartnerMessage.current = null;
+        setPartingWords(null);
+      }
+      if (event.type === "chat.ended") {
+        const last = lastPartnerMessage.current;
+        lastPartnerMessage.current = null;
+        setPartingWords(
+          event.reason === "partner_left" &&
+            last?.matchId === event.matchId &&
+            now - last.at <= PARTING_WORDS_WINDOW_MS
+            ? last.text
+            : null,
+        );
+      }
 
       if (event.type === "passport.stamp") {
         // Kept on the device; a duplicate country changes nothing. Nothing else reacts to it.
@@ -484,5 +522,6 @@ export function useChatFlow({
     subscribeChat,
     block,
     report,
+    partingWords,
   };
 }

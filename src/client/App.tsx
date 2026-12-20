@@ -66,6 +66,7 @@ function renderFlow(flow: ChatFlow, verification: LandingPageProps["verification
           key={state.matchId}
           reason={state.reason}
           requeue={state.requeue}
+          partingWords={flow.partingWords}
           blockStatus={state.safety.block}
           reportStatus={state.safety.report}
           onSearchAgain={flow.searchAgain}

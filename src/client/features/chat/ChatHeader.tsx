@@ -13,13 +13,17 @@ import { canStartSafetyAction, type SafetyActionStatus } from "../safety/status"
 import { TRANSLATION_COPY } from "../translation/copy";
 import { setTranslationSettings } from "../translation/settings";
 import { useTranslationSettings } from "../translation/TranslationSettings";
+import { FAREWELL_COPY } from "./farewell";
 import { MoreIcon } from "./icons";
 
 export interface ChatHeaderProps {
   /** What the partner chose to share in `match.found` (default: nothing). Rendered as plain text. */
   partner?: Profile | undefined;
-  /** Confirmed "end chat" (sends `chat.leave`). */
-  onLeave: () => void;
+  /**
+   * Confirmed "end chat": `farewell` is the canned goodbye to send first (FAREWELL-01), or `null` to leave
+   * without a message. The caller sends `chat.leave` either way.
+   */
+  onLeave: (farewell: string | null) => void;
   /** "Next" (UI-08): leave and search again at once, no confirmation. */
   onNext: () => void;
   /** Disables Next, e.g. after "end chat" was confirmed and its `chat.leave` is on its way. */
@@ -49,8 +53,6 @@ export const HEADER_COPY: Localized<{
   blockStatus: Partial<Record<SafetyActionStatus, string>>;
   confirmTitle: string;
   confirmBody: string;
-  cancel: string;
-  confirm: string;
 }> = {
   ja: {
     anonymous: "匿名の相手",
@@ -64,8 +66,6 @@ export const HEADER_COPY: Localized<{
     blockStatus: { sending: "ブロック中…", done: "ブロック済み" },
     confirmTitle: "会話を終了しますか？",
     confirmBody: "終了すると、この会話には戻れません。",
-    cancel: "キャンセル",
-    confirm: "終了する",
   },
   en: {
     anonymous: "Anonymous",
@@ -79,8 +79,6 @@ export const HEADER_COPY: Localized<{
     blockStatus: { sending: "Blocking…", done: "Blocked" },
     confirmTitle: "End this chat?",
     confirmBody: "You can't come back to this chat once it ends.",
-    cancel: "Cancel",
-    confirm: "End",
   },
   ko: {
     anonymous: "익명의 상대",
@@ -94,8 +92,6 @@ export const HEADER_COPY: Localized<{
     blockStatus: { sending: "차단 중…", done: "차단 완료" },
     confirmTitle: "대화를 종료할까요?",
     confirmBody: "종료하면 이 대화로 돌아올 수 없습니다.",
-    cancel: "취소",
-    confirm: "종료",
   },
   "zh-Hans": {
     anonymous: "匿名对象",
@@ -109,8 +105,6 @@ export const HEADER_COPY: Localized<{
     blockStatus: { sending: "正在屏蔽…", done: "已屏蔽" },
     confirmTitle: "要结束聊天吗？",
     confirmBody: "结束后将无法回到这段聊天。",
-    cancel: "取消",
-    confirm: "结束",
   },
   "zh-Hant": {
     anonymous: "匿名對象",
@@ -124,8 +118,6 @@ export const HEADER_COPY: Localized<{
     blockStatus: { sending: "正在封鎖…", done: "已封鎖" },
     confirmTitle: "要結束聊天嗎？",
     confirmBody: "結束後將無法回到這段聊天。",
-    cancel: "取消",
-    confirm: "結束",
   },
   es: {
     anonymous: "Anónimo",
@@ -139,8 +131,6 @@ export const HEADER_COPY: Localized<{
     blockStatus: { sending: "Bloqueando…", done: "Bloqueado" },
     confirmTitle: "¿Terminar este chat?",
     confirmBody: "Cuando termine, no podrás volver a este chat.",
-    cancel: "Cancelar",
-    confirm: "Terminar",
   },
   fr: {
     anonymous: "Anonyme",
@@ -154,8 +144,6 @@ export const HEADER_COPY: Localized<{
     blockStatus: { sending: "Blocage…", done: "Bloqué" },
     confirmTitle: "Terminer cette discussion ?",
     confirmBody: "Une fois terminée, vous ne pourrez plus revenir à cette discussion.",
-    cancel: "Annuler",
-    confirm: "Terminer",
   },
   th: {
     anonymous: "ไม่ระบุชื่อ",
@@ -169,8 +157,6 @@ export const HEADER_COPY: Localized<{
     blockStatus: { sending: "กำลังบล็อก…", done: "บล็อกแล้ว" },
     confirmTitle: "จบการสนทนานี้ไหม",
     confirmBody: "เมื่อจบแล้ว จะกลับมาที่การสนทนานี้ไม่ได้",
-    cancel: "ยกเลิก",
-    confirm: "จบ",
   },
 };
 
@@ -200,6 +186,7 @@ export function ChatHeader({
   reactions,
 }: ChatHeaderProps) {
   const copy = useCopy(HEADER_COPY);
+  const farewellCopy = useCopy(FAREWELL_COPY);
   const { locale } = useLocale();
   const subdivisionName = useSubdivisionName(partner, locale);
   const age = partner.ageGroup && ageGroupLabel(partner.ageGroup, locale);
@@ -208,6 +195,7 @@ export function ChatHeader({
   const canReport = canStartSafetyAction(reportStatus);
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const keepChattingRef = useRef<HTMLButtonElement>(null);
   const menuId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -365,27 +353,49 @@ export function ChatHeader({
         </ul>
       </div>
 
+      {/* FAREWELL-01: leave with a canned goodbye, leave quietly, or stay; focus starts on staying. */}
       <Dialog
         open={confirmLeave}
         onClose={() => setConfirmLeave(false)}
         title={copy.confirmTitle}
         description={copy.confirmBody}
+        initialFocus={keepChattingRef}
         actions={
-          <>
-            <Button variant="ghost" onClick={() => setConfirmLeave(false)}>
-              {copy.cancel}
-            </Button>
+          <div className="flex w-full flex-col gap-3">
             <Button
+              block
               onClick={() => {
                 setConfirmLeave(false);
-                onLeave();
+                onLeave(farewellCopy.farewell);
               }}
             >
-              {copy.confirm}
+              {farewellCopy.leaveWithGoodbye}
             </Button>
-          </>
+            <Button
+              variant="secondary"
+              block
+              onClick={() => {
+                setConfirmLeave(false);
+                onLeave(null);
+              }}
+            >
+              {farewellCopy.leaveQuietly}
+            </Button>
+            <Button
+              ref={keepChattingRef}
+              variant="ghost"
+              block
+              onClick={() => setConfirmLeave(false)}
+            >
+              {farewellCopy.cancel}
+            </Button>
+          </div>
         }
-      />
+      >
+        <p className="text-body text-muted [word-break:auto-phrase]">
+          {farewellCopy.farewellPreview(farewellCopy.farewell)}
+        </p>
+      </Dialog>
     </header>
   );
 }

@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { documentTitle } from "../../config/branding";
 import type { ReportReason } from "../../shared/types";
-import { Button, StatusMark } from "../components";
+import { Bubble, Button, StatusMark } from "../components";
 import {
   ENDED_ACTIONS_I18N,
   ENDED_COPY_I18N,
@@ -15,7 +15,7 @@ import { BlockDialog } from "../features/safety/BlockDialog";
 import { ReportDialog } from "../features/safety/ReportDialog";
 import { type SafetyAction, safetyStatusText } from "../features/safety/status";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
-import { type Locale, useLocale } from "../i18n/locale";
+import { type Locale, type Localized, useLocale } from "../i18n/locale";
 import { cx } from "../lib/cx";
 
 export interface EndedPageProps {
@@ -35,7 +35,20 @@ export interface EndedPageProps {
   onBlock: () => void;
   /** The user submitted a report about the last partner (`chat.report`, I-21). */
   onReport: (reason: ReportReason) => void;
+  /** The partner's last message, sent just before they left (FAREWELL-01); shown as plain text. */
+  partingWords?: string | null | undefined;
 }
+
+export const PARTING_LABEL: Localized<string> = {
+  ja: "相手の最後のメッセージ",
+  en: "Their last message",
+  ko: "상대의 마지막 메시지",
+  "zh-Hans": "对方的最后一条消息",
+  "zh-Hant": "對方的最後一則訊息",
+  es: "Su último mensaje",
+  fr: "Son dernier message",
+  th: "ข้อความสุดท้ายของคู่สนทนา",
+};
 
 const disabledClass = "aria-disabled:cursor-not-allowed aria-disabled:opacity-50";
 
@@ -54,6 +67,7 @@ export function EndedPage({
   reportStatus,
   onBlock,
   onReport,
+  partingWords = null,
 }: EndedPageProps) {
   const { locale } = useLocale();
   const copy = ENDED_COPY_I18N[locale][reason];
@@ -66,6 +80,7 @@ export function EndedPage({
 
   const headingId = useId();
   const cooldownId = useId();
+  const partingId = useId();
   const safetyHeadingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const safetyHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -119,6 +134,17 @@ export function EndedPage({
           </h1>
           <p className="text-body text-balance text-muted [word-break:auto-phrase]">{copy.body}</p>
         </div>
+        {partingWords !== null && reason === "partner_left" && (
+          <figure
+            aria-labelledby={partingId}
+            className="flex w-full max-w-80 flex-col gap-2 text-left"
+          >
+            <figcaption id={partingId} className="text-body text-muted">
+              {PARTING_LABEL[locale]}
+            </figcaption>
+            <Bubble author="partner" text={partingWords} />
+          </figure>
+        )}
       </div>
 
       <div className="mt-8 flex w-full max-w-content flex-col items-center gap-6">

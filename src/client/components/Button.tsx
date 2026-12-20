@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes } from "react";
+import type { ButtonHTMLAttributes, Ref } from "react";
 import { cx } from "../lib/cx";
 
 export type ButtonVariant = "primary" | "inverse" | "secondary" | "ghost" | "danger";
@@ -14,6 +14,8 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   /** `pill` (999px) for CTAs, `rounded` (16px) for compact controls. */
   shape?: "pill" | "rounded";
   block?: boolean;
+  /** React 19 passes `ref` as a prop; it reaches the `<button>` (e.g. a dialog's initial focus). */
+  ref?: Ref<HTMLButtonElement> | undefined;
 }
 
 // Every variant has a 2px border so sizes match; secondary shows it in accent so the button stays

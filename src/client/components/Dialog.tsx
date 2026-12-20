@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useId, useRef } from "react";
+import { type ReactNode, type RefObject, useEffect, useId, useRef } from "react";
 import { cx } from "../lib/cx";
 
 export interface DialogProps {
@@ -13,6 +13,11 @@ export interface DialogProps {
   children?: ReactNode;
   /** Buttons rendered at the bottom (e.g. cancel / confirm). */
   actions?: ReactNode;
+  /**
+   * Where focus starts when the dialog opens (default: the browser's choice, its first focusable element).
+   * Used to start on the safe choice when it is not the first one.
+   */
+  initialFocus?: RefObject<HTMLElement | null>;
   className?: string;
 }
 
@@ -27,6 +32,7 @@ export function Dialog({
   description,
   children,
   actions,
+  initialFocus,
   className,
 }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -42,9 +48,10 @@ export function Dialog({
       opener.current =
         document.activeElement instanceof HTMLElement ? document.activeElement : null;
       dialog.showModal();
+      initialFocus?.current?.focus();
     }
     if (!open && dialog.open) dialog.close();
-  }, [open]);
+  }, [open, initialFocus]);
 
   return (
     // The backdrop click is a pointer-only shortcut; keyboard users close with Escape (`cancel`).

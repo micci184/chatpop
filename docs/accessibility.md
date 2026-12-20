@@ -206,6 +206,16 @@ after the start button in the Tab order.
 - Not verified, and not counted as done: notifications and sound on real devices and operating systems, Focus / Do
   Not Disturb modes, and screen readers reading a notification.
 
+## Leaving with a goodbye (FAREWELL-01, #168, 2026-12-21)
+
+- Automated: component tests for the three choices, their order and the initial focus on "Keep chatting"; the E2E
+  checks the focus, the goodbye before the end and the partner's end screen in Chromium and WebKit.
+- The safe choice gets focus first and Escape keeps chatting, so no message goes out by accident (WCAG 3.3.4-style);
+  the dialog states the exact text that would be sent. On the partner's end screen the goodbye is a labelled
+  `figure` ("相手の最後のメッセージ") after the heading, which still takes focus first.
+- Not verified, and not counted as done: screen readers on real devices, and native-speaker review of the goodbyes
+  and labels in the seven non-Japanese languages.
+
 ## Checklist
 
 ### Layout (plan §8.3)

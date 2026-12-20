@@ -2,11 +2,13 @@ import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../../src/client/App";
+import { FAREWELL_COPY } from "../../../src/client/features/chat/farewell";
 import {
   type MatchAlerts,
   resetMatchAlertsForTests,
 } from "../../../src/client/features/notify/alerts";
 import type { SessionCheck } from "../../../src/client/features/session/checkSession";
+import { PARTING_WORDS_WINDOW_MS } from "../../../src/client/features/session/useChatFlow";
 import {
   resetTranslationSettingsForTests,
   setTranslationSettings,
@@ -164,6 +166,55 @@ describe("optional profile", () => {
       localStorage.clear();
       resetTranslationSettingsForTests();
     }
+  });
+});
+
+// FAREWELL-01: a goodbye sent right before the partner leaves stays readable on the end screen.
+describe("parting words", () => {
+  async function chatThenPartnerLeaves(
+    gapMs: number,
+    reason: "partner_left" | "left" = "partner_left",
+    text = FAREWELL_COPY.en.farewell,
+  ) {
+    const { socket } = await startChatFlow();
+    await matchInto(socket, MATCH_A);
+    const start = Date.now();
+    const now = vi.spyOn(Date, "now").mockReturnValue(start);
+    server(socket, {
+      v,
+      type: "chat.message",
+      matchId: MATCH_A,
+      text,
+      sentAt: start,
+    });
+    now.mockReturnValue(start + gapMs);
+    server(socket, { v, type: "chat.ended", matchId: MATCH_A, reason });
+    now.mockRestore();
+  }
+
+  it("shows the partner's canned goodbye on the end screen, in the language they sent it", async () => {
+    await chatThenPartnerLeaves(1_000);
+    const quote = await screen.findByRole("figure", { name: "相手の最後のメッセージ" });
+    expect(quote.textContent).toContain(FAREWELL_COPY.en.farewell);
+  });
+
+  it("never keeps typed text: only the canned goodbyes survive the chat", async () => {
+    await chatThenPartnerLeaves(500, "partner_left", "typed-parting-text-q2w");
+    await screen.findByRole("heading", { level: 1 });
+    expect(screen.queryByRole("figure")).toBeNull();
+    expect(screen.queryByText("typed-parting-text-q2w")).toBeNull();
+  });
+
+  it("does not show an older message as parting words", async () => {
+    await chatThenPartnerLeaves(PARTING_WORDS_WINDOW_MS + 1);
+    await screen.findByRole("heading", { level: 1 });
+    expect(screen.queryByRole("figure")).toBeNull();
+  });
+
+  it("does not show it when the chat ended another way", async () => {
+    await chatThenPartnerLeaves(500, "left");
+    await screen.findByRole("heading", { level: 1 });
+    expect(screen.queryByRole("figure")).toBeNull();
   });
 });
 
