@@ -153,6 +153,8 @@ describe("LandingPage", () => {
     await userEvent.tab();
     expect(document.activeElement).toBe(screen.getByRole("link", { name: /POP Passport/ }));
     await userEvent.tab();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /chatpopをシェア/ }));
+    await userEvent.tab();
     expect(document.activeElement?.textContent).toBe("利用規約");
     await userEvent.tab();
     expect(document.activeElement?.textContent).toBe("プライバシーポリシー");

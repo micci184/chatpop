@@ -55,7 +55,8 @@ the right glyphs. The legal texts stay Japanese; other languages show a note tha
 - copy that names the service, the landing page taglines and the source code link.
 
 Rules (`BrandingSchema`): name ≤ 32, `shortName` (the name under the home screen icon) ≤ 12, taglines (`tagline`, `taglineJa`, `taglineKo`, `taglineZhHans`, `taglineZhHant`, `taglineEs`, `taglineFr`, `taglineTh`, one per display language) ≤ 80, description ≤ 160 characters, all plain text without
-`<`, `>` or control characters; `repositoryUrl` must be `https:`; logo, icons and `ogImage` (the 1200×630 link preview) must be files under
+`<`, `>` or control characters; `repositoryUrl` must be `https:`; `siteUrl` is `null` or an `https:` origin
+(`https://example.com`, no credentials, path, query or fragment); logo, icons and `ogImage` (the 1200×630 link preview) must be files under
 `public/assets` (`/assets/<file>.svg|png|ico|webp`, no `..`), so nothing loads from another origin (the CSP
 allows only self-hosted images anyway, docs/security-headers.md).
 
@@ -163,6 +164,12 @@ export const OPENING_HOURS: OpeningHours = defineOpeningHours({
 Besides the settings above, a fork that publishes its own repository updates the places that name this one:
 
 - `BRANDING.repositoryUrl` (`src/config/branding.ts`): the source link shown in the app.
+- `BRANDING.siteUrl` (SHARE-01): the public origin. The top page's "Share" action shares it (otherwise the
+  page's own origin), and the head gets `og:url` and absolute `og:image` / `twitter:image` from it, which link
+  previews need (crawlers do not resolve root-relative URLs). Leave it `null` until the production origin is
+  fixed (#32); a fork sets its own. `og:title` / `twitter:title` / `<title>` come from `name` and
+  `og:description` / `twitter:description` / `<meta name="description">` from `description`, so they cannot
+  disagree.
 - `.github/ISSUE_TEMPLATE/config.yml` and the direct link in `SECURITY.md`: the private vulnerability reporting form
   and `SECURITY.md`. GitHub requires absolute URLs there, so replace `micci184/chatpop` with the fork's owner and
   name.

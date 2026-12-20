@@ -430,7 +430,7 @@ async function tab(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe("keyboard operation", () => {
-  it("landing: language, profile fields, start, the Passport entry, then the footer links, in reading order", async () => {
+  it("landing: language, profile fields, start, the Passport entry, share, then the footer links, in reading order", async () => {
     const user = userEvent.setup();
     render(<LandingPage onStart={noop} />);
     await tab(user);
@@ -443,6 +443,8 @@ describe("keyboard operation", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "はじめる" }));
     await tab(user);
     expect(document.activeElement).toBe(screen.getByRole("link", { name: /POP Passport/ }));
+    await tab(user);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /chatpopをシェア/ }));
     for (const name of ["利用規約", "プライバシーポリシー"]) {
       await tab(user);
       expect(document.activeElement?.textContent).toBe(name);
@@ -617,8 +619,9 @@ describe("tap targets", () => {
 
 describe("live regions", () => {
   it.each([
-    // One per searchable combobox (UI-09): the number of matches once typing settles.
-    ["landing", <LandingPage key="l" onStart={noop} />, 2],
+    // One per searchable combobox (UI-09): the number of matches once typing settles; and the share sheet's
+    // result (SHARE-01, inside its closed dialog until opened).
+    ["landing", <LandingPage key="l" onStart={noop} />, 3],
     ["waiting", waiting({ status: "waiting", cancelling: false }), 1],
     // Composer error + new-message announcer + safety notice + new POP Passport stamp (PASS-04).
     ["chat", chat(), 4],

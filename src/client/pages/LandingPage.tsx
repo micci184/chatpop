@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { BRANDING, documentTitle } from "../../config/branding";
+import { documentTitle } from "../../config/branding";
 import { PASSPORT } from "../../config/passport";
 import {
   type AgeGroup,
@@ -24,6 +24,7 @@ import { useOpeningStatus } from "../features/hours/useOpeningStatus";
 import { InstallHint } from "../features/install/InstallHint";
 import { LANDING_COPY_I18N } from "../features/landing/copy";
 import { clearLandingDraft, readLandingDraft, saveLandingDraft } from "../features/landing/draft";
+import { TAGLINES } from "../features/landing/taglines";
 import { PASSPORT_CHAT_COPY } from "../features/passport/chatCopy";
 import { usePassport } from "../features/passport/usePassport";
 import { OnlineCount } from "../features/presence/OnlineCount";
@@ -33,29 +34,11 @@ import { Flag } from "../features/profile/Flag";
 import { AGE_GROUP_OPTIONS, ageGroupLabel } from "../features/profile/labels";
 import { countrySearchItems, subdivisionSearchItems } from "../features/profile/search";
 import { subdivisionFieldLabel, useSubdivisionNames } from "../features/profile/subdivisions";
+import { ShareService } from "../features/share/ShareService";
 import { HumanCheck, type HumanCheckProps } from "../features/turnstile/HumanCheck";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
-import {
-  LOCALE_NAMES,
-  LOCALES,
-  type Locale,
-  type Localized,
-  useCopy,
-  useLocale,
-} from "../i18n/locale";
+import { LOCALE_NAMES, LOCALES, type Locale, useCopy, useLocale } from "../i18n/locale";
 import { cx } from "../lib/cx";
-
-/** The landing tagline in each display language (BRANDING, docs/customization.md). */
-export const TAGLINES: Localized<string> = {
-  ja: BRANDING.taglineJa,
-  en: BRANDING.tagline,
-  ko: BRANDING.taglineKo,
-  "zh-Hans": BRANDING.taglineZhHans,
-  "zh-Hant": BRANDING.taglineZhHant,
-  es: BRANDING.taglineEs,
-  fr: BRANDING.taglineFr,
-  th: BRANDING.taglineTh,
-};
 
 export interface LandingPageProps {
   /**
@@ -504,7 +487,7 @@ export function LandingPage({ onStart, verification, loadOnline }: LandingPagePr
           </form>
 
           {/* Extras under the start form; the rule disappears when there is nothing to show. */}
-          <div className="mt-8 flex flex-col border-t border-border/40 pt-4 empty:hidden">
+          <div className="mt-8 flex flex-col border-t border-border/40 pt-4">
             {PASSPORT.enabled && (
               <a
                 href="/passport"
@@ -534,6 +517,7 @@ export function LandingPage({ onStart, verification, loadOnline }: LandingPagePr
                 <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-primary" />
               </a>
             )}
+            <ShareService />
             <InstallHint />
           </div>
         </main>

@@ -20,6 +20,67 @@ import {
 import { defineLimits, LIMITS, type LimitsInput, LimitsSchema } from "../../../src/config/limits";
 import { checkTheme, colorRedefinitions, THEME } from "../../../src/config/theme";
 
+describe("link previews and siteUrl (SHARE-01)", () => {
+  const head = (siteUrl: string | null) =>
+    renderBrandHead({
+      branding: { ...BRANDING, siteUrl },
+      theme: THEME,
+      themeCss: defaultTheme,
+    });
+  const metas = (html: string) =>
+    Object.fromEntries(
+      [
+        ...html.matchAll(
+          /<meta (?:property|name)="((?:og|twitter):[\w:]+)" content="([^"]*)" \/>/g,
+        ),
+      ].map((m) => [m[1], m[2]]),
+    );
+
+  it("without siteUrl: one source for title and description, root-relative image, no og:url", () => {
+    const tags = metas(head(null));
+    expect(tags).toEqual({
+      "og:type": "website",
+      "og:site_name": BRANDING.name,
+      "og:title": BRANDING.name,
+      "og:description": BRANDING.description,
+      "og:image": BRANDING.ogImage,
+      "twitter:card": "summary_large_image",
+      "twitter:title": BRANDING.name,
+      "twitter:description": BRANDING.description,
+    });
+    expect(head(null)).toContain(`<title>${BRANDING.name}</title>`);
+    expect(head(null)).toContain(`<meta name="description" content="${BRANDING.description}" />`);
+  });
+
+  it("with siteUrl: og:url and absolute, valid image URLs", () => {
+    const tags = metas(head("https://chat.example"));
+    expect(tags["og:url"]).toBe("https://chat.example/");
+    expect(tags["og:image"]).toBe("https://chat.example/assets/ogp.png");
+    expect(tags["twitter:image"]).toBe(tags["og:image"]);
+    expect(new URL(tags["og:image"] ?? "").protocol).toBe("https:");
+    expect(tags["og:title"]).toBe(tags["twitter:title"]);
+  });
+
+  it.each([
+    ["https://chat.example", true],
+    ["https://chat.example/", true],
+    ["http://chat.example", false],
+    ["https://user:pass@chat.example", false],
+    ["https://chat.example/path", false],
+    ["https://chat.example/?ref=x", false],
+    ["https://chat.example/?", false],
+    ["https://chat.example/#top", false],
+    ["javascript:alert(1)", false],
+    ["", false],
+  ])("validates siteUrl %j", (siteUrl, valid) => {
+    expect(BrandingSchema.safeParse({ ...BRANDING, siteUrl }).success).toBe(valid);
+  });
+
+  it("ships without a siteUrl until the production origin is fixed (#32)", () => {
+    expect(BRANDING.siteUrl).toBeNull();
+  });
+});
+
 describe("web app manifest (PWA-01)", () => {
   const manifest = JSON.parse(
     renderWebManifest(BRANDING, { theme: "#FAFAF2", background: "#FAFAF1" }),
@@ -205,6 +266,7 @@ describe("branding", () => {
     taglineFr: "Dites bonjour.",
     taglineTh: "ทักทายกันหน่อย",
     shortName: "hushline",
+    siteUrl: null,
     description: "Say hi. ひとことから、はじめよう。",
     repositoryUrl: "https://example.com/hushline",
     logo: { src: "/assets/hushline/logo.svg", width: 300, height: 80 },

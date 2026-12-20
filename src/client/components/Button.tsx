@@ -37,11 +37,38 @@ const sizeClass: Record<ButtonSize, string> = {
   lg: "min-h-14 px-8 text-lead",
 };
 
-export function Button({
+/** The classes of a button, for a link that must look like one (e.g. an external share link). */
+export function buttonClass({
   variant = "primary",
   size = "md",
   shape = "pill",
   block = false,
+  className,
+}: {
+  variant?: ButtonVariant | undefined;
+  size?: ButtonSize | undefined;
+  shape?: ButtonProps["shape"] | undefined;
+  block?: boolean | undefined;
+  className?: string | undefined;
+} = {}): string {
+  return cx(
+    "tap-target inline-flex items-center border-2 justify-center gap-2 font-display font-extrabold",
+    "cursor-pointer select-none transition ease-standard duration-fast",
+    "motion-safe:active:scale-[0.97]",
+    "disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none motion-safe:disabled:active:scale-100",
+    shape === "pill" ? "rounded-pill" : "rounded-control",
+    variantClass[variant],
+    sizeClass[size],
+    block && "w-full",
+    className,
+  );
+}
+
+export function Button({
+  variant,
+  size,
+  shape,
+  block,
   type = "button",
   className,
   ...rest
@@ -49,17 +76,7 @@ export function Button({
   return (
     <button
       type={type}
-      className={cx(
-        "tap-target inline-flex items-center border-2 justify-center gap-2 font-display font-extrabold",
-        "cursor-pointer select-none transition ease-standard duration-fast",
-        "motion-safe:active:scale-[0.97]",
-        "disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none motion-safe:disabled:active:scale-100",
-        shape === "pill" ? "rounded-pill" : "rounded-control",
-        variantClass[variant],
-        sizeClass[size],
-        block && "w-full",
-        className,
-      )}
+      className={buttonClass({ variant, size, shape, block, className })}
       {...rest}
     />
   );

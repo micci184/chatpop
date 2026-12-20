@@ -43,6 +43,7 @@ ui-reference.pngはUIの完成イメージ。ただし下部の3つの特長ア�
 ## POP Passport
 
 仕様の正は docs/pop-passport-plan.md（§9・§10）。#143 で運営者がモックを確認・承認した形を、#156（PASS-06）で運営者が確認した2版目のモックに合わせて組み直した。
+- chatpop のシェア（SHARE-01）: POP Passport の入口とホーム画面への追加の間に同じ形の1行（Accent 地の丸に Lucide `Share2`、Display 書体の「chatpopをシェア」と `muted` の説明）。押すと既存の Dialog で小さな共有シートを開く：サービスのURL（細い枠）、Web Share のある端末では Primary の「共有する」、Secondary の「X でポスト」（新しいタブで開くただのリンク）と「リンクをコピー」。結果は `role="status"` で読み上げる。共有されるのはサービスのURLとブランドのキャッチコピーだけ。開始の操作の前には置かず、押すまで開かない。
 - ホーム画面への追加（PWA-01）: POP Passport の入口の下に同じ形の1行（Accent 地の丸に Lucide `Smartphone`、Display 書体の「ホーム画面に追加」と `muted` の説明）。Chromium では説明の下に Secondary の「追加する」ボタン、iPhone / iPad の Safari では `Share` アイコンを添えた「共有ボタン →『ホーム画面に追加』」の手順。右端に 44px の閉じるボタン（×、名前つき）で、閉じたら表示しない。インストール済みと、どちらでもないブラウザでは何も出さない。開始の手順の前には置かない。
 - 入口: トップの開始フォームと同意文の下に、細い区切り線をはさんで1行（Brand 地の丸に Lucide `Stamp`、Display 書体の「POP Passport」と `muted` のキャッチコピー、集めた数があれば Accent 地のピルに数、右端に `ChevronRight`）。行全体が1つのリンク。フッターのリンク行には置かない。開始の手順・フォームは変えず、主要CTAは「はじめる」のまま。
 - `/passport`・`/passport/settings`: 法務ページと同じ幅・余白の静的ページ。上に 44px の丸いアイコンだけのリンク（戻る・設定。名前は `aria-label`）、見出しは Display サイズ。カードで囲まず、余白と細い区切り線（Border の 40%）で区切る。

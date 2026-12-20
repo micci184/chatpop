@@ -161,6 +161,16 @@ and `aria-controls` for the list it opens; the backup switch keeps its state in 
 `aria-describedby`; the Passport entry on the top page is one link read as name, tagline and count, and comes right
 after the start button in the Tab order.
 
+## Share chatpop (SHARE-01, #164, 2026-12-20)
+
+- Automated: axe in the component tests on the open sheet; the E2E opens it from the top page, checks it sits
+  below the start button, closes it with Escape and checks focus returns to the "Share" row.
+- The sheet is the shared `Dialog` (native modal: focus trap, Escape, focus returned). "Post on X" is a link
+  whose name says it opens a new tab; copy and share results are announced through `role="status"`; every
+  control is at least 44 px.
+- Not verified, and not counted as done: the system share sheet on real Android / iOS devices, the X intent
+  in the X app, and the sheet with VoiceOver and TalkBack.
+
 ## Install guidance (PWA-01, #163, 2026-12-20)
 
 - Automated: axe in the component tests on both kinds of guidance (the install button, the iPhone / iPad steps);
