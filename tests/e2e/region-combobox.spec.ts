@@ -21,6 +21,9 @@ test("the fields work with the keyboard alone", async ({ newUser }) => {
   const a = await newUser("alice");
   const { page } = a;
   await page.goto("/");
+  // The country field is disabled while its list loads, and Tab skips a disabled field: wait for it first
+  // (slow CI runners load it after the first key presses).
+  await expect(page.getByRole("combobox", { name: "国・地域" })).toBeEnabled();
   await page.getByLabel("ニックネーム").focus();
   // Nickname → age group → country.
   await page.keyboard.press(tabKey(page));
@@ -45,6 +48,8 @@ test("the fields work with the keyboard alone", async ({ newUser }) => {
   await page.keyboard.press(tabKey(page));
   await expect(page.getByRole("button", { name: "選択を解除" })).toBeFocused();
   const prefecture = page.getByRole("combobox", { name: "都道府県" });
+  // Its list loads after the country is chosen; Tab would skip it while it is disabled.
+  await expect(prefecture).toBeEnabled();
   await page.keyboard.press(tabKey(page));
   await expect(prefecture).toBeFocused();
   await page.keyboard.type("とうきょう");
