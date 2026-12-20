@@ -195,6 +195,17 @@ after the start button in the Tab order.
   latency, screen readers (VoiceOver, TalkBack, NVDA) on translated messages, and native-speaker review of the new
   strings in the seven non-Japanese languages.
 
+## Match alerts (NOTIFY-01, #169, 2026-12-21)
+
+- Automated: axe in the component tests on the settings dialog; Tab order on the top page (the alerts row after the
+  Passport entry); the E2E checks one notification on a hidden page and none on a visible one or for a message.
+- The sound and the notification are extra cues only: the waiting screen's visual change and its polite live
+  announcement of the match stay as they were. The tone is two soft notes, about 0.3 s, with no visual effect, so
+  Reduced Motion is unaffected; tab and system mute apply as to any page sound. Both switches are labelled
+  `role="switch"` controls with their state; a blocked permission and an unsupported browser are explained in text.
+- Not verified, and not counted as done: notifications and sound on real devices and operating systems, Focus / Do
+  Not Disturb modes, and screen readers reading a notification.
+
 ## Checklist
 
 ### Layout (plan §8.3)

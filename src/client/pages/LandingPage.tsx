@@ -25,6 +25,9 @@ import { InstallHint } from "../features/install/InstallHint";
 import { LANDING_COPY_I18N } from "../features/landing/copy";
 import { clearLandingDraft, readLandingDraft, saveLandingDraft } from "../features/landing/draft";
 import { TAGLINES } from "../features/landing/taglines";
+import { matchAlerts } from "../features/notify/alerts";
+import { MatchAlertSettings } from "../features/notify/MatchAlertSettings";
+import { readMatchAlertSettings } from "../features/notify/settings";
 import { PASSPORT_CHAT_COPY } from "../features/passport/chatCopy";
 import { usePassport } from "../features/passport/usePassport";
 import { OnlineCount } from "../features/presence/OnlineCount";
@@ -369,6 +372,8 @@ export function LandingPage({ onStart, verification, loadOnline }: LandingPagePr
       document.getElementById(nicknameId)?.focus();
       return;
     }
+    // The Start click is the gesture browsers require before a page may play sound (NOTIFY-01).
+    if (readMatchAlertSettings().sound) matchAlerts().unlock();
     setStarted(true);
   };
 
@@ -518,6 +523,7 @@ export function LandingPage({ onStart, verification, loadOnline }: LandingPagePr
                 <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-primary" />
               </a>
             )}
+            <MatchAlertSettings />
             <TranslationSettings />
             <ShareService />
             <InstallHint />

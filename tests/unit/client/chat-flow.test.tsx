@@ -2,6 +2,10 @@ import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../../src/client/App";
+import {
+  type MatchAlerts,
+  resetMatchAlertsForTests,
+} from "../../../src/client/features/notify/alerts";
 import type { SessionCheck } from "../../../src/client/features/session/checkSession";
 import {
   resetTranslationSettingsForTests,
@@ -164,6 +168,20 @@ describe("optional profile", () => {
 });
 
 describe("connecting and matching", () => {
+  // NOTIFY-01: the flow tells the match alerts about each match once; they decide what to play or show.
+  it("hands each match to the alerts with the display language", async () => {
+    const matchFound = vi.fn<MatchAlerts["matchFound"]>();
+    resetMatchAlertsForTests({ unlock: () => {}, matchFound });
+    try {
+      const { socket } = await startChatFlow();
+      await matchInto(socket, MATCH_A);
+      expect(matchFound).toHaveBeenCalledTimes(1);
+      expect(matchFound).toHaveBeenCalledWith(MATCH_A, "ja");
+    } finally {
+      resetMatchAlertsForTests();
+    }
+  });
+
   it("opens exactly the shared /api/ws?v=12 URL and joins the queue once the socket is open", async () => {
     const { socket } = await startChatFlow();
     expect(socket.url).toBe(websocketUrl(window.location));

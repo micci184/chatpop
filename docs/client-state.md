@@ -126,7 +126,7 @@ architecture.md "Blocks and reports"; the report dialog states the same (`REPORT
 
 ## Privacy
 
-Three things are kept in the browser. The display language: one `localStorage` key (`chatpop.locale`), written only
+These are kept in the browser. The display language: one `localStorage` key (`chatpop.locale`), written only
 when the user switches by hand and read back only if it is one of `LOCALES`. A language detected from the browser
 is not stored. Switching re-renders the copy in place; it keeps the typed profile and opens no connection.
 
@@ -138,6 +138,16 @@ is an HttpOnly cookie, and the recovery phrase is returned to the UI once and ne
 format 1 is read with no nickname and the backup off. The settings are sent with each `queue.join` only when one is
 on; a received `passport.stamp` is stored once per country (`addStamp`), and `usePassport` re-renders the UI on every
 change.
+
+The match alerts (NOTIFY-01): one `localStorage` key (`chatpop.matchAlerts`, `src/client/features/notify/settings.ts`)
+with two switches, `sound` and `notify`, both off by default. Nothing else is kept and nothing is sent: on
+`match.found` the flow hands the match id to `matchAlerts()` (`alerts.ts`), which remembers the last 16 ids so a match
+alerts once, plays a short Web Audio tone when `sound` is on (the audio is prepared in the Start click, the gesture
+browsers require), and shows a notification only when `notify` is on, the permission is granted and the page is hidden.
+The notification holds the brand name and a fixed line in the display language, never anything about the partner; it
+closes when the page becomes visible and a click focuses the tab. Phones get no notification switch: they cannot show
+one from a page without a Service Worker, and chatpop has none (PWA-01). The permission is asked only from a click
+on the switch.
 
 The backup (`src/client/features/passport/backup.ts`) uploads queued changes after a new stamp and on app start
 (`syncPassport`, one request at a time), and reads the backup when the Passport screen opens (`pullPassport`); never

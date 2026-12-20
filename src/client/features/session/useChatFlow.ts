@@ -6,6 +6,7 @@ import type { ClientEvent, MatchId, ReportReason, ServerEvent } from "../../../s
 import { useLocale } from "../../i18n/locale";
 import type { ChatServerEvent } from "../chat/chatState";
 import type { RetryIntent } from "../matching/matchingState";
+import { matchAlerts } from "../notify/alerts";
 import { syncPassport } from "../passport/backup";
 import { addStamp, passportJoinFlags } from "../passport/store";
 import type { ReactionServerEvent } from "../reactions/store";
@@ -194,6 +195,17 @@ export function useChatFlow({
       if (event.type === "match.found") {
         channel.current = { matchId: event.matchId, buffer: [], listener: null };
         setPartner(event.partner);
+        // A sound / notification for someone looking away (NOTIFY-01), once per match and only as set;
+        // not for a match the user is cancelling.
+        if (
+          !(
+            before.screen === "waiting" &&
+            before.matching.status === "waiting" &&
+            before.matching.cancelling
+          )
+        ) {
+          matchAlerts().matchFound(event.matchId, localeRef.current);
+        }
       }
       const chatEvent = chatEventOf(event);
       const target = channel.current;
