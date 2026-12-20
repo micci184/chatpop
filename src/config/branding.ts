@@ -47,6 +47,20 @@ export const BrandingSchema = z.strictObject({
   shortName: PlainText(12),
   /** `<meta name="description">`. */
   description: PlainText(160),
+  /**
+   * The public https origin the service is reached at (SHARE-01), e.g. `https://example.com`: shared by the
+   * top page's share action and used for absolute link-preview URLs (`og:url`, `og:image`, `twitter:image`).
+   * `null` until the production origin is fixed (#32): sharing then uses the page's own origin and the
+   * previews stay root-relative. No credentials, path, query or fragment.
+   */
+  siteUrl: z
+    .url({ protocol: /^https$/ })
+    .refine((value) => {
+      if (!URL.canParse(value) || /[?#]/.test(value)) return false;
+      const url = new URL(value);
+      return url.username === "" && url.password === "" && url.pathname === "/";
+    }, "must be an https origin like https://example.com, without credentials, path, query or fragment")
+    .nullable(),
   /** Public source repository (the "source code" link on the landing page). */
   repositoryUrl: z.url({ protocol: /^https$/ }),
   /** Wordmark image. `width` / `height` are its intrinsic size (the SVG viewBox), for the aspect ratio. */
@@ -96,6 +110,8 @@ export const BRANDING = defineBranding({
   taglineTh: "คุยกับใครสักคนที่ไม่รู้จัก แค่สักพัก",
   shortName: "chatpop",
   description: "知らない誰かと、ちょっとだけ。登録不要・無料・広告なしの匿名ランダムチャット。",
+  // Set to the production origin once it is fixed (#32).
+  siteUrl: null,
   repositoryUrl: "https://github.com/micci184/chatpop",
   logo: { src: "/assets/logo.svg", width: 1813, height: 488 },
   icons: {

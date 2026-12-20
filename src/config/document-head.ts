@@ -132,6 +132,10 @@ export function renderBrandHead({ branding, theme, themeCss, readAsset }: BrandH
     throw new Error(`THEME.themeColorToken "${theme.themeColorToken}" is not a theme color`);
   }
   const attr = escapeHtml;
+  // Link previews (SHARE-01): crawlers do not resolve relative URLs, so with `siteUrl` set `og:url` and the
+  // images are absolute; without it `og:image` stays root-relative and there is no `og:url`.
+  const site = branding.siteUrl ? new URL(branding.siteUrl) : null;
+  const ogImage = site ? new URL(branding.ogImage, site).href : branding.ogImage;
   return [
     `<meta name="theme-color" content="${attr(themeColor)}" />`,
     `<meta name="description" content="${attr(branding.description)}" />`,
@@ -140,12 +144,16 @@ export function renderBrandHead({ branding, theme, themeCss, readAsset }: BrandH
     `<link rel="apple-touch-icon" href="${attr(branding.icons.appleTouch)}" />`,
     `<link rel="manifest" href="${WEB_MANIFEST_PATH}" />`,
     `<link rel="stylesheet" href="${attr(theme.stylesheet)}" />`,
-    // Root-relative: set an absolute URL once the production origin is fixed (#32).
     `<meta property="og:type" content="website" />`,
+    `<meta property="og:site_name" content="${attr(branding.name)}" />`,
     `<meta property="og:title" content="${attr(branding.name)}" />`,
     `<meta property="og:description" content="${attr(branding.description)}" />`,
-    `<meta property="og:image" content="${attr(branding.ogImage)}" />`,
+    ...(site ? [`<meta property="og:url" content="${attr(site.href)}" />`] : []),
+    `<meta property="og:image" content="${attr(ogImage)}" />`,
     `<meta name="twitter:card" content="summary_large_image" />`,
+    `<meta name="twitter:title" content="${attr(branding.name)}" />`,
+    `<meta name="twitter:description" content="${attr(branding.description)}" />`,
+    ...(site ? [`<meta name="twitter:image" content="${attr(ogImage)}" />`] : []),
     `<title>${escapeHtml(branding.name)}</title>`,
   ].join("\n    ");
 }

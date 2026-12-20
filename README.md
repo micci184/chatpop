@@ -29,6 +29,7 @@ deploy to your own Cloudflare account, with Agent Skills that guide each step.
 - Block (the pair is not matched again) and report (an explicit, time-limited record for the operator).
 - Anonymous sessions: no account. An optional nickname, age group, country / region (searchable, with flags) and state / province are shown to the partner and never stored. Matching is random, with a light preference for someone using the same display language that never makes anyone wait more than 10 s longer. A Cloudflare Turnstile check starts each session.
 - Display language: Japanese, English, Korean, Simplified Chinese, Traditional Chinese, Spanish, French or Thai, switchable on the top screen (translations other than Japanese are not yet reviewed by native speakers, see [docs/i18n.md](docs/i18n.md)).
+- Share chatpop: a share action on the top screen (system share sheet, a plain "Post on X" link, copy link) that shares only the service URL and the brand's tagline; no SDK or tracking. Link previews (Open Graph / Twitter card) come from the brand settings.
 - Add to Home Screen: a web app manifest with the brand's icons opens chatpop as a standalone app; the top screen offers an install button (Chromium) or the Share → Add to Home Screen steps (iPhone / iPad Safari). No Service Worker and no offline cache.
 - Message bodies are relayed, never stored, and never written to logs.
 - Rate limits, connection caps and an emergency stop for the operator.

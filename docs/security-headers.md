@@ -22,6 +22,11 @@ they carry the WebSocket and no document.
 
 ## Document policy (SPA shell and assets)
 
+Sharing chatpop from the top page (SHARE-01) needs no change: the "Post on X" action is a plain link that opens
+`https://x.com/intent/post` in a new tab (`rel="noopener noreferrer"`), a navigation the policy does not govern;
+no script, iframe, image or request goes to X or any other third party, and Web Share and the clipboard are
+browser APIs.
+
 The web app manifest (`/manifest.webmanifest`, PWA-01) loads under `default-src 'self'` (no `manifest-src` needed).
 There is no Service Worker: Chromium finds the app installable without one (checked in `tests/e2e/pwa.spec.ts`), so
 `worker-src` stays `'none'` and nothing can cache pages, `/api` responses, cookies or chat text.
