@@ -86,6 +86,9 @@ async function expectVisibleFocus(page: Page, label: string, steps: number): Pro
 const WIDTHS = [320, 390, 768, 1440] as const;
 
 test("landing, legal and error screens pass axe, reflow and visible focus", async ({ page }) => {
+  // About 20 s locally (axe on every width and view, the first test against a cold `vite dev`); the 30 s
+  // default timed out on a slow CI runner.
+  test.setTimeout(90_000);
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: 800 });
     await page.goto("/");
