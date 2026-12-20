@@ -189,6 +189,19 @@ function checkWrangler(config: Json): Finding[] {
           '(docs/operations.md). Unset runs POP Passport; any other value stops it ("fail closed").',
       );
     }
+
+    const translationStop = vars.TRANSLATION_STOP;
+    if (
+      translationStop !== undefined &&
+      (typeof translationStop !== "string" || !EMERGENCY_STOP_VALUES.has(translationStop))
+    ) {
+      add(
+        "translation-stop-invalid",
+        "error",
+        `wrangler.jsonc (${label}) must set vars.TRANSLATION_STOP to "on" or "off" when it sets it ` +
+          '(docs/operations.md). Unset runs the server translation path; any other value stops it ("fail closed").',
+      );
+    }
   }
 
   const secrets = isObject(config.secrets) ? config.secrets : {};

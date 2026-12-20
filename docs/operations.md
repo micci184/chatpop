@@ -118,6 +118,17 @@ been exposed: put the old value in the optional secret `PASSPORT_STAMP_SECRET_PR
 not stamps, so they are unaffected. Delete `PASSPORT_STAMP_SECRET_PREVIOUS` once devices have had time to back up
 (stamps only on a device without a backup and signed with a removed key can no longer be backed up).
 
+### Stopping translation alone
+
+Translation of received messages (TRANS-02) has its own switch. The Worker variable `TRANSLATION_STOP`
+(`wrangler.jsonc` `vars`, default `"off"`) set to `"on"` makes `POST /api/translate` answer `503` before any session
+check, budget count or model call; any other value also stops it (fail closed, logged once as
+`translation_stop_misconfigured`). Readers then see the original text (on-device translation in supporting browsers is
+not affected: it never reaches the server), and chat goes on unchanged. It is changed like `EMERGENCY_STOP`, with
+deploy rights and the operator's approval; an ordinary deploy resets it to the committed value. Removing the `AI`
+binding has the same effect. Limits: `TRANSLATION` in `src/config/translation.ts` (daily cap 3,000, 30 per session per
+minute).
+
 ### POP Passport backup (D1)
 
 The optional backup (PASS-03, architecture.md ADR-009) is a Cloudflare D1 database bound as `PASSPORT_DB`.
@@ -292,6 +303,7 @@ What generates billable usage, per chat (from the protocol):
 | Online count (`GET /api/online`, PRESENCE-01) | 1 per visitor request (answered from the edge cache) | at most 1 request per 30 s per location (cache miss); no timer, no storage |
 | POP Passport stamp (PASS-02) | — | none extra: decided inside the relay of a message (at most two attachment writes per side and match, only when a stamp is possible), signed in memory; no storage write, no alarm, no D1 |
 | POP Passport backup (PASS-03, opt-in) | 1 per backup request: on, restore, each upload of a new stamp or nickname, each Passport screen visit | none; D1 instead: an upload writes 1 row only when something changed (a repeat writes nothing) and reads a few rows per collected country; create / restore also run a bounded purge (measured below) |
+| Translation fallback (TRANS-02, opt-in by both people) | 1 `POST /api/translate` per received message the reader's browser cannot translate on the device | 1 request to the `TranslationBudget` object (1 storage write for the day's count) and 1 Workers AI call (about 20–60 neurons for a chat message at the model's price, so the 3,000-a-day cap stays inside the 10,000 free neurons a day); never the Coordinator |
 | Storage | — | a few rows per session (limit state; blocks and reports when used), purged by the alarm |
 
 So usage grows with sessions started and messages sent, not with idle connected time, as long as the Coordinator can

@@ -277,7 +277,7 @@ describe("GET /api/session", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("Cache-Control")).toBe("no-store");
     expect(res.headers.get("Set-Cookie")).toBeNull();
-    expect(SessionInfoResponseSchema.parse(await res.json())).toEqual({ v: 11, sessionExpiresAt });
+    expect(SessionInfoResponseSchema.parse(await res.json())).toEqual({ v: 12, sessionExpiresAt });
   });
 
   it("rejects a request without a cookie", async () => {

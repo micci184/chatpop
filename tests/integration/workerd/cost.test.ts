@@ -134,6 +134,34 @@ async function meter(stub: Stub): Promise<() => Promise<Counts>> {
 }
 
 describe("cost of one chat (QA-01)", () => {
+  // TRANS-02: the translation consent rides in the profile; translating never goes through the Coordinator.
+  it("adds no storage write for a chat with translation allowed on both sides", async () => {
+    const stub = env.MATCHING_COORDINATOR.getByName(`cost-translation-${Date.now()}`);
+    const a = await connect(stub);
+    const b = await connect(stub);
+    const phase = await meter(stub);
+    const profile = { allowTranslation: true } as const;
+    a.send({ v: 12, type: "queue.join", locale: "ja", profile });
+    await a.take("queue.waiting");
+    b.send({ v: 12, type: "queue.join", locale: "ja", profile });
+    const found = await b.take("match.found");
+    await a.take("match.found");
+    expect((await phase()).storageWrites).toBe(0);
+    for (const [side, client] of [a, b].entries()) {
+      client.send({
+        v: 12,
+        type: "chat.send",
+        matchId: found.matchId,
+        clientMsgId: `t-${side}`,
+        text: "hello",
+      });
+      await client.take("chat.ack");
+    }
+    expect(await phase()).toEqual({ messages: 2, alarmWrites: 0, storageWrites: 0 });
+    await a.close();
+    await b.close();
+  });
+
   it("adds no alarm or storage write per message or reaction; only joins, ends and closes do", async () => {
     const stub = env.MATCHING_COORDINATOR.getByName(`cost-test-${Date.now()}`);
     const a = await connect(stub);
@@ -141,9 +169,9 @@ describe("cost of one chat (QA-01)", () => {
     const phase = await meter(stub);
     const rows: Record<string, Counts> = {};
 
-    a.send({ v: 11, type: "queue.join", locale: "ja" });
+    a.send({ v: 12, type: "queue.join", locale: "ja" });
     await a.take("queue.waiting");
-    b.send({ v: 11, type: "queue.join", locale: "ja" });
+    b.send({ v: 12, type: "queue.join", locale: "ja" });
     const found = await b.take("match.found");
     await a.take("match.found");
     const { matchId } = found;
@@ -153,7 +181,7 @@ describe("cost of one chat (QA-01)", () => {
     for (let n = 0; n < MESSAGES; n++) {
       for (const [side, client] of [a, b].entries()) {
         client.send({
-          v: 11,
+          v: 12,
           type: "chat.send",
           matchId,
           clientMsgId: `m-${side}-${n}`,
@@ -169,7 +197,7 @@ describe("cost of one chat (QA-01)", () => {
       if (n > 0) await new Promise((resolve) => setTimeout(resolve, LIMITS.reactionMinIntervalMs));
       for (const client of [a, b]) {
         client.send({
-          v: 11,
+          v: 12,
           type: "chat.react",
           matchId,
           clientReactionId: `r-${n}`,
@@ -180,7 +208,7 @@ describe("cost of one chat (QA-01)", () => {
     }
     rows.reactions = await phase();
 
-    a.send({ v: 11, type: "chat.leave", matchId });
+    a.send({ v: 12, type: "chat.leave", matchId });
     await a.take("chat.ended");
     await b.take("chat.ended");
     rows.leave = await phase();

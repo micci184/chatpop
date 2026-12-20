@@ -70,7 +70,7 @@ beforeEach(() => {
     "fetch",
     vi.fn(
       async () =>
-        new Response(JSON.stringify({ v: 11, sessionExpiresAt: Date.now() + 1 }), { status: 201 }),
+        new Response(JSON.stringify({ v: 12, sessionExpiresAt: Date.now() + 1 }), { status: 201 }),
     ),
   );
 });
@@ -430,7 +430,7 @@ async function tab(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe("keyboard operation", () => {
-  it("landing: language, profile fields, start, the Passport entry, share, then the footer links, in reading order", async () => {
+  it("landing: language, profile fields, start, the Passport entry, translation, share, then the footer links, in reading order", async () => {
     const user = userEvent.setup();
     render(<LandingPage onStart={noop} />);
     await tab(user);
@@ -443,6 +443,8 @@ describe("keyboard operation", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "はじめる" }));
     await tab(user);
     expect(document.activeElement).toBe(screen.getByRole("link", { name: /POP Passport/ }));
+    await tab(user);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /^翻訳/ }));
     await tab(user);
     expect(document.activeElement).toBe(screen.getByRole("button", { name: /chatpopをシェア/ }));
     for (const name of ["利用規約", "プライバシーポリシー"]) {
@@ -521,6 +523,7 @@ describe("keyboard operation", () => {
     render(chat());
     const menu = screen.getByRole("button", { name: "メニュー" });
     await user.click(menu);
+    await tab(user);
     await tab(user);
     await tab(user);
     // Past the last entry: focus leaves the menu, which closes.

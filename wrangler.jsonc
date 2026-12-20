@@ -30,7 +30,8 @@
   // connection country is forwarded, no stamp is issued) while chat goes on; any other value also stops it.
   "vars": {
     "EMERGENCY_STOP": "off",
-    "PASSPORT_STOP": "off"
+    "PASSPORT_STOP": "off",
+    "TRANSLATION_STOP": "off"
   },
 
   // Workers Static Assets serve the SPA from the same origin as the API.
@@ -55,6 +56,10 @@
       {
         "name": "MATCHING_COORDINATOR",
         "class_name": "MatchingCoordinator"
+      },
+      {
+        "name": "TRANSLATION_BUDGET",
+        "class_name": "TranslationBudget"
       }
     ]
   },
@@ -75,6 +80,10 @@
     {
       "tag": "v1",
       "new_sqlite_classes": ["MatchingCoordinator"]
+    },
+    {
+      "tag": "v2",
+      "new_sqlite_classes": ["TranslationBudget"]
     }
   ]
 }

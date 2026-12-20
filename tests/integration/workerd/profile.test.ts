@@ -67,7 +67,7 @@ class TestClient {
   }
 
   chat(matchId: string, clientMsgId: string, text: string): void {
-    this.send(JSON.stringify({ v: 11, type: "chat.send", matchId, clientMsgId, text }));
+    this.send(JSON.stringify({ v: 12, type: "chat.send", matchId, clientMsgId, text }));
   }
 
   async close(): Promise<void> {
@@ -109,7 +109,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
 
 const join = (profile?: object, locale?: string) =>
   JSON.stringify({
-    v: 11,
+    v: 12,
     type: "queue.join",
     ...(profile && { profile }),
     ...(locale && { locale }),
@@ -141,6 +141,31 @@ describe("profile", () => {
       for (const ws of state.getWebSockets())
         expect(readAttachment(ws)?.profile ?? null).toBeNull();
     });
+  });
+
+  // TRANS-02: the sender's consent to translation travels with the profile, one way per side.
+  it("hands on the translation consent only from the side that gave it", async () => {
+    const stub = freshCoordinator();
+    const a = await connect(stub);
+    const b = await connect(stub);
+    a.send(join({ allowTranslation: true }));
+    expect((await a.next()).type).toBe("queue.waiting");
+    b.send(join({}));
+    expect((await b.next()).type).toBe("queue.waiting");
+    expect(await b.next()).toMatchObject({
+      type: "match.found",
+      partner: { allowTranslation: true },
+    });
+    const toA = await a.next();
+    expect(toA).toMatchObject({ type: "match.found", partner: {} });
+    expect(toA).not.toHaveProperty("partner.allowTranslation");
+  });
+
+  it.each([false, "yes", 1])("refuses a translation consent of %j", async (value) => {
+    const stub = freshCoordinator();
+    const a = await connect(stub);
+    a.send(join({ allowTranslation: value } as never));
+    expect(await a.next()).toMatchObject({ type: "error", code: "invalid_event" });
   });
 
   it("keeps the display language only while waiting and never passes it on", async () => {

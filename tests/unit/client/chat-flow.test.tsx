@@ -3,6 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../../src/client/App";
 import type { SessionCheck } from "../../../src/client/features/session/checkSession";
+import {
+  resetTranslationSettingsForTests,
+  setTranslationSettings,
+} from "../../../src/client/features/translation/settings";
 import type {
   TurnstileApi,
   TurnstileRenderOptions,
@@ -143,13 +147,27 @@ describe("optional profile", () => {
     const { socket } = await startChatFlow();
     expect(socket.events()).toEqual([{ v, type: "queue.join", locale: "ja" }]);
   });
+
+  // TRANS-02: the sender's consent to translation goes with the profile, only when it is on.
+  it("adds the translation consent to the profile when it is on", async () => {
+    setTranslationSettings({ allow: true });
+    try {
+      const { socket } = await startChatFlow();
+      expect(socket.events()).toEqual([
+        { v, type: "queue.join", locale: "ja", profile: { allowTranslation: true } },
+      ]);
+    } finally {
+      localStorage.clear();
+      resetTranslationSettingsForTests();
+    }
+  });
 });
 
 describe("connecting and matching", () => {
-  it("opens exactly the shared /api/ws?v=11 URL and joins the queue once the socket is open", async () => {
+  it("opens exactly the shared /api/ws?v=12 URL and joins the queue once the socket is open", async () => {
     const { socket } = await startChatFlow();
     expect(socket.url).toBe(websocketUrl(window.location));
-    expect(new URL(socket.url).search).toBe("?v=11");
+    expect(new URL(socket.url).search).toBe("?v=12");
     expect(socket.types()).toEqual(["queue.join"]);
     expect(heading().textContent).toBe("誰かをさがしてるよ");
     // The landing page created a fresh session; no preflight is needed.

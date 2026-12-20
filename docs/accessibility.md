@@ -180,6 +180,21 @@ after the start button in the Tab order.
 - Not verified, and not counted as done: installing and opening the app on a real Android phone and iPhone / iPad,
   and the guidance with VoiceOver and TalkBack.
 
+## Translation (TRANS-02, #166, 2026-12-21)
+
+- Automated: axe in the component tests on the settings dialog and on a conversation with a translated, a pending
+  and a failed message; Tab order on the top page (the "Translation" row between the Passport entry and Share) and
+  in the chat menu (the receiver's switch).
+- A translated message keeps its row and place in the conversation: nothing is added to the live region, focus and
+  the scroll position do not move (the list keeps following only when the reader was at the bottom). The marker is a
+  word ("Machine translated"), not a color; "Show original" is a 44 px button that becomes "Show translation" (focus stays on it; the visible marker says which
+  text is shown). "Translating…"
+  and "Couldn't translate" are quiet muted text, never an alert. The chat menu switch is `role="switch"`, and when the
+  partner has not allowed translation that is said in text linked with `aria-describedby`. No animation is added.
+- Not verified, and not counted as done: Chrome's on-device translation on real devices, real Workers AI output and
+  latency, screen readers (VoiceOver, TalkBack, NVDA) on translated messages, and native-speaker review of the new
+  strings in the seven non-Japanese languages.
+
 ## Checklist
 
 ### Layout (plan §8.3)

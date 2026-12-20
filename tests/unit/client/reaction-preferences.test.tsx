@@ -108,7 +108,7 @@ describe("received reactions switch", () => {
     expect(toggle.getAttribute("aria-checked")).toBe("false");
     // The state is written out, not shown by color alone, and the menu is still open.
     expect(toggle.textContent).toContain("オフ");
-    expect(screen.getByRole("switch")).toBe(toggle);
+    expect(screen.getByRole("switch", { name: "相手のリアクション" })).toBe(toggle);
     expect(screen.getByRole("button", { name: "メニュー" }).getAttribute("aria-expanded")).toBe(
       "true",
     );

@@ -101,7 +101,7 @@ describe("openConnection", () => {
 
     const second = connect();
     second.socket.open();
-    second.socket.receiveRaw(JSON.stringify({ v: 12, type: "session.ready" }));
+    second.socket.receiveRaw(JSON.stringify({ v: 13, type: "session.ready" }));
     expect(second.ends).toEqual([{ type: "fatal", code: "unsupported_version" }]);
   });
 

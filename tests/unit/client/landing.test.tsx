@@ -58,7 +58,7 @@ beforeEach(() => {
     "fetch",
     vi.fn(
       async () =>
-        new Response(JSON.stringify({ v: 11, sessionExpiresAt: Date.now() + 1 }), { status: 201 }),
+        new Response(JSON.stringify({ v: 12, sessionExpiresAt: Date.now() + 1 }), { status: 201 }),
     ),
   );
 });
@@ -152,6 +152,8 @@ describe("LandingPage", () => {
 
     await userEvent.tab();
     expect(document.activeElement).toBe(screen.getByRole("link", { name: /POP Passport/ }));
+    await userEvent.tab();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /^翻訳/ }));
     await userEvent.tab();
     expect(document.activeElement).toBe(screen.getByRole("button", { name: /chatpopをシェア/ }));
     await userEvent.tab();

@@ -46,6 +46,7 @@ every page that uses it.
 | `passport-termination` | terms | How and when the end of POP Passport is announced, and how long backups are kept before they are deleted |
 | `access-holders` | privacy | Who may read reports and blocks (Cloudflare account members with Durable Object access), and how access is managed |
 | `platform-logs` | privacy | Which request fields Workers observability (enabled in `wrangler.jsonc`) records and for how long; whether to keep it on (also I-32 / I-34) |
+| `workers-ai` | privacy | Before Workers AI serves users (translation fallback, TRANS-02): check Cloudflare's statement that inputs are neither kept nor used for training, and whether the `cross-border` decision covers it |
 | `third-party-links` | privacy | Check the referenced Cloudflare policies and that the links are current |
 | `cross-border` | privacy | Whether sending data to Cloudflare (US) is a "provision to a third party in a foreign country" or entrustment under the Act on the Protection of Personal Information, and what must be stated |
 | `telecom-business-act` | privacy | Result of the administrative check on the Telecommunications Business Act and other laws, and any notification or statement required |
