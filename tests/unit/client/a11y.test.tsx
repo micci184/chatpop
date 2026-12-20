@@ -430,7 +430,7 @@ async function tab(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe("keyboard operation", () => {
-  it("landing: language, profile fields, start, the Passport entry, match alerts, translation, share, then the footer links, in reading order", async () => {
+  it("landing: language, profile fields, start, the Passport entry, match alerts, translation, theme, share, then the footer links, in reading order", async () => {
     const user = userEvent.setup();
     render(<LandingPage onStart={noop} />);
     await tab(user);
@@ -449,6 +449,8 @@ describe("keyboard operation", () => {
     );
     await tab(user);
     expect(document.activeElement).toBe(screen.getByRole("button", { name: /^翻訳/ }));
+    await tab(user);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /^テーマ/ }));
     await tab(user);
     expect(document.activeElement).toBe(screen.getByRole("button", { name: /chatpopをシェア/ }));
     for (const name of ["利用規約", "プライバシーポリシー"]) {
@@ -530,6 +532,7 @@ describe("keyboard operation", () => {
     render(chat());
     const menu = screen.getByRole("button", { name: "メニュー" });
     await user.click(menu);
+    await tab(user);
     await tab(user);
     await tab(user);
     await tab(user);

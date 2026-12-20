@@ -244,7 +244,12 @@ describe("branding", () => {
     expect(BRANDING.name).toBe("chatpop");
     expect(BRANDING.tagline).toBe("No names. Just vibes.");
     expect(BRANDING.taglineJa).toBe("知らない誰かと、ちょっとだけ。");
-    expect(BRANDING.logo).toEqual({ src: "/assets/logo.svg", width: 1813, height: 488 });
+    expect(BRANDING.logo).toEqual({
+      src: "/assets/logo.svg",
+      darkSrc: "/assets/logo-dark.svg",
+      width: 1813,
+      height: 488,
+    });
     // The intrinsic size matches the approved SVG's viewBox.
     expect(logoSvg).toMatch(/viewBox="-12 -12 1813 488"/);
     expect(BRANDING.ogImage).toBe("/assets/ogp.png");
@@ -269,7 +274,12 @@ describe("branding", () => {
     siteUrl: null,
     description: "Say hi. ひとことから、はじめよう。",
     repositoryUrl: "https://example.com/hushline",
-    logo: { src: "/assets/hushline/logo.svg", width: 300, height: 80 },
+    logo: {
+      src: "/assets/hushline/logo.svg",
+      darkSrc: "/assets/hushline/logo-dark.svg",
+      width: 300,
+      height: 80,
+    },
     icons: {
       svg: "/assets/hushline/icon.svg",
       ico: "/assets/favicon.ico",
@@ -418,6 +428,7 @@ describe("page head", () => {
     };
     const files: Record<string, string> = {
       "/assets/logo.svg": logoSvg,
+      "/assets/logo-dark.svg": logoSvg,
       "/assets/favicon.svg": "<svg/>",
       "/assets/favicon.ico": "ico",
       "/assets/favicon.png": png(512),
@@ -461,7 +472,10 @@ describe("page head", () => {
       const wrongSize = { ...BRANDING, logo: { ...BRANDING.logo, width: 400 } };
       expect(checkBrandAssets(wrongSize, readAsset)).toEqual([
         expect.stringMatching(
-          /^BRANDING\.logo: width\/height 400×488 do not match the SVG viewBox/,
+          /^BRANDING\.logo\.src: width\/height 400×488 do not match the SVG viewBox/,
+        ),
+        expect.stringMatching(
+          /^BRANDING\.logo\.darkSrc: width\/height 400×488 do not match the SVG viewBox/,
         ),
       ]);
     });

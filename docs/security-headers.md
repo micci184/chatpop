@@ -61,6 +61,9 @@ Content-Security-Policy:
 - Not set: `upgrade-insecure-requests` (everything is same-origin and HSTS covers it; it would break
   `http://localhost` previews), Trusted Types (not verified with Turnstile's script; revisit separately).
 
+The device-theme script (THEME-01, `/assets/theme-init.js`) is a classic same-origin script in the head, allowed by
+`script-src 'self'`; it sets `data-theme` before the first paint, so no inline script and no hash were added.
+
 ## Headers on every response
 
 | Header | Value | Why |

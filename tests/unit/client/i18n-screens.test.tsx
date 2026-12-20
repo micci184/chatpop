@@ -110,6 +110,9 @@ const LATIN_ALLOWED = new Set([
   "Laugh",
   "Celebrate",
   "POP",
+  // THEME-01: the brand palette's name, kept in every language like the brand.
+  "Acid",
+  "Green",
 ]);
 
 function expectNoFallback(text: string) {

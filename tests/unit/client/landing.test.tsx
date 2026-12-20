@@ -159,6 +159,8 @@ describe("LandingPage", () => {
     await userEvent.tab();
     expect(document.activeElement).toBe(screen.getByRole("button", { name: /^翻訳/ }));
     await userEvent.tab();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /^テーマ/ }));
+    await userEvent.tab();
     expect(document.activeElement).toBe(screen.getByRole("button", { name: /chatpopをシェア/ }));
     await userEvent.tab();
     expect(document.activeElement?.textContent).toBe("利用規約");

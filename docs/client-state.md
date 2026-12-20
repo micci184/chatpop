@@ -149,6 +149,11 @@ of the canned goodbyes of `FAREWELL_COPY` (any display language) and arrived wit
 before the end. `useChatFlow` keeps that one fixed text in memory until the next match; typed messages are never
 kept past the chat, as before.
 
+The color theme (THEME-01): one `localStorage` key (`chatpop.theme`, `src/client/features/theme/preference.ts`),
+`{ v: 1, theme }` with one of `THEME.themes` or `device`; Acid Green when nothing (or anything unreadable) is stored.
+`/assets/theme-init.js` reads it before the first paint and sets `data-theme` on `<html>`; the app then follows a new
+choice, another tab and the device's light / dark switch. Nothing is sent.
+
 The match alerts (NOTIFY-01): one `localStorage` key (`chatpop.matchAlerts`, `src/client/features/notify/settings.ts`)
 with two switches, `sound` and `notify`, both off by default. Nothing else is kept and nothing is sent: on
 `match.found` the flow hands the match id to `matchAlerts()` (`alerts.ts`), which remembers the last 16 ids so a match

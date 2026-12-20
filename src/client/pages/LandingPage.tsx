@@ -38,6 +38,7 @@ import { AGE_GROUP_OPTIONS, ageGroupLabel } from "../features/profile/labels";
 import { countrySearchItems, subdivisionSearchItems } from "../features/profile/search";
 import { subdivisionFieldLabel, useSubdivisionNames } from "../features/profile/subdivisions";
 import { ShareService } from "../features/share/ShareService";
+import { ThemeSettings } from "../features/theme/ThemeSettings";
 import { TranslationSettings } from "../features/translation/TranslationSettings";
 import { HumanCheck, type HumanCheckProps } from "../features/turnstile/HumanCheck";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
@@ -525,6 +526,7 @@ export function LandingPage({ onStart, verification, loadOnline }: LandingPagePr
             )}
             <MatchAlertSettings />
             <TranslationSettings />
+            <ThemeSettings />
             <ShareService />
             <InstallHint />
           </div>

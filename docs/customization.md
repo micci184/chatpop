@@ -82,6 +82,32 @@ A theme must define (on `:root`):
   3:1, with where each pair appears). This is the "warning" the plan asked for: a theme that fails is
   refused by the build with the failing pairs and ratios, rather than shipped.
 
+### Device themes (THEME-01)
+
+Besides the default, people can pick a theme on their device (top page "Theme", or "Theme" in the chat menu; Acid
+Green is the default, and "Match this device" follows light / dark). `THEME.themes` lists them; the first is the
+`:root` one. Every other theme is one top-level block in the same stylesheet:
+
+```css
+[data-theme="dark"] {
+  color-scheme: dark;
+  --color-background: #15180F;
+  /* … only --color-* tokens and color-scheme … */
+}
+```
+
+- It may define only `--color-*` tokens and `color-scheme`, which must equal the theme's `scheme`. It lies over
+  `:root`, so the tokens it omits (the brand lime and the charcoal on it) stay.
+- The build checks each theme like the default: valid colors, and every contrast pair at 4.5:1 / 3:1, reported as
+  `[data-theme="<id>"] <pair>`. A listed theme that is missing, duplicated, unlisted or nested in a media query is
+  refused.
+- `THEME.deviceDark` is what "Match this device" shows in dark mode; `scheme: "dark"` themes use
+  `BRANDING.logo.darkSrc` (same size as `logo.src`). Link previews and share images always use `logo.src`.
+- `THEME.initScript` (`/assets/theme-init.js`) applies the stored choice before the first paint, as a same-origin
+  script (no inline code, so the CSP is unchanged). It lists the theme ids itself: keep it in step with
+  `THEME.themes` (`tests/unit/client/theme.test.ts` fails otherwise). A fork with a single theme sets
+  `themes` to one entry and removes the `[data-theme]` blocks.
+
 `examples/themes/mint.css` is a complete alternative theme that passes the check. To use it (or your own):
 
 1. copy it to `public/assets/themes/mint.css`;

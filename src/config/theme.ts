@@ -14,7 +14,36 @@ export const THEME = {
   stylesheet: "/assets/theme.css",
   /** Color token used for `<meta name="theme-color">` (the browser UI around the page). */
   themeColorToken: "background",
-} as const;
+  /**
+   * The themes people can pick on their device (THEME-01). The first is the default: the first `:root` block,
+   * which stays the source of truth. Each other one is a `[data-theme="<id>"]` block of color tokens laid over
+   * it, checked like the default. `scheme` sets `color-scheme` and picks the logo (`BRANDING.logo.darkSrc`).
+   */
+  themes: [
+    { id: "acid-green", scheme: "light" },
+    { id: "dark", scheme: "dark" },
+    { id: "sand", scheme: "light" },
+    { id: "mist", scheme: "light" },
+  ],
+  /** What the "Device" choice uses when the device prefers dark; otherwise it uses the default theme. */
+  deviceDark: "dark",
+  /** Served from `public/`: sets `data-theme` before the first paint (a same-origin script, no inline code). */
+  initScript: "/assets/theme-init.js",
+} as const satisfies {
+  stylesheet: string;
+  themeColorToken: string;
+  themes: readonly [ThemeDefinition, ...ThemeDefinition[]];
+  deviceDark: string;
+  initScript: string;
+};
+
+export interface ThemeDefinition {
+  /** Lowercase letters and hyphens; the value of `data-theme`. */
+  id: string;
+  scheme: "light" | "dark";
+}
+
+export type ThemeId = (typeof THEME.themes)[number]["id"];
 
 /** Color tokens every theme defines as `#rrggbb` (the brand palette plus text on fills). */
 export const PALETTE_TOKENS = [
@@ -121,13 +150,50 @@ export function parseRootTokens(css: string): Map<string, string> {
 export function colorRedefinitions(css: string): string[] {
   const clean = stripComments(css);
   const root = firstRootBlock(clean);
+  const themes = themeBlocks(clean);
   const found = new Set<string>();
   for (const match of clean.matchAll(/(--color-[A-Za-z0-9-]+)\s*:/g)) {
     const at = match.index;
     if (root && at >= root.start && at < root.end) continue;
+    if (themes.some((block) => at >= block.start && at < block.end)) continue;
     found.add(match[1] ?? "");
   }
   return [...found];
+}
+
+interface ThemeBlock {
+  id: string;
+  body: string;
+  start: number;
+  end: number;
+  /** Nested in another block (a media query): the browser would apply it only sometimes. */
+  nested: boolean;
+}
+
+/** Every `[data-theme="<id>"] { … }` block of the comment-free CSS (THEME-01). */
+function themeBlocks(clean: string): ThemeBlock[] {
+  const blocks: ThemeBlock[] = [];
+  for (const match of clean.matchAll(/\[data-theme="([^"]*)"\]\s*\{([^}]*)\}/g)) {
+    const before = clean.slice(0, match.index);
+    const depth = (before.match(/\{/g)?.length ?? 0) - (before.match(/\}/g)?.length ?? 0);
+    blocks.push({
+      id: match[1] ?? "",
+      body: match[2] ?? "",
+      start: match.index,
+      end: match.index + match[0].length,
+      nested: depth !== 0,
+    });
+  }
+  return blocks;
+}
+
+function declarations(body: string): Map<string, string> {
+  const tokens = new Map<string, string>();
+  for (const match of body.matchAll(/(--[A-Za-z0-9-]+|color-scheme)\s*:\s*([^;]+);/g)) {
+    const [, name = "", value = ""] = match;
+    tokens.set(name, value.trim().replace(/\s+/g, " "));
+  }
+  return tokens;
 }
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
@@ -163,8 +229,10 @@ export function contrastRatio(a: string, b: string): number {
 export interface ThemeReport {
   /** Everything that breaks the contract; empty when the theme may be used. */
   problems: string[];
-  /** Resolved colors of the palette and roles (null where unresolvable). */
+  /** Resolved colors of the palette and roles (null where unresolvable): the default theme. */
   colors: Record<ColorToken, string | null>;
+  /** The same for every extra theme checked (THEME-01), by id. */
+  themeColors: Record<string, Record<ColorToken, string | null>>;
 }
 
 /**
@@ -172,10 +240,18 @@ export interface ThemeReport {
  * colors are defined only in the first `:root` block (so the checked values are the ones applied),
  * and every contrast pair in use meets WCAG 2.2 AA.
  */
-export function checkTheme(css: string): ThemeReport {
+export function checkTheme(
+  css: string,
+  /**
+   * The themes the stylesheet must provide exactly (`THEME.themes`, the first being `:root`). Without it, every
+   * `[data-theme]` block found is checked as it stands.
+   */
+  themes?: readonly ThemeDefinition[],
+): ThemeReport {
   const tokens = parseRootTokens(css);
   const problems: string[] = [];
   const colors = {} as Record<ColorToken, string | null>;
+  const themeColors: Record<string, Record<ColorToken, string | null>> = {};
 
   for (const name of PALETTE_TOKENS) {
     const value = tokens.get(`--color-${name}`);
@@ -196,22 +272,87 @@ export function checkTheme(css: string): ThemeReport {
     );
   }
 
-  const check = (pairs: readonly ContrastPair[], min: number) => {
+  const check = (
+    palette: Record<ColorToken, string | null>,
+    prefix: string,
+    pairs: readonly ContrastPair[],
+    min: number,
+  ) => {
     for (const [fg, bg, where] of pairs) {
-      const a = colors[fg];
-      const b = colors[bg];
+      const a = palette[fg];
+      const b = palette[bg];
       if (a === null || b === null) {
-        problems.push(`${fg} on ${bg}: needs #rrggbb colors to check contrast (${where})`);
+        problems.push(`${prefix}${fg} on ${bg}: needs #rrggbb colors to check contrast (${where})`);
         continue;
       }
       const ratio = contrastRatio(a, b);
       if (ratio < min) {
-        problems.push(`${fg} on ${bg}: contrast ${ratio.toFixed(2)} < ${min} (${where})`);
+        problems.push(`${prefix}${fg} on ${bg}: contrast ${ratio.toFixed(2)} < ${min} (${where})`);
       }
     }
   };
-  check(TEXT_CONTRAST_PAIRS, MIN_TEXT_CONTRAST);
-  check(NON_TEXT_CONTRAST_PAIRS, MIN_NON_TEXT_CONTRAST);
+  check(colors, "", TEXT_CONTRAST_PAIRS, MIN_TEXT_CONTRAST);
+  check(colors, "", NON_TEXT_CONTRAST_PAIRS, MIN_NON_TEXT_CONTRAST);
 
-  return { problems, colors };
+  // THEME-01: every extra theme is one top-level block of colors over :root, checked the same way.
+  const blocks = themeBlocks(stripComments(css));
+  const extras: readonly ThemeDefinition[] = themes
+    ? themes.slice(1)
+    : [...new Set(blocks.map((block) => block.id))].map((id) => {
+        const scheme = declarations(blocks.find((block) => block.id === id)?.body ?? "").get(
+          "color-scheme",
+        );
+        return { id, scheme: scheme === "dark" ? "dark" : "light" };
+      });
+  const expected = new Set(extras.map((theme) => theme.id));
+  for (const block of blocks) {
+    if (!expected.has(block.id)) {
+      problems.push(`[data-theme="${block.id}"] is not one of THEME.themes (after the default)`);
+    }
+  }
+  for (const theme of extras) {
+    if (!/^[a-z]+(-[a-z]+)*$/.test(theme.id)) {
+      problems.push(`theme id "${theme.id}" must be lowercase letters and hyphens`);
+      continue;
+    }
+    const found = blocks.filter((block) => block.id === theme.id);
+    if (found.length !== 1) {
+      problems.push(
+        `[data-theme="${theme.id}"] must be defined exactly once (found ${found.length})`,
+      );
+      continue;
+    }
+    const [block] = found as [ThemeBlock];
+    if (block.nested) {
+      problems.push(
+        `[data-theme="${theme.id}"] must be a top-level block, not inside a media query`,
+      );
+    }
+    const own = declarations(block.body);
+    for (const name of own.keys()) {
+      if (!name.startsWith("--color-") && name !== "color-scheme") {
+        problems.push(
+          `[data-theme="${theme.id}"] may define only colors and color-scheme, not ${name}`,
+        );
+      }
+    }
+    if (own.get("color-scheme") !== theme.scheme) {
+      problems.push(`[data-theme="${theme.id}"] must set color-scheme: ${theme.scheme}`);
+    }
+    const merged = new Map([...tokens, ...own]);
+    const palette = {} as Record<ColorToken, string | null>;
+    for (const name of PALETTE_TOKENS) {
+      const value = merged.get(`--color-${name}`);
+      palette[name] = value !== undefined && HEX.test(value) ? value.toUpperCase() : null;
+      if (value !== undefined && !HEX.test(value)) {
+        problems.push(`[data-theme="${theme.id}"] --color-${name} must be a #rrggbb color`);
+      }
+    }
+    for (const name of ROLE_TOKENS) palette[name] = resolveColor(merged, name);
+    themeColors[theme.id] = palette;
+    check(palette, `[data-theme="${theme.id}"] `, TEXT_CONTRAST_PAIRS, MIN_TEXT_CONTRAST);
+    check(palette, `[data-theme="${theme.id}"] `, NON_TEXT_CONTRAST_PAIRS, MIN_NON_TEXT_CONTRAST);
+  }
+
+  return { problems, colors, themeColors };
 }
