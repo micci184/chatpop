@@ -139,6 +139,11 @@ format 1 is read with no nickname and the backup off. The settings are sent with
 on; a received `passport.stamp` is stored once per country (`addStamp`), and `usePassport` re-renders the UI on every
 change.
 
+The translation switches (TRANS-02): one `localStorage` key (`chatpop.translation`,
+`src/client/features/translation/settings.ts`) with `allow` and `receive`, both off by default. `allow` is sent as
+`profile.allowTranslation: true` with the next `queue.join`; `receive` stays on the device. Translations themselves
+live only in the chat page's memory, beside the messages by key, and are dropped with it (translation-plan.md §14).
+
 The match alerts (NOTIFY-01): one `localStorage` key (`chatpop.matchAlerts`, `src/client/features/notify/settings.ts`)
 with two switches, `sound` and `notify`, both off by default. Nothing else is kept and nothing is sent: on
 `match.found` the flow hands the match id to `matchAlerts()` (`alerts.ts`), which remembers the last 16 ids so a match
