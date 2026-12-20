@@ -1,7 +1,7 @@
 # chatpop translation of received messages — design (TRANS-01)
 
-Status: **draft, waiting for the operator's approval** in #165. Nothing here is built yet; the implementation is
-TRANS-02 (#166) and starts only after the operator has answered §12 in #165. After implementation, `docs/protocol.md`,
+Status: **design approved** (TRANS-01, #165). The operator approved it on 2026-12-21 and answered every question
+in §12 with the recommended option. The implementation is TRANS-02 (#166). After implementation, `docs/protocol.md`,
 `docs/architecture.md`, `docs/threat-model.md`, `docs/operations.md` and the privacy policy become the source of truth.
 
 People who speak different languages already meet (matching prefers the same display language for 10 s only,
@@ -250,18 +250,19 @@ Where the global daily counter lives (the issue asks for no new storage if possi
 - The Translator and Language Detector APIs on real Android devices.
 - Token counts per message (the estimate in §2 is an assumption).
 
-## 12. Questions for the operator (answer in #165)
+## 12. Operator decisions (2026-12-21, #165)
 
-1. Approve the direction: on-device first, Workers AI otherwise, no external API?
-2. Global daily cap: 3,000 server translations per day (stay within the free allocation)? Or a higher cap, with a
-   monthly budget?
-3. Where the daily counter lives: A (a tiny counter DO, recommended), B (AI Gateway rate limit, logs off) or C (rely
-   on the Free plan allocation)?
-4. Receiver mode: translate automatically when turned on (recommended), or one tap per message (fewer requests)?
-5. Is the sender's consent also required for on-device translation (recommended: yes, one rule for both paths)?
-6. `zh-Hant` readers on the server path may get Simplified Chinese. Accept with a note, or offer the server path
-   only where the target is not `zh-Hant`?
-7. The privacy policy wording in §8, and whether the legal review (#31) covers Workers AI before TRANS-02 ships.
+The operator approved the design and chose the recommended option for every question:
+
+| # | Question | Decision |
+|---|---|---|
+| 1 | Direction | On-device first, Workers AI otherwise, no external API |
+| 2 | Global daily cap | 3,000 server translations per UTC day, within the free allocation (expected cost $0) |
+| 3 | Where the daily counter lives | Option A: a tiny `TranslationBudget` Durable Object holding one number per day (no text, language or session) |
+| 4 | Receiver mode | Translate automatically while the receiver's switch is on; the "Original" toggle per message |
+| 5 | Sender consent for on-device translation | Required: one rule for both paths |
+| 6 | `zh-Hant` on the server path | Accepted, with a note that the server translation may be in Simplified Chinese |
+| 7 | Privacy policy | The §8 wording, reviewed in the legal review (#31) before translation is published |
 
 ## 13. Sources (read 2026-12-21)
 

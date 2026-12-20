@@ -115,7 +115,7 @@ CI はすべてのプルリクエストでこれらを実行します。各テ�
 | 国・地域のデータ | [docs/geo-data.md](docs/geo-data.md) |
 | 機能の計画: プロフィール・地域・言語・オンライン人数・次の相手、POP Reactions（日本語） | [docs/feature-expansion-plan.md](docs/feature-expansion-plan.md)、[docs/pop-reactions-plan.md](docs/pop-reactions-plan.md) |
 | POP Passport の計画・決定事項・検証 | [docs/pop-passport-plan.md](docs/pop-passport-plan.md) |
-| 受信メッセージの翻訳（設計、承認待ち） | [docs/translation-plan.md](docs/translation-plan.md) |
+| 受信メッセージの翻訳（設計は承認済み、実装は #166） | [docs/translation-plan.md](docs/translation-plan.md) |
 | 時間制限つきチャット（保留中、初回リリースには含めない） | [docs/timed-chat.md](docs/timed-chat.md) |
 | 依存関係と固定の理由 | [docs/dependencies.md](docs/dependencies.md) |
 | サードパーティのライセンス | [docs/licenses.md](docs/licenses.md) |
