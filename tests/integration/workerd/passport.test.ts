@@ -28,7 +28,7 @@ import type { ServerEvent } from "../../../src/shared/types";
 
 const TEST_SECRET = "integration-test-session-secret-0123456789";
 const STAMP_KEY = "integration-test-passport-stamp-key-0123456789";
-const MATCH_FREE = { v: 11, type: "queue.join" } as const;
+const MATCH_FREE = { v: 12, type: "queue.join" } as const;
 
 type Stub = DurableObjectStub<MatchingCoordinator>;
 type Flags = { collect?: boolean; shareCountry?: boolean };
@@ -91,7 +91,7 @@ class TestClient {
   }
 
   chat(matchId: string, clientMsgId: string): void {
-    this.send({ v: 11, type: "chat.send", matchId, clientMsgId, text: "hello" });
+    this.send({ v: 12, type: "chat.send", matchId, clientMsgId, text: "hello" });
   }
 
   async close(): Promise<void> {
@@ -184,7 +184,7 @@ describe("stamp award", () => {
     expect((await b.next()).type).toBe("chat.ack");
     expect((await a.next()).type).toBe("chat.message");
     const event = await a.next();
-    expect(event).toEqual({ v: 11, type: "passport.stamp", matchId, stamp: expect.any(String) });
+    expect(event).toEqual({ v: 12, type: "passport.stamp", matchId, stamp: expect.any(String) });
     const stamp = (event as { stamp: string }).stamp;
     expect(await verifyStamp([STAMP_KEY], stamp)).toEqual({
       country: "JP",
@@ -253,7 +253,7 @@ describe("stamp award", () => {
     await exchange(a, b, first);
     expect((await a.next()).type).toBe("passport.stamp");
 
-    a.send({ v: 11, type: "chat.leave", matchId: first });
+    a.send({ v: 12, type: "chat.leave", matchId: first });
     await settle();
     a.drain();
     b.drain();
@@ -272,7 +272,7 @@ describe("stamp award", () => {
     const a = await connect(stub, "FR");
     const b = await connect(stub, "JP");
     const matchId = await pair(a, b, { collect: true }, { shareCountry: true });
-    a.send({ v: 11, type: "chat.leave", matchId });
+    a.send({ v: 12, type: "chat.leave", matchId });
     await settle();
     a.drain();
     // A stamp decided for that match but signed after the end is dropped.
@@ -348,7 +348,7 @@ describe("cost and storage on the chat path (PASS-05)", () => {
     // The award rides on the relay of the second side's first message: no storage, no alarm (plan §4, §12).
     expect(writes).toEqual({ storage: 0, alarm: 0 });
 
-    a.send({ v: 11, type: "chat.leave", matchId });
+    a.send({ v: 12, type: "chat.leave", matchId });
     await settle();
     await a.close();
     await b.close();

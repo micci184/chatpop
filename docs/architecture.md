@@ -311,6 +311,18 @@ once per wake-up (ADR-003), so counting needs no timer, no scan on other paths a
 API, so visitor traffic does not reach the object. During an emergency stop nothing is counted (the Worker answers 503
 first). Only the total leaves the object.
 
+### Translation (TRANS-02)
+
+Translation of received messages ([translation-plan.md](translation-plan.md)) runs on the reader's side and never in
+the Coordinator. The sender's consent is one boolean in the profile (`allowTranslation`, protocol §5), handed over in
+`match.found` like the rest of it. The reader's client (`src/client/features/translation`) decides per partner message:
+it guesses the language (Chrome's Language Detector where available, else a small script and word check), leaves a
+message that is already in the reader's display language or of unclear language alone, translates on the device with
+Chrome's Translator API when the pair is already available there, and otherwise calls `POST /api/translate`. The
+translation is kept beside the message in page memory, by message key, and never changes the conversation or its
+order. The Worker route checks origin, session, body and the `TranslationBudget` Durable Object (one instance, one
+storage key for the day's count, session windows in memory) and calls Workers AI through the optional `AI` binding.
+
 ### Blocks and reports (I-21)
 
 Both act on the target match of protocol §5 rule 1 (the current match while `MATCHED`, the last one while `ENDED`),
@@ -538,3 +550,17 @@ action follows is the moderation workflow (I-33); the privacy and legal review o
   #144). The database id is an environment identifier and is never committed (`pnpm check:deploy`,
   `d1-database-id-committed`). Local development and tests use a local SQLite database (`pnpm db:migrate:local`; the
   Workers tests apply the same migrations).
+
+### ADR-010: Workers AI as the server fallback for translation, budgeted in its own Durable Object
+
+- **Context.** Translation (TRANS-02) must work for readers whose browser cannot translate on the device, without
+  sending chat text outside Cloudflare, without storing it, and without adding work to the chat path.
+- **Decision.** On-device translation first; otherwise Workers AI (`@cf/meta/m2m100-1.2b`) through the Worker, called
+  directly (no AI Gateway). A separate `TranslationBudget` Durable Object counts calls: per session per minute in
+  memory (lost on eviction, which only resets a minute's window) and per UTC day in one storage key, so the daily cap
+  holds across instances and deploys. The Matching Coordinator is never involved (`cost.test.ts`).
+- **Consequences.** The `AI` binding is not in the committed `wrangler.jsonc`: it needs a Cloudflare account even in
+  local tests, and enabling a paid-per-use product is the operator's decision (docs/deployment.md). Without it
+  `/api/translate` answers 503 and readers see the original. The model has one Chinese code, so a Traditional Chinese
+  reader may get Simplified output from the server path (accepted, translation-plan §12). One more Durable Object
+  class and migration (`v2`).

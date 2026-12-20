@@ -1,8 +1,8 @@
 # chatpop translation of received messages — design (TRANS-01)
 
-Status: **design approved** (TRANS-01, #165). The operator approved it on 2026-12-21 and answered every question
-in §12 with the recommended option. The implementation is TRANS-02 (#166). After implementation, `docs/protocol.md`,
-`docs/architecture.md`, `docs/threat-model.md`, `docs/operations.md` and the privacy policy become the source of truth.
+Status: **implemented** (TRANS-02, #166), from the design approved in TRANS-01 (#165, 2026-12-21, every question in
+§12 answered with the recommended option). `docs/protocol.md`, `docs/architecture.md` (ADR-010), `docs/threat-model.md`
+and `docs/operations.md` are now the source of truth; §14 lists where the implementation differs from this design.
 
 People who speak different languages already meet (matching prefers the same display language for 10 s only,
 MATCH-01). This lets a receiver read a partner's message in their own display language, if both of them agree.
@@ -263,6 +263,30 @@ The operator approved the design and chose the recommended option for every ques
 | 5 | Sender consent for on-device translation | Required: one rule for both paths |
 | 6 | `zh-Hant` on the server path | Accepted, with a note that the server translation may be in Simplified Chinese |
 | 7 | Privacy policy | The §8 wording, reviewed in the legal review (#31) before translation is published |
+
+## 14. Implementation notes (TRANS-02)
+
+Where the implementation differs from the design above, and why:
+
+- **Consent on the wire.** The sender's consent is `profile.allowTranslation: true` (protocol v12), handed over in
+  `match.found{partner}` with the rest of the profile, instead of `queue.join{translation}` and
+  `match.found{partnerTranslation}` (§5). The profile already has the right lifetime (kept only while waiting, never
+  stored) and the right direction (one side's choice, shown to the other), so no new attachment field or version is
+  needed in the Coordinator.
+- **Per-session rate.** Counted in the `TranslationBudget` Durable Object's memory, next to the daily count, instead of
+  a Rate Limiting binding (§7). One object answers both checks in one call; losing its memory only resets a minute's
+  window. The daily count is kept in storage, so it survives restarts and deploys.
+- **On-device only when ready.** Chrome's Translator is used only when the language pair is already `available`; the
+  page never starts a language-pack download (§6), so a first message is never held back by one.
+- **Unclear language.** A message whose language the client cannot tell (a short "ok", emoji, a single Han character)
+  is left as it is, with no note, like one already in the reader's language (§3).
+- **Workers AI binding.** Not in the committed `wrangler.jsonc` (the test runner would need a Cloudflare login); adding
+  it is the operator's approved step (docs/deployment.md, operator setup step 7). Until then the server path answers
+  `503` and only on-device translation works.
+- **Original toggle.** One button whose name says what it shows next ("Show original" / "Show translation"), instead
+  of an `aria-pressed` toggle (§9): a pressed "Show original" next to an "Original" marker read as a contradiction.
+- **Settings.** Both switches live behind a "Translation" row on the top page (a dialog), and the receiver's switch is
+  also in the chat menu, where it tells the reader when the partner has not allowed translation.
 
 ## 13. Sources (read 2026-12-21)
 

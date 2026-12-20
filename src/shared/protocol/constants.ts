@@ -6,7 +6,7 @@
  * Protocol version carried as `v` in every frame and as `?v=` on the WebSocket URL.
  * Any change to the wire format (new event, new field, changed meaning) bumps it.
  */
-export const PROTOCOL_VERSION = 11 as const;
+export const PROTOCOL_VERSION = 12 as const;
 export type ProtocolVersion = typeof PROTOCOL_VERSION;
 
 /** Same-origin API paths. */
@@ -14,6 +14,7 @@ export const API_PATHS = {
   session: "/api/session",
   online: "/api/online",
   websocket: "/api/ws",
+  translate: "/api/translate",
 } as const;
 
 /**

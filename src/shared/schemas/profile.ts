@@ -60,6 +60,12 @@ export const ProfileObjectSchema = z.strictObject({
   ageGroup: AgeGroupSchema.optional(),
   region: RegionSchema.optional(),
   subdivision: SubdivisionSchema.optional(),
+  /**
+   * The sender's consent to machine translation (TRANS-02, protocol v12): "my messages may be translated for my
+   * partner". Present only as `true`; absent means no. Handed to the partner in `match.found{partner}` like the
+   * rest of the profile; the partner's client translates only when it is there and its own switch is on.
+   */
+  allowTranslation: z.literal(true).optional(),
 });
 
 /**

@@ -31,7 +31,7 @@ sequenceDiagram
     W-->>C: 201 {v, sessionExpiresAt} + Set-Cookie (HttpOnly)
     C->>W: GET /api/session  (preflight)
     W-->>C: 200 {v, sessionExpiresAt}
-    C->>W: GET /api/ws?v=11  Upgrade: websocket  (Origin + cookie)
+    C->>W: GET /api/ws?v=12  Upgrade: websocket  (Origin + cookie)
     W->>W: validate Origin, version, session, capacity, stop switch
     W->>D: forward upgrade with the internal sessionId
     D-->>C: 101, then session.ready (state IDLE)
@@ -171,10 +171,39 @@ calls it: when it fails or is stopped, chatting and collecting stamps on the dev
 - **Limits**: `PASSPORT.backup` in `src/config/passport.ts` (sync-token lifetime, retention of unused backups, devices
   per backup, total backups, purge step).
 
-### `GET /api/ws?v=11` — WebSocket upgrade
+### `POST /api/translate` — translate one received message (TRANS-02)
+
+Server fallback for translating a partner's message when the reader's browser cannot translate on the device
+([translation-plan.md](translation-plan.md)). Called only by a reader whose switch is on, for a partner who allowed
+translation (`profile.allowTranslation`, §5 "Profile"); the server does not check that pairing (it has no message to
+check it against) and treats every call as one session's request for one text. Schemas: `src/shared/schemas/translation.ts`.
+
+| | |
+|---|---|
+| Request | `{text, source, target}`: `text` follows the chat-text rules (§3 "Message text"); `source` and `target` are display languages (`ja`, `en`, `ko`, `zh-Hans`, `zh-Hant`, `es`, `fr`, `th`) and differ, and are not the two Chinese scripts (the model has one Chinese) |
+| Success | `200 {translation}` (`Cache-Control: no-store`), at most 8 × the message limit in code points |
+| Model | Workers AI `@cf/meta/m2m100-1.2b` (`TRANSLATION.model`, `src/config/translation.ts`); both Chinese scripts are sent as `zh`, so a Traditional Chinese reader may get Simplified output |
+
+Checked in this order, each answer an error code only:
+
+1. `Origin` equal to the site's own, else `403 forbidden_origin`; a JSON body, else `415 unsupported_media_type`.
+2. `503 service_unavailable` during the emergency stop, while `TRANSLATION_STOP` is not `off` (anything but `on` / `off`
+   also stops it and logs `translation_stop_misconfigured`), or when the deployment has no Workers AI binding (`AI`).
+3. A valid session cookie, else `401 session_invalid`.
+4. A body of at most 8 KiB that matches the schema, else `400 invalid_request`.
+5. The `TranslationBudget` Durable Object (unreachable: `503 service_unavailable`): `TRANSLATION.perSessionPerMinute` per session per minute
+   (`429 rate_limited`), then `TRANSLATION.dailyCap` for the whole service per UTC day (`429 capacity_reached`).
+6. The model; any failure or empty / over-long output is `503 service_unavailable`.
+
+Nothing is stored except the day's count; the text, the translation, the session id and the languages are never
+logged or kept. A failure is logged as `{event: "translate_failed", category}` only. The Matching Coordinator is never
+involved. The client shows the original whenever translation fails and does not call the server again for
+`TRANSLATION.clientBackoffMs`.
+
+### `GET /api/ws?v=12` — WebSocket upgrade
 
 Clients build the URL with `websocketUrl(location)` (`src/shared/protocol`, `WEBSOCKET_QUERY`): exactly
-`wss://<host>/api/ws?v=11`, never with extra query parameters, which are rejected (`unsupported_version`, below).
+`wss://<host>/api/ws?v=12`, never with extra query parameters, which are rejected (`unsupported_version`, below).
 
 Plain HTTP errors are used only where no legitimate browser client needs to react:
 
@@ -336,6 +365,7 @@ every field is optional and a join without it is valid:
 | `ageGroup` | `20s`, `30s`, `40s`, `50plus` (no group under 20) | shown to the partner |
 | `region` | a current ISO 3166-1 alpha-2 code (`COUNTRY_CODES` in `src/shared/geo`, 249 codes), or `other` | shown to the partner |
 | `subdivision` | an ISO 3166-2 code that is one of `region`'s main subdivisions (`isSubdivisionOf`, docs/geo-data.md); needs `region`, never with `other` or a country without subdivision data | shown to the partner |
+| `allowTranslation` | `true` only (absent means no) | the sender's consent to machine translation of their messages; the partner's client translates them only with it (v12, TRANS-02) |
 
 The conversation-language field (`language`, protocol v2–v4) was removed in v5 (MATCH-01); a profile carrying it is
 `invalid_event`. A `subdivision` without a `region`, of another `region`, or not in the dataset is `invalid_event` (v6,
@@ -568,3 +598,4 @@ or on its next frame and must reload.
 | `9` | Display languages: `queue.join{locale}` also accepts `es`, `fr` and `th` (I18N-03). |
 | `10` | Opening hours: error code `closed` for a `queue.join` outside the daily window, with `retryAfterMs` (HOURS-01). |
 | `11` | POP Passport: `queue.join{passport?: {collect?, shareCountry?}}` and the server event `passport.stamp` (PASS-02, §5 "POP Passport"). |
+| `12` | Translation: `profile.allowTranslation` (`true` only), handed to the partner in `match.found{partner}` (TRANS-02, §5 "Profile"). |

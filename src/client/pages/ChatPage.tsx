@@ -18,6 +18,9 @@ import {
   type SafetyActionStatus,
   safetyStatusText,
 } from "../features/safety/status";
+import { useTranslationSettings } from "../features/translation/TranslationSettings";
+import type { TranslationEnvironment } from "../features/translation/translator";
+import { useTranslations } from "../features/translation/useTranslations";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { useLocale } from "../i18n/locale";
 import { cx } from "../lib/cx";
@@ -61,6 +64,8 @@ export interface ChatPageProps {
    * messages. Left out (gallery, previews), the screen has no reactions.
    */
   reactions?: ReactionStore | undefined;
+  /** Test seam for translating received messages (TRANS-02); the browser's by default. */
+  translationEnvironment?: TranslationEnvironment | undefined;
 }
 
 interface ViewportBox {
@@ -114,8 +119,17 @@ export function ChatPage({
   reportStatus = "available",
   blockStatus = "available",
   reactions,
+  translationEnvironment,
 }: ChatPageProps) {
   const { locale } = useLocale();
+  // Translation runs only with both consents: the partner's flag from `match.found` and this reader's switch.
+  const { receive } = useTranslationSettings();
+  const translations = useTranslations(
+    messages,
+    receive && partner?.allowTranslation === true,
+    locale,
+    translationEnvironment,
+  );
   useDocumentTitle(CHAT_DOCUMENT_TITLE_I18N[locale]);
   const keyboardViewport = useKeyboardViewport();
   const [blockOpen, setBlockOpen] = useState(false);
@@ -159,6 +173,7 @@ export function ChatPage({
           partnerTyping={partnerTyping}
           onRetry={onRetry}
           overlay={reactions && <ReactionOverlay store={reactions} />}
+          translations={translations}
         />
         {reactions && <ReactionBar store={reactions} />}
         <Composer onSend={onSend} onTyping={onTyping} />

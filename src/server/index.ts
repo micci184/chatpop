@@ -14,6 +14,7 @@ function isDevServer(): boolean {
 }
 
 export { MatchingCoordinator } from "./durable-objects/matching-coordinator";
+export { TranslationBudget } from "./durable-objects/translation-budget";
 
 export default {
   async fetch(request, env, ctx) {

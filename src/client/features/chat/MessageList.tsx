@@ -10,6 +10,8 @@ import {
 import { Bubble, Button } from "../../components";
 import { useReducedMotion } from "../../hooks/useReducedMotion";
 import { type Localized, useCopy } from "../../i18n/locale";
+import { TRANSLATION_COPY } from "../translation/copy";
+import type { MessageTranslation } from "../translation/useTranslations";
 import type { ChatMessage, OwnChatMessage, SendFailure } from "./chatState";
 import { AlertIcon, ArrowDownIcon } from "./icons";
 
@@ -19,6 +21,8 @@ export interface MessageListProps {
   onRetry: (key: string) => void;
   /** A layer drawn over the list without taking part in its layout (the reaction overlay). */
   overlay?: ReactNode;
+  /** Translations of partner messages by key (TRANS-02); shown beside the original, never replacing it. */
+  translations?: ReadonlyMap<string, MessageTranslation> | undefined;
 }
 
 /** Shown at the top of every conversation (the landing page links the Terms that hold the full rules). */
@@ -233,11 +237,16 @@ const MessageRow = memo(function MessageRow({
   message,
   showSent,
   onRetry,
+  translation,
 }: {
   message: ChatMessage;
   showSent: boolean;
   onRetry: (key: string) => void;
+  translation: MessageTranslation | undefined;
 }) {
+  if (message.author === "partner" && translation) {
+    return <TranslatedRow text={message.text} translation={translation} />;
+  }
   return (
     <li className={message.author === "own" ? "flex flex-col items-end gap-1" : "flex flex-col"}>
       <Bubble author={message.author} text={message.text} />
@@ -249,10 +258,53 @@ const MessageRow = memo(function MessageRow({
 });
 
 /**
+ * A partner message with its translation (TRANS-02): the translation in the bubble, marked as machine-made in
+ * words (not by color), and one button that switches between the translation and the original. Still the same row in the same
+ * place; nothing here is announced as a new message. While translating, or when it failed, the original stays
+ * with a quiet note.
+ */
+function TranslatedRow({ text, translation }: { text: string; translation: MessageTranslation }) {
+  const copy = useCopy(TRANSLATION_COPY);
+  const [showOriginal, setShowOriginal] = useState(false);
+  if (translation.status !== "done") {
+    return (
+      <li className="flex flex-col gap-1">
+        <Bubble author="partner" text={text} />
+        <p className="px-2 text-body text-muted">
+          {translation.status === "pending" ? copy.translating : copy.failed}
+        </p>
+      </li>
+    );
+  }
+  return (
+    <li className="flex flex-col gap-1">
+      <Bubble author="partner" text={showOriginal ? text : translation.text} />
+      <p className="flex flex-wrap items-center gap-x-1 px-2 text-body text-muted">
+        <span>{showOriginal ? copy.originalMarker : copy.marker}</span>
+        <span aria-hidden="true">·</span>
+        <button
+          type="button"
+          onClick={() => setShowOriginal((value) => !value)}
+          className="tap-target -my-2 cursor-pointer rounded-control px-2 font-bold text-primary underline-offset-2 transition-colors ease-standard duration-fast hover:bg-accent hover:underline"
+        >
+          {showOriginal ? copy.showTranslation : copy.showOriginal}
+        </button>
+      </p>
+    </li>
+  );
+}
+
+/**
  * The conversation. Follows new messages only while the user is at the bottom; when they are
  * reading history, the position is kept and a "new messages" button appears instead.
  */
-export function MessageList({ messages, partnerTyping, onRetry, overlay }: MessageListProps) {
+export function MessageList({
+  messages,
+  partnerTyping,
+  onRetry,
+  overlay,
+  translations,
+}: MessageListProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
   const lastKey = useRef<string | undefined>(undefined);
@@ -304,6 +356,11 @@ export function MessageList({ messages, partnerTyping, onRetry, overlay }: Messa
       if (fresh > 0) setUnread((n) => n + fresh);
     }
   }, [messages, scrollToBottom]);
+
+  // A translation or its note changes a row's height; keep following if the user was at the bottom.
+  useLayoutEffect(() => {
+    if (translations && atBottom.current) scrollToBottom(false);
+  }, [translations, scrollToBottom]);
 
   // The typing indicator grows the content; keep following if the user was at the bottom.
   useLayoutEffect(() => {
@@ -364,6 +421,7 @@ export function MessageList({ messages, partnerTyping, onRetry, overlay }: Messa
               message={m}
               showSent={m.key === lastSentKey}
               onRetry={onRetry}
+              translation={translations?.get(m.key)}
             />
           ))}
         </ol>

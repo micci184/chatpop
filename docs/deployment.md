@@ -80,6 +80,14 @@ values never go into the repository, an issue or a PR.
    that needs them. Wrangler binds the database by `database_name`; its id is an environment identifier and is never
    committed (`pnpm check:deploy` fails on `d1-database-id-committed`). Without the database the backup API answers
    `503` and everything else works.
+7. **Workers AI, only with the operator's approval** (translation fallback, TRANS-02, architecture.md ADR-010). The
+   committed `wrangler.jsonc` has no `ai` binding, so `POST /api/translate` answers `503` and readers whose browser
+   cannot translate on the device see the original. Turning the server path on is a reviewed change that adds
+   `"ai": { "binding": "AI" }` to `wrangler.jsonc` and gives the Workers tests a local stand-in for it (an `ai`
+   binding makes the test runner ask for a Cloudflare login). It enables a pay-per-use product on the account: the
+   daily cap `TRANSLATION.dailyCap` keeps it within the free daily allocation, `TRANSLATION_STOP` stops it
+   (operations.md §1), and the privacy policy must name Workers AI before it serves users (#31). The `TranslationBudget`
+   Durable Object (migration `v2`) is created by the ordinary deploy and needs no setup.
 
 ## First deploy to a new account
 

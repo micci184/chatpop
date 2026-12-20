@@ -35,6 +35,7 @@ import { AGE_GROUP_OPTIONS, ageGroupLabel } from "../features/profile/labels";
 import { countrySearchItems, subdivisionSearchItems } from "../features/profile/search";
 import { subdivisionFieldLabel, useSubdivisionNames } from "../features/profile/subdivisions";
 import { ShareService } from "../features/share/ShareService";
+import { TranslationSettings } from "../features/translation/TranslationSettings";
 import { HumanCheck, type HumanCheckProps } from "../features/turnstile/HumanCheck";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { LOCALE_NAMES, LOCALES, type Locale, useCopy, useLocale } from "../i18n/locale";
@@ -517,6 +518,7 @@ export function LandingPage({ onStart, verification, loadOnline }: LandingPagePr
                 <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-primary" />
               </a>
             )}
+            <TranslationSettings />
             <ShareService />
             <InstallHint />
           </div>

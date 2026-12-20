@@ -30,6 +30,7 @@ deploy to your own Cloudflare account, with Agent Skills that guide each step.
 - Anonymous sessions: no account. An optional nickname, age group, country / region (searchable, with flags) and state / province are shown to the partner and never stored. Matching is random, with a light preference for someone using the same display language that never makes anyone wait more than 10 s longer. A Cloudflare Turnstile check starts each session.
 - Display language: Japanese, English, Korean, Simplified Chinese, Traditional Chinese, Spanish, French or Thai, switchable on the top screen (translations other than Japanese are not yet reviewed by native speakers, see [docs/i18n.md](docs/i18n.md)).
 - Share chatpop: a share action on the top screen (system share sheet, a plain "Post on X" link, copy link) that shares only the service URL and the brand's tagline; no SDK or tracking. Link previews (Open Graph / Twitter card) come from the brand settings.
+- Translation (optional, off by default, both people must agree): a receiver can read a partner's messages machine-translated into their display language, marked as such with the original one tap away. It runs in the browser where Chrome can translate on the device, and otherwise through Cloudflare Workers AI, which the operator turns on (nothing is stored or logged; a daily cap and its own stop switch).
 - Add to Home Screen: a web app manifest with the brand's icons opens chatpop as a standalone app; the top screen offers an install button (Chromium) or the Share → Add to Home Screen steps (iPhone / iPad Safari). No Service Worker and no offline cache.
 - Message bodies are relayed, never stored, and never written to logs.
 - Rate limits, connection caps and an emergency stop for the operator.
@@ -117,7 +118,7 @@ CI runs all of them on every pull request. What each suite covers: [docs/testing
 | Country and subdivision data | [docs/geo-data.md](docs/geo-data.md) |
 | Feature plans: profiles, regions, languages, online count and Next; POP Reactions (Japanese) | [docs/feature-expansion-plan.md](docs/feature-expansion-plan.md), [docs/pop-reactions-plan.md](docs/pop-reactions-plan.md) |
 | POP Passport plan, decisions and verification | [docs/pop-passport-plan.md](docs/pop-passport-plan.md) |
-| Translation of received messages (design approved, implementation in #166) | [docs/translation-plan.md](docs/translation-plan.md) |
+| Translation of received messages (design, decisions, implementation notes) | [docs/translation-plan.md](docs/translation-plan.md) |
 | Timed chat (on hold, not in the first release) | [docs/timed-chat.md](docs/timed-chat.md) |
 | Dependencies and why they are pinned | [docs/dependencies.md](docs/dependencies.md) |
 | Third-party licenses | [docs/licenses.md](docs/licenses.md) |

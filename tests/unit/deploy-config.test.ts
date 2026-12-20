@@ -107,6 +107,24 @@ describe("checkDeployConfig", () => {
     }
   });
 
+  it.each([
+    ["misspelt", { EMERGENCY_STOP: "off", TRANSLATION_STOP: "of" }],
+    ["not a string", { EMERGENCY_STOP: "off", TRANSLATION_STOP: true }],
+  ])("flags a translation stop that is %s", (_, vars) => {
+    expect(ids({ wranglerText: withWrangler({ vars }) })).toContain("translation-stop-invalid");
+  });
+
+  it.each(["on", "off"])("accepts the translation stop %s, and leaving it unset", (value) => {
+    for (const vars of [
+      { EMERGENCY_STOP: "off", TRANSLATION_STOP: value },
+      { EMERGENCY_STOP: "off" },
+    ]) {
+      expect(ids({ wranglerText: withWrangler({ vars }) })).not.toContain(
+        "translation-stop-invalid",
+      );
+    }
+  });
+
   it("flags a committed D1 database id in any scope, and accepts a binding by name", () => {
     const byName = { binding: "PASSPORT_DB", database_name: "chatpop-passport" };
     expect(ids({ wranglerText: withWrangler({ d1_databases: [byName] }) })).not.toContain(

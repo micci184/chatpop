@@ -28,6 +28,7 @@ WebSocket Hibernation を使う SQLite バックエンドの Durable Object、�
 - ブロック（同じ相手とは再びマッチしない）と通報（運営者向けの、明示的で期限付きの記録）。
 - 匿名セッション: アカウントなし。任意のニックネーム・年代・国や地域（検索でき、国旗つき）・都道府県や州などは相手に表示され、保存しません。マッチングはランダムで、表示言語が同じ相手を少しだけ優先します（それで待つのは最大10秒）。セッション開始ごとに Cloudflare Turnstile で確認します。
 - 表示言語: 日本語・英語・韓国語・中国語（簡体字・繁体字）・スペイン語・フランス語・タイ語をトップ画面で切り替えられます（日本語以外の訳はネイティブ未確認です。[docs/i18n.md](docs/i18n.md)）。
+- 翻訳（任意、初期設定はオフ、2人とも同意したときだけ）: 受け取ったメッセージを表示言語に機械翻訳して読めます。機械翻訳であることを表示し、原文はワンタップで見られます。Chrome が端末内で翻訳できるときはブラウザの中で、それ以外は運営者が有効にした Cloudflare Workers AI で翻訳します（保存もログ出力もしません。1日の上限と専用の停止スイッチがあります）。
 - メッセージ本文は中継するだけで、保存もログ出力もしません。
 - 運営者向けのレート制限、接続数上限、緊急停止。
 - Acid Green UI: オフホワイトとチャコールにライムを1色だけ使うデザイン。モバイルファースト、キーボード・スクリーンリーダー対応、動きを減らす設定（Reduced Motion）に対応し、実際のブラウザで WCAG 2.2 AA を検査しています。
@@ -115,7 +116,7 @@ CI はすべてのプルリクエストでこれらを実行します。各テ�
 | 国・地域のデータ | [docs/geo-data.md](docs/geo-data.md) |
 | 機能の計画: プロフィール・地域・言語・オンライン人数・次の相手、POP Reactions（日本語） | [docs/feature-expansion-plan.md](docs/feature-expansion-plan.md)、[docs/pop-reactions-plan.md](docs/pop-reactions-plan.md) |
 | POP Passport の計画・決定事項・検証 | [docs/pop-passport-plan.md](docs/pop-passport-plan.md) |
-| 受信メッセージの翻訳（設計は承認済み、実装は #166） | [docs/translation-plan.md](docs/translation-plan.md) |
+| 受信メッセージの翻訳（設計・決定事項・実装メモ） | [docs/translation-plan.md](docs/translation-plan.md) |
 | 時間制限つきチャット（保留中、初回リリースには含めない） | [docs/timed-chat.md](docs/timed-chat.md) |
 | 依存関係と固定の理由 | [docs/dependencies.md](docs/dependencies.md) |
 | サードパーティのライセンス | [docs/licenses.md](docs/licenses.md) |

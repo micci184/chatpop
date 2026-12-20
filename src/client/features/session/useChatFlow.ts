@@ -9,6 +9,7 @@ import type { RetryIntent } from "../matching/matchingState";
 import { syncPassport } from "../passport/backup";
 import { addStamp, passportJoinFlags } from "../passport/store";
 import type { ReactionServerEvent } from "../reactions/store";
+import { readTranslationSettings } from "../translation/settings";
 import { checkSession as defaultCheckSession, type SessionCheck } from "./checkSession";
 import { type Connection, type ConnectionEnd, openConnection } from "./connection";
 import { type FlowAction, type FlowState, flowReducer, initialFlowState } from "./flow";
@@ -147,11 +148,15 @@ export function useChatFlow({
   const localeRef = useRef(locale);
   localeRef.current = locale;
   /**
-   * `queue.join`, with the profile when one was given, the display language and the POP Passport flags
+   * `queue.join`, with the profile when one was given (and the translation consent when it is on), the display
+   * language and the POP Passport flags
    * when either is on (read from the device at each join, PASS-02).
    */
   const joinEvent = useCallback((): ClientEvent => {
-    const given = profile.current;
+    // The sender's consent to translation (TRANS-02) travels with the profile, read at each join.
+    const given: Profile = readTranslationSettings().allow
+      ? { ...profile.current, allowTranslation: true }
+      : profile.current;
     const passport = passportJoinFlags();
     return {
       v: PROTOCOL_VERSION,

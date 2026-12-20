@@ -4,6 +4,7 @@ import { errorCategory } from "./error-category";
 import { onlineRoutes } from "./routes/online";
 import { passportRoutes } from "./routes/passport";
 import { sessionRoutes } from "./routes/session";
+import { translateRoutes } from "./routes/translate";
 import { websocketRoutes } from "./routes/websocket";
 
 export { errorCategory } from "./error-category";
@@ -23,6 +24,8 @@ app.route("/online", onlineRoutes);
 app.route("/ws", websocketRoutes);
 
 app.route("/passport", passportRoutes);
+
+app.route("/translate", translateRoutes);
 
 app.notFound((c) => c.json({ error: "not_found" }, 404));
 

@@ -10,6 +10,9 @@ import { useSubdivisionNames } from "../profile/subdivisions";
 import { REACTION_COPY } from "../reactions/copy";
 import type { ReactionStore } from "../reactions/store";
 import { canStartSafetyAction, type SafetyActionStatus } from "../safety/status";
+import { TRANSLATION_COPY } from "../translation/copy";
+import { setTranslationSettings } from "../translation/settings";
+import { useTranslationSettings } from "../translation/TranslationSettings";
 import { MoreIcon } from "./icons";
 
 export interface ChatHeaderProps {
@@ -334,6 +337,9 @@ export function ChatHeader({
               <ReceivedReactionsSwitch store={reactions} />
             </li>
           )}
+          <li>
+            <ReceiveTranslationSwitch partnerAllows={partner.allowTranslation === true} />
+          </li>
           {/* Block / report act on the partner: set apart from leaving, same look as each other. */}
           <li aria-hidden="true" className="mx-4 my-1 border-t border-accent" />
           <li>
@@ -411,6 +417,45 @@ function ReceivedReactionsSwitch({ store }: { store: ReactionStore }) {
         {showReceived ? copy.on : copy.off}
       </span>
     </button>
+  );
+}
+
+/**
+ * Translates the partner's messages (TRANS-02): the receiver's switch, shared with the top page's setting. When it
+ * is on but this partner did not allow translation, the switch says so.
+ */
+function ReceiveTranslationSwitch({ partnerAllows }: { partnerAllows: boolean }) {
+  const { receive } = useTranslationSettings();
+  const copy = useCopy(TRANSLATION_COPY);
+  const hintId = useId();
+  const blocked = receive && !partnerAllows;
+  return (
+    <>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={receive}
+        aria-describedby={blocked ? hintId : undefined}
+        className={cx(itemClass, "justify-between gap-3 text-text")}
+        onClick={() => setTranslationSettings({ receive: !receive })}
+      >
+        <span>{copy.menuReceive}</span>
+        <span
+          aria-hidden="true"
+          className={cx(
+            "shrink-0 rounded-pill px-2 text-body",
+            receive ? "bg-brand text-on-brand" : "bg-surface text-muted ring-1 ring-border",
+          )}
+        >
+          {receive ? copy.on : copy.off}
+        </span>
+      </button>
+      {blocked && (
+        <p id={hintId} className="px-4 pb-2 text-body text-muted">
+          {copy.partnerNotAllowed}
+        </p>
+      )}
+    </>
   );
 }
 

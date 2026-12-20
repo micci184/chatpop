@@ -187,14 +187,14 @@ describe("production security headers", () => {
   });
 
   it("sends the API headers with WebSocket upgrade rejections", async () => {
-    const forbidden = await fetchBuilt("/api/ws?v=11", {
+    const forbidden = await fetchBuilt("/api/ws?v=12", {
       headers: { Upgrade: "websocket", Origin: "https://evil.example" },
     });
     expect(forbidden.status).toBe(403);
     expectHeaders(forbidden, API_SECURITY_HEADERS);
     expect(await forbidden.json()).toEqual({ error: "forbidden_origin" });
 
-    const notUpgrade = await fetchBuilt("http://localhost/api/ws?v=11", {
+    const notUpgrade = await fetchBuilt("http://localhost/api/ws?v=12", {
       headers: { Origin: "http://localhost" },
     });
     expect(notUpgrade.status).toBe(426);
