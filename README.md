@@ -117,6 +117,7 @@ CI runs all of them on every pull request. What each suite covers: [docs/testing
 | Country and subdivision data | [docs/geo-data.md](docs/geo-data.md) |
 | Feature plans: profiles, regions, languages, online count and Next; POP Reactions (Japanese) | [docs/feature-expansion-plan.md](docs/feature-expansion-plan.md), [docs/pop-reactions-plan.md](docs/pop-reactions-plan.md) |
 | POP Passport plan, decisions and verification | [docs/pop-passport-plan.md](docs/pop-passport-plan.md) |
+| Translation of received messages (design approved, implementation in #166) | [docs/translation-plan.md](docs/translation-plan.md) |
 | Timed chat (on hold, not in the first release) | [docs/timed-chat.md](docs/timed-chat.md) |
 | Dependencies and why they are pinned | [docs/dependencies.md](docs/dependencies.md) |
 | Third-party licenses | [docs/licenses.md](docs/licenses.md) |
