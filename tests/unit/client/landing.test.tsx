@@ -153,6 +153,10 @@ describe("LandingPage", () => {
     await userEvent.tab();
     expect(document.activeElement).toBe(screen.getByRole("link", { name: /POP Passport/ }));
     await userEvent.tab();
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: /^相手が見つかったときのお知らせ/ }),
+    );
+    await userEvent.tab();
     expect(document.activeElement).toBe(screen.getByRole("button", { name: /^翻訳/ }));
     await userEvent.tab();
     expect(document.activeElement).toBe(screen.getByRole("button", { name: /chatpopをシェア/ }));
