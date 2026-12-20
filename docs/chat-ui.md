@@ -68,6 +68,22 @@ protocol change. "Next", block, report and a lost connection never show this dia
 fire only after confirmation. All menu items are plain charcoal text (no
 danger color: danger text on the accent hover would be 4.39:1, below AA, see design-tokens.md).
 
+### Topic ideas (ICEBREAK-01)
+
+A light-bulb button ("話題のヒント" / "Topic idea") sits at the left of the composer pill **while the draft is
+empty**; once the user types it disappears, so the field keeps its full width at 320 px and with the soft keyboard
+open, and no idea can overwrite a draft. It opens a card that floats above the composer (nothing below moves) with
+one idea, "別のヒント" / "Another one" and "使う" / "Use". "Use" puts the idea into the composer, closes the card
+and focuses the field with the caret at the end; the idea goes out only when the user sends it, as an ordinary
+message they can edit first. Shuffle never shows the same idea twice in a row (`nextIdeaIndex`).
+
+- The ideas are static `Localized` copy (`src/client/features/icebreakers/ideas.ts`, 24 per language, the same
+  order everywhere); the content rule is written next to the list. No network request, no history, no analytics.
+- Pointer presses keep focus in the field (the soft keyboard stays as it was). From the keyboard, Enter on the
+  button moves focus into the card. Escape returns focus to the field; an outside tap, Tab out or the button again
+  close it. The card is a named group, mounted only while open; its idea line is a polite live region so a
+  shuffled idea is read out.
+
 ### Look (Acid Green)
 
 - The conversation starts with a one-line safety note on a grey fill.

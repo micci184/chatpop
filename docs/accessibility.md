@@ -206,6 +206,16 @@ after the start button in the Tab order.
 - Not verified, and not counted as done: notifications and sound on real devices and operating systems, Focus / Do
   Not Disturb modes, and screen readers reading a notification.
 
+## Topic ideas (ICEBREAK-01, #167, 2026-12-21)
+
+- Automated: component tests for "Use" (fills the empty field, focus returns, nothing is sent, no request),
+  Shuffle, Escape (focus back to the field), outside tap and the button hiding while typing; the chat tab order
+  includes the button; the E2E opens, shuffles, uses and sends in Chromium and WebKit, and closes with Escape.
+- The button has an accessible name and `aria-expanded`; its targets and the card's buttons are 44 px. Colors come
+  from tokens (the lime "Use" button has charcoal text).
+- Not verified, and not counted as done: screen readers and soft keyboards on real devices, and native-speaker
+  review of the ideas in the seven non-Japanese languages.
+
 ## Leaving with a goodbye (FAREWELL-01, #168, 2026-12-21)
 
 - Automated: component tests for the three choices, their order and the initial focus on "Keep chatting"; the E2E

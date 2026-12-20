@@ -1,7 +1,8 @@
-import { type KeyboardEvent, useId, useRef, useState } from "react";
+import { type KeyboardEvent, useCallback, useId, useRef, useState } from "react";
 import { LIMITS } from "../../../config/limits";
 import { type Localized, useLocale } from "../../i18n/locale";
 import { cx } from "../../lib/cx";
+import { TopicIdeas } from "../icebreakers/TopicIdeas";
 import { checkDraft, normalizeDraft } from "./draft";
 import { SendIcon } from "./icons";
 
@@ -115,6 +116,18 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
   const copy = COMPOSER_COPY[locale];
   const check = checkDraft(value, locale);
   const showCounter = check.length >= COUNTER_FROM;
+  // ICEBREAK-01: topic ideas only while the draft is empty, so the field keeps its full width while typing
+  // and "Use" never overwrites a draft.
+  const showIdeas = value === "";
+  // After "Use" the new value renders first; then the caret goes to its end.
+  const focusInput = useCallback(() => {
+    requestAnimationFrame(() => {
+      const input = inputRef.current;
+      if (!input) return;
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+    });
+  }, []);
 
   const submit = () => {
     if (!check.sendable) return;
@@ -137,7 +150,7 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
         event.preventDefault();
         submit();
       }}
-      className="flex flex-col gap-2 bg-surface px-5 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]"
+      className="relative flex flex-col gap-2 bg-surface px-5 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]"
     >
       {/* Always mounted, so screen readers register the live region before an error appears. */}
       <p
@@ -150,11 +163,21 @@ export function Composer({ onSend, onTyping }: ComposerProps) {
       {/* One pill holds the field and the send button, as in the reference. */}
       <div
         className={cx(
-          "flex items-end gap-1 rounded-[1.5rem] border bg-surface py-1 pr-1 pl-5 shadow-raised",
+          "flex items-end gap-1 rounded-[1.5rem] border bg-surface py-1 pr-1 shadow-raised",
+          showIdeas ? "pl-1" : "pl-5",
           "transition-colors ease-standard duration-fast focus-within:border-primary focus-within:ring-1 focus-within:ring-primary",
           check.error ? "border-danger" : "border-border",
         )}
       >
+        {showIdeas && (
+          <TopicIdeas
+            onUse={(text) => {
+              setValue(text);
+              onTyping(true);
+            }}
+            returnFocus={focusInput}
+          />
+        )}
         <label htmlFor={id} className="sr-only">
           {copy.label}
         </label>
