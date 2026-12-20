@@ -15,7 +15,10 @@ test("the top page shares only the service URL, below the start action", async (
   const entryBox = await entry.boundingBox();
   expect(entryBox?.y ?? 0).toBeGreaterThan((start?.y ?? 0) + (start?.height ?? 0));
 
-  await entry.click();
+  // Opened from the keyboard: WebKit, like Safari, does not focus a button it clicks, so only a focused entry
+  // can show that closing the sheet returns focus to it.
+  await entry.focus();
+  await page.keyboard.press("Enter");
   const dialog = page.getByRole("dialog", { name: ja.title(BRANDING.name) });
   await expect(dialog).toBeVisible();
   const origin = new URL(page.url()).origin;
