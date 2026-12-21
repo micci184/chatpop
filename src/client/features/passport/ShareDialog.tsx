@@ -1,8 +1,10 @@
 import { Download, Link2, Share2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { BRANDING } from "../../../config/branding";
 import type { CountryCode } from "../../../shared/geo";
 import { Button, Dialog } from "../../components";
 import { useCopy } from "../../i18n/locale";
+import { serviceShareUrl } from "../share/payload";
 import { PASSPORT_COPY } from "./copy";
 import { canvasToPng, drawShareImage } from "./shareImage";
 
@@ -16,7 +18,15 @@ export interface ShareEnvironment {
   url: string;
 }
 
-export function browserShareEnvironment(): ShareEnvironment {
+/**
+ * The browser's share APIs. The link is the service URL, the same as the top page's share (CLEAN-10):
+ * `BRANDING.siteUrl` when set, the page's own origin only as a fallback, so a visit through another host
+ * (e.g. the workers.dev address) never shares or prints that host.
+ */
+export function browserShareEnvironment(
+  siteUrl: string | null = BRANDING.siteUrl,
+  origin: string = window.location.origin,
+): ShareEnvironment {
   return {
     canShareFiles: (file) =>
       typeof navigator.share === "function" &&
@@ -35,7 +45,7 @@ export function browserShareEnvironment(): ShareEnvironment {
       link.remove();
       setTimeout(() => URL.revokeObjectURL(href), 1000);
     },
-    url: `${window.location.origin}/`,
+    url: serviceShareUrl(siteUrl, origin),
   };
 }
 

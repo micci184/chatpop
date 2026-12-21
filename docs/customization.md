@@ -190,8 +190,8 @@ export const OPENING_HOURS: OpeningHours = defineOpeningHours({
 Besides the settings above, a fork that publishes its own repository updates the places that name this one:
 
 - `BRANDING.repositoryUrl` (`src/config/branding.ts`): the source link shown in the app.
-- `BRANDING.siteUrl` (SHARE-01): the public origin. The top page's "Share" action shares it (otherwise the
-  page's own origin), and the head gets `og:url` and absolute `og:image` / `twitter:image` from it, which link
+- `BRANDING.siteUrl` (SHARE-01): the public origin. The top page's "Share" action and the Passport share (its
+  link and the address drawn on its image) use it (otherwise the page's own origin), and the head gets `og:url` and absolute `og:image` / `twitter:image` from it, which link
   previews need (crawlers do not resolve root-relative URLs). Leave it `null` until the production origin is
   fixed (#32); a fork sets its own. `og:title` / `twitter:title` / `<title>` come from `name` and
   `og:description` / `twitter:description` / `<meta name="description">` from `description`, so they cannot
