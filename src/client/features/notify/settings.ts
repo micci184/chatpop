@@ -1,3 +1,4 @@
+import { BROWSER_STORAGE } from "../../lib/browserStorage";
 /**
  * The two match alerts (NOTIFY-01), both off by default and kept in `localStorage` on this device only:
  *
@@ -7,7 +8,7 @@
  *
  * Corrupt or unknown data reads as both off; storage that cannot be used keeps the choice for this page.
  */
-export const MATCH_ALERT_STORAGE_KEY = "chatpop.matchAlerts";
+export const MATCH_ALERT_STORAGE_KEY = BROWSER_STORAGE.matchAlerts.key;
 
 export interface MatchAlertSettings {
   readonly sound: boolean;

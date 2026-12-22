@@ -178,5 +178,12 @@ The top page's profile form while the visitor looks at POP Passport: one `sessio
 and removed as soon as the top page reads it back. It holds what was typed (nickname, age group, country,
 subdivision), never sent anywhere, and is gone when the tab closes.
 
+The install hint: one `localStorage` key (`chatpop.installHint`, `src/client/features/install/installPrompt.ts`)
+holding only `dismissed`, written when the hint is closed and sent nowhere.
+
+Every key above is listed in `BROWSER_STORAGE` (`src/client/lib/browserStorage.ts`) with the privacy draft's item
+that describes it; `tests/unit/client/browser-storage.test.ts` fails on a key used without an entry or an entry whose item
+is missing from the draft (CLEAN-11).
+
 Message bodies live only in the chat screen's controller state and are discarded with it; they, the session cookie
 and tokens are never logged or persisted, and frames are never logged. Chat text is rendered as plain text (I-15).
