@@ -7,6 +7,7 @@ import {
   useEffect,
   useState,
 } from "react";
+import { BROWSER_STORAGE } from "../lib/browserStorage";
 
 /**
  * Display languages (docs/feature-expansion-plan.md §5, I18N-01).
@@ -41,7 +42,7 @@ export const DEFAULT_LOCALE: Locale = "ja";
 /** A value in every display language. */
 export type Localized<T> = Readonly<Record<Locale, T>>;
 
-export const LOCALE_STORAGE_KEY = "chatpop.locale";
+export const LOCALE_STORAGE_KEY = BROWSER_STORAGE.locale.key;
 
 /** Each language's name in itself, for the switch (no flags). */
 export const LOCALE_NAMES: Readonly<Record<KnownLocale, string>> = {

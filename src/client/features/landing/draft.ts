@@ -5,6 +5,7 @@ import {
   RegionSchema,
   SubdivisionSchema,
 } from "../../../shared/schemas/profile";
+import { BROWSER_STORAGE } from "../../lib/browserStorage";
 
 /**
  * The top page's profile form, kept while the visitor looks at POP Passport (PASS-04, decided in #143):
@@ -12,7 +13,7 @@ import {
  * that link is followed, in `sessionStorage` (this tab, gone when it closes), and removed once the top page has
  * read it back. Nothing is sent anywhere; the values are the same ones the form would send.
  */
-export const LANDING_DRAFT_KEY = "chatpop.landingDraft";
+export const LANDING_DRAFT_KEY = BROWSER_STORAGE.landingDraft.key;
 
 const DraftSchema = z.strictObject({
   // What was typed, not yet validated (the form checks it on start), bounded like the input field.

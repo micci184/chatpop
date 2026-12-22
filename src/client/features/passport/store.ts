@@ -3,6 +3,7 @@ import { PASSPORT } from "../../../config/passport";
 import { COUNTRY_CODES, type CountryCode } from "../../../shared/geo";
 import { type PassportFlags, StampSchema, stampCountry } from "../../../shared/passport";
 import { NicknameSchema } from "../../../shared/schemas/profile";
+import { BROWSER_STORAGE } from "../../lib/browserStorage";
 
 /**
  * The POP Passport collection on this device (PASS-02, docs/pop-passport-plan.md §5.1): the two settings,
@@ -28,7 +29,7 @@ import { NicknameSchema } from "../../../shared/schemas/profile";
  * Corrupt or unknown data is dropped like the other preferences; storage that cannot be read or written
  * (private mode, quota) leaves the collection in memory for this page.
  */
-export const PASSPORT_STORAGE_KEY = "chatpop.passport";
+export const PASSPORT_STORAGE_KEY = BROWSER_STORAGE.passport.key;
 
 const CountrySchema = z.enum(COUNTRY_CODES);
 

@@ -1,3 +1,4 @@
+import { BROWSER_STORAGE } from "../../lib/browserStorage";
 /**
  * Install guidance state (PWA-01): which kind of "add to home screen" help this browser can get, or none.
  *
@@ -19,7 +20,7 @@ export interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
-export const INSTALL_DISMISSED_KEY = "chatpop.installHint";
+export const INSTALL_DISMISSED_KEY = BROWSER_STORAGE.installHint.key;
 
 let deferred: BeforeInstallPromptEvent | null = null;
 let installed = false;

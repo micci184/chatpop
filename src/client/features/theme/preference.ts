@@ -1,4 +1,5 @@
 import { THEME, type ThemeId } from "../../../config/theme";
+import { BROWSER_STORAGE } from "../../lib/browserStorage";
 
 /**
  * The color theme chosen on this device (THEME-01), kept in `localStorage` only: one of `THEME.themes` or
@@ -6,7 +7,7 @@ import { THEME, type ThemeId } from "../../../config/theme";
  * corrupt or unknown data reads as it. /assets/theme-init.js applies the same choice before the first paint;
  * this module keeps it applied while the page runs (a new choice, another tab, the device switching to dark).
  */
-export const THEME_STORAGE_KEY = "chatpop.theme";
+export const THEME_STORAGE_KEY = BROWSER_STORAGE.theme.key;
 
 export type ThemeChoice = ThemeId | "device";
 

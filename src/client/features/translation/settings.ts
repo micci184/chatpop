@@ -1,3 +1,4 @@
+import { BROWSER_STORAGE } from "../../lib/browserStorage";
 /**
  * The two translation switches (TRANS-02, docs/translation-plan.md §4), both off by default and kept in
  * `localStorage` on this device only:
@@ -8,7 +9,7 @@
  *
  * Corrupt or unknown data reads as both off; storage that cannot be used keeps the choice for this page.
  */
-export const TRANSLATION_STORAGE_KEY = "chatpop.translation";
+export const TRANSLATION_STORAGE_KEY = BROWSER_STORAGE.translation.key;
 
 export interface TranslationSettings {
   readonly allow: boolean;
