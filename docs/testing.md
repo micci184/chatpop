@@ -16,6 +16,16 @@ How chatpop is tested, and what each suite is responsible for (I-23). All suites
 `pnpm test` runs every Vitest suite; the E2E suite is separate because it needs a browser, and the load run is
 opt-in because it measures rather than checks a single behaviour.
 
+## Component tests (happy-dom)
+
+`tests/unit/client/setup.ts` keeps every component test off the network and independent of the others (CLEAN-16):
+
+- `fetch` is stubbed before each test. `GET /api/online`, which the top page asks for whenever it renders, answers
+  503, so the count stays hidden as it does offline; any other request fails the test. A test that needs a
+  response stubs `fetch` itself with `vi.stubGlobal`.
+- After each test, `localStorage` and `sessionStorage` are cleared and every module-level store is reset
+  (`reset*ForTests`, `setBackupFetchForTests(null)`). A new store with a test reset is added there.
+
 ## End-to-end tests (Playwright)
 
 `tests/e2e/a11y.spec.ts` also checks accessibility in the real browser (axe with contrast, 320px reflow, 200% text,
