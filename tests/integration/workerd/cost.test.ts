@@ -1,6 +1,7 @@
 import { runInDurableObject } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MatchingCoordinator } from "../../../src/server/durable-objects/matching-coordinator";
+import { PROTOCOL_VERSION } from "../../../src/shared/protocol";
 import { closeClients, connect, freshCoordinator, type Stub } from "./harness";
 
 // QA-01 (#106): what one chat costs the Coordinator, measured locally in workerd (never against a deployed
@@ -91,15 +92,15 @@ describe("cost of one chat (QA-01)", () => {
     const b = await connect(stub);
     const phase = await meter(stub);
     const profile = { allowTranslation: true } as const;
-    a.sendJson({ v: 12, type: "queue.join", locale: "ja", profile });
+    a.sendJson({ v: PROTOCOL_VERSION, type: "queue.join", locale: "ja", profile });
     await a.take("queue.waiting");
-    b.sendJson({ v: 12, type: "queue.join", locale: "ja", profile });
+    b.sendJson({ v: PROTOCOL_VERSION, type: "queue.join", locale: "ja", profile });
     const found = await b.take("match.found");
     await a.take("match.found");
     expect((await phase()).storageWrites).toBe(0);
     for (const [side, client] of [a, b].entries()) {
       client.sendJson({
-        v: 12,
+        v: PROTOCOL_VERSION,
         type: "chat.send",
         matchId: found.matchId,
         clientMsgId: `t-${side}`,
@@ -119,9 +120,9 @@ describe("cost of one chat (QA-01)", () => {
     const phase = await meter(stub);
     const rows: Record<string, Counts> = {};
 
-    a.sendJson({ v: 12, type: "queue.join", locale: "ja" });
+    a.sendJson({ v: PROTOCOL_VERSION, type: "queue.join", locale: "ja" });
     await a.take("queue.waiting");
-    b.sendJson({ v: 12, type: "queue.join", locale: "ja" });
+    b.sendJson({ v: PROTOCOL_VERSION, type: "queue.join", locale: "ja" });
     const found = await b.take("match.found");
     await a.take("match.found");
     const { matchId } = found;
@@ -131,7 +132,7 @@ describe("cost of one chat (QA-01)", () => {
     for (let n = 0; n < MESSAGES; n++) {
       for (const [side, client] of [a, b].entries()) {
         client.sendJson({
-          v: 12,
+          v: PROTOCOL_VERSION,
           type: "chat.send",
           matchId,
           clientMsgId: `m-${side}-${n}`,
@@ -150,7 +151,7 @@ describe("cost of one chat (QA-01)", () => {
     for (let n = 0; n < REACTIONS; n++) {
       for (const client of [a, b]) {
         client.sendJson({
-          v: 12,
+          v: PROTOCOL_VERSION,
           type: "chat.react",
           matchId,
           clientReactionId: `r-${n}`,
@@ -161,7 +162,7 @@ describe("cost of one chat (QA-01)", () => {
     }
     rows.reactions = await phase();
 
-    a.sendJson({ v: 12, type: "chat.leave", matchId });
+    a.sendJson({ v: PROTOCOL_VERSION, type: "chat.leave", matchId });
     await a.take("chat.ended");
     await b.take("chat.ended");
     rows.leave = await phase();

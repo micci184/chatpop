@@ -102,3 +102,7 @@ Chrome DevTools Protocol, printed as `[REACT-04]`). Set `REACTION_SCREENSHOTS_DI
   random id could contain.
 - Copy is imported from the client's copy modules rather than repeated in selectors, so a wording change does not
   silently weaken a test.
+- Protocol frames, JSON texts and `/api/ws?v=` queries use `PROTOCOL_VERSION` (or `WEBSOCKET_QUERY`), never the
+  number, so a protocol bump needs no test edits; inside `page.evaluate` pass it in as an argument. Old and unknown
+  versions are derived from it (`PROTOCOL_VERSION + 1`) or are fixed old numbers. `protocol-version-literals.test.ts`
+  fails on the current version spelled out in any test.

@@ -4,7 +4,12 @@ import { expect, test } from "@playwright/test";
 import { LIMITS } from "../../src/config/limits";
 import { SESSION_COOKIE_NAME } from "../../src/server/session/cookie";
 import { createSessionToken } from "../../src/server/session/token";
-import { CloseCode, decodeServerEvent, websocketUrl } from "../../src/shared/protocol";
+import {
+  CloseCode,
+  decodeServerEvent,
+  PROTOCOL_VERSION,
+  websocketUrl,
+} from "../../src/shared/protocol";
 import type { ServerEvent } from "../../src/shared/types";
 import { E2E_SESSION_SECRET } from "../e2e/env";
 import { assertLoopback, LOAD_BASE_URL } from "./target";
@@ -167,7 +172,7 @@ test("local load: capacity, matching and relay at scale", async () => {
   const matchIds = await Promise.all(
     clients.map(async (client) => {
       const t0 = performance.now();
-      client.send({ v: 12, type: "queue.join" });
+      client.send({ v: PROTOCOL_VERSION, type: "queue.join" });
       await client.take("queue.waiting");
       const found = await client.take("match.found");
       matchMs.push(performance.now() - t0);
@@ -194,7 +199,7 @@ test("local load: capacity, matching and relay at scale", async () => {
           const t0 = performance.now();
           sentAt.set(text(matchId, side, n), t0);
           client.send({
-            v: 12,
+            v: PROTOCOL_VERSION,
             type: "chat.send",
             matchId,
             clientMsgId,
@@ -236,7 +241,7 @@ test("local load: capacity, matching and relay at scale", async () => {
           const t0 = performance.now();
           times.push(t0);
           client.send({
-            v: 12,
+            v: PROTOCOL_VERSION,
             type: "chat.react",
             matchId,
             clientReactionId,

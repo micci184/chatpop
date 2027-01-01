@@ -23,6 +23,7 @@ import {
 import { LOCALES, type Locale, LocaleProvider } from "../../../src/client/i18n/locale";
 import { ChatPage } from "../../../src/client/pages/ChatPage";
 import { TRANSLATION } from "../../../src/config/translation";
+import { PROTOCOL_VERSION } from "../../../src/shared/protocol";
 import type { Profile } from "../../../src/shared/schemas";
 import type { ClientEvent } from "../../../src/shared/types";
 import { expectNoAxeViolations } from "./axe";
@@ -189,7 +190,15 @@ function renderChat(
 }
 
 function partnerSays(text: string) {
-  act(() => controller.receive({ v: 12, type: "chat.message", matchId: MATCH, text, sentAt: 1 }));
+  act(() =>
+    controller.receive({
+      v: PROTOCOL_VERSION,
+      type: "chat.message",
+      matchId: MATCH,
+      text,
+      sentAt: 1,
+    }),
+  );
 }
 
 /** The conversation's message list. */

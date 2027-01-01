@@ -18,7 +18,7 @@ import { verifyStamp } from "../../../src/server/passport/stamp";
 import { resetPassportStopLogForTests } from "../../../src/server/passport/switch";
 import { createSessionToken, SESSION_COOKIE_NAME } from "../../../src/server/session";
 import type { CountryCode } from "../../../src/shared/geo";
-import { websocketUrl } from "../../../src/shared/protocol";
+import { PROTOCOL_VERSION, websocketUrl } from "../../../src/shared/protocol";
 import type { ServerEvent } from "../../../src/shared/types";
 import {
   closeClients,
@@ -37,7 +37,7 @@ import {
 // never through anything a client can send.
 
 const STAMP_KEY = "integration-test-passport-stamp-key-0123456789";
-const MATCH_FREE = { v: 12, type: "queue.join" } as const;
+const MATCH_FREE = { v: PROTOCOL_VERSION, type: "queue.join" } as const;
 
 type Flags = { collect?: boolean; shareCountry?: boolean };
 
@@ -109,7 +109,12 @@ describe("stamp award", () => {
     expect((await b.next()).type).toBe("chat.ack");
     expect((await a.next()).type).toBe("chat.message");
     const event = await a.next();
-    expect(event).toEqual({ v: 12, type: "passport.stamp", matchId, stamp: expect.any(String) });
+    expect(event).toEqual({
+      v: PROTOCOL_VERSION,
+      type: "passport.stamp",
+      matchId,
+      stamp: expect.any(String),
+    });
     const stamp = (event as { stamp: string }).stamp;
     expect(await verifyStamp([STAMP_KEY], stamp)).toEqual({
       country: "JP",

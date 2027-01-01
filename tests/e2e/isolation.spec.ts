@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { WAITING_COPY } from "../../src/client/features/matching/copy";
+import { PROTOCOL_VERSION, WEBSOCKET_QUERY } from "../../src/shared/protocol/constants";
 import { expect, grantSession, test, type User } from "./fixtures";
 
 // Several pairs at once (I-23): concurrent starts are paired exactly once, messages stay inside their
@@ -66,10 +67,10 @@ interface RawResult {
  */
 function rawSocket(page: Page, frames: readonly string[]): Promise<RawResult> {
   return page.evaluate(
-    (toSend) =>
+    ({ toSend, query }) =>
       new Promise<RawResult>((resolve, reject) => {
         const events: RawResult["events"] = [];
-        const ws = new WebSocket(`${location.origin.replace(/^http/, "ws")}/api/ws?v=12`);
+        const ws = new WebSocket(`${location.origin.replace(/^http/, "ws")}/api/ws${query}`);
         let next = 0;
         const sendNext = () => {
           const frame = toSend[next++];
@@ -89,7 +90,7 @@ function rawSocket(page: Page, frames: readonly string[]): Promise<RawResult> {
           resolve({ events, closeCode: event.code === 1000 ? null : event.code });
         setTimeout(() => reject(new Error("raw socket timed out")), 10_000);
       }),
-    frames,
+    { toSend: frames, query: WEBSOCKET_QUERY },
   );
 }
 
@@ -112,25 +113,25 @@ test("malformed and forged frames are rejected without touching other pairs", as
   const result = await rawSocket(mallory.page, [
     "binary",
     "this is not json",
-    JSON.stringify({ v: 12, type: "chat.explode" }),
-    JSON.stringify({ v: 12, type: "queue.cancel" }),
+    JSON.stringify({ v: PROTOCOL_VERSION, type: "chat.explode" }),
+    JSON.stringify({ v: PROTOCOL_VERSION, type: "queue.cancel" }),
     // A guessed match id and a client-chosen destination field: never routed anywhere.
     JSON.stringify({
-      v: 12,
+      v: PROTOCOL_VERSION,
       type: "chat.send",
       matchId: "6f1c1e4e-8f0e-4b8e-9a51-1f2d3c4b5a69",
       clientMsgId: "e2e-forged-client-msg",
       text: forged,
     }),
     JSON.stringify({
-      v: 12,
+      v: PROTOCOL_VERSION,
       type: "chat.send",
       matchId: "6f1c1e4e-8f0e-4b8e-9a51-1f2d3c4b5a69",
       clientMsgId: "e2e-forged-client-msg-2",
       text: forged,
       to: "bob",
     }),
-    JSON.stringify({ v: 13, type: "queue.join" }),
+    JSON.stringify({ v: PROTOCOL_VERSION + 1, type: "queue.join" }),
   ]);
   expect(result.events.map((event) => [event.type, event.code ?? null])).toEqual([
     ["session.ready", null],

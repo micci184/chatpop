@@ -10,6 +10,7 @@ import {
   DOCUMENT_SECURITY_HEADERS,
   renderHeadersFile,
 } from "../../../src/server/security/headers";
+import { PROTOCOL_VERSION } from "../../../src/shared/protocol";
 import { TURNSTILE_TEST_SECRET_KEYS } from "../../../src/shared/turnstile";
 
 // Builds the app as `pnpm build` does and serves the output through the real Workers Static Assets
@@ -187,14 +188,14 @@ describe("production security headers", () => {
   });
 
   it("sends the API headers with WebSocket upgrade rejections", async () => {
-    const forbidden = await fetchBuilt("/api/ws?v=12", {
+    const forbidden = await fetchBuilt(`/api/ws?v=${PROTOCOL_VERSION}`, {
       headers: { Upgrade: "websocket", Origin: "https://evil.example" },
     });
     expect(forbidden.status).toBe(403);
     expectHeaders(forbidden, API_SECURITY_HEADERS);
     expect(await forbidden.json()).toEqual({ error: "forbidden_origin" });
 
-    const notUpgrade = await fetchBuilt("http://localhost/api/ws?v=12", {
+    const notUpgrade = await fetchBuilt(`http://localhost/api/ws?v=${PROTOCOL_VERSION}`, {
       headers: { Origin: "http://localhost" },
     });
     expect(notUpgrade.status).toBe(426);

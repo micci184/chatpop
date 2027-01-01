@@ -151,8 +151,8 @@ describe("client events: valid", () => {
   });
 
   it("accepts the heartbeat frame byte-for-byte", () => {
-    expect(PING_FRAME).toBe('{"v":12,"type":"ping"}');
-    expect(PONG_FRAME).toBe('{"v":12,"type":"pong"}');
+    expect(PING_FRAME).toBe(`{"v":${PROTOCOL_VERSION},"type":"ping"}`);
+    expect(PONG_FRAME).toBe(`{"v":${PROTOCOL_VERSION},"type":"pong"}`);
     expect(decodeClientEvent(PING_FRAME)).toEqual({ ok: true, event: { v, type: "ping" } });
     expect(decodeServerEvent(PONG_FRAME)).toEqual({ ok: true, event: { v, type: "pong" } });
   });
@@ -182,15 +182,18 @@ describe("client events: invalid", () => {
     });
   });
 
-  it.each([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 1.5, -1])(
-    "rejects other numeric protocol version %j as unsupported",
-    (version) => {
-      expect(decodeClientEvent(frame({ v: version, type: "queue.join" }))).toEqual({
-        ok: false,
-        code: "unsupported_version",
-      });
-    },
-  );
+  it.each([
+    // Every earlier version, the next one, and values that are no version at all.
+    ...Array.from({ length: v }, (_, i) => i),
+    v + 1,
+    1.5,
+    -1,
+  ])("rejects other numeric protocol version %j as unsupported", (version) => {
+    expect(decodeClientEvent(frame({ v: version, type: "queue.join" }))).toEqual({
+      ok: false,
+      code: "unsupported_version",
+    });
+  });
 
   it.each(["1", null, true, {}])(
     "treats non-numeric version %j as a malformed event, not a version mismatch",
@@ -465,7 +468,7 @@ describe("server events", () => {
       ok: false,
       code: "unknown_event",
     });
-    expect(decodeServerEvent(frame({ v: 13, type: "pong" }))).toEqual({
+    expect(decodeServerEvent(frame({ v: v + 1, type: "pong" }))).toEqual({
       ok: false,
       code: "unsupported_version",
     });

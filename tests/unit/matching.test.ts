@@ -21,6 +21,7 @@ import {
   secureRandomIndex,
   type Transition,
 } from "../../src/server/matching";
+import { PROTOCOL_VERSION } from "../../src/shared/protocol";
 import type { MatchLocale } from "../../src/shared/schemas";
 import { MatchIdSchema } from "../../src/shared/schemas";
 
@@ -160,7 +161,7 @@ describe("queue.join", () => {
     const result = ok(join(withConnections("a"), "a", context()));
     expect(result.changed).toEqual(["a"]);
     expect(result.send).toEqual([
-      { to: "a", event: { v: 12, type: "queue.waiting", expiresAt: NOW + TIMEOUT } },
+      { to: "a", event: { v: PROTOCOL_VERSION, type: "queue.waiting", expiresAt: NOW + TIMEOUT } },
     ]);
     expect(record(result.state, "a")).toEqual({
       ...idleRecord(sid("a")),
@@ -179,9 +180,15 @@ describe("queue.join", () => {
 
     expect(result.changed).toEqual(["b", "a"]);
     expect(result.send).toEqual([
-      { to: "b", event: { v: 12, type: "queue.waiting", expiresAt: NOW + TIMEOUT } },
-      { to: "b", event: { v: 12, type: "match.found", matchId: "match-1", partner: {} } },
-      { to: "a", event: { v: 12, type: "match.found", matchId: "match-1", partner: {} } },
+      { to: "b", event: { v: PROTOCOL_VERSION, type: "queue.waiting", expiresAt: NOW + TIMEOUT } },
+      {
+        to: "b",
+        event: { v: PROTOCOL_VERSION, type: "match.found", matchId: "match-1", partner: {} },
+      },
+      {
+        to: "a",
+        event: { v: PROTOCOL_VERSION, type: "match.found", matchId: "match-1", partner: {} },
+      },
     ]);
     expect(result.state.queue).toEqual([]);
     expect(result.state.pairs.get("match-1")).toEqual(["a", "b"]);
@@ -486,7 +493,7 @@ describe("queue.cancel", () => {
     const state = ok(join(withConnections("a", "b"), "a", context())).state;
     const result = ok(cancel(state, "a"));
     expect(result.send).toEqual([
-      { to: "a", event: { v: 12, type: "queue.left", reason: "cancelled" } },
+      { to: "a", event: { v: PROTOCOL_VERSION, type: "queue.left", reason: "cancelled" } },
     ]);
     expect(record(result.state, "a")).toEqual(idleRecord(sid("a")));
     expect(result.state.queue).toEqual([]);
@@ -533,7 +540,12 @@ describe("removeConnection", () => {
     expect(result.send).toEqual([
       {
         to: "a",
-        event: { v: 12, type: "chat.ended", matchId: "match-1", reason: "partner_disconnected" },
+        event: {
+          v: PROTOCOL_VERSION,
+          type: "chat.ended",
+          matchId: "match-1",
+          reason: "partner_disconnected",
+        },
       },
     ]);
     expect(record(result.state, "a")).toEqual({
@@ -573,11 +585,11 @@ describe("profile (top-screen form)", () => {
     const result = ok(join(waiting, "b", context({ newMatchId: () => "m" }), pb));
     expect(result.send).toContainEqual({
       to: "b",
-      event: { v: 12, type: "match.found", matchId: "m", partner: pa },
+      event: { v: PROTOCOL_VERSION, type: "match.found", matchId: "m", partner: pa },
     });
     expect(result.send).toContainEqual({
       to: "a",
-      event: { v: 12, type: "match.found", matchId: "m", partner: pb },
+      event: { v: PROTOCOL_VERSION, type: "match.found", matchId: "m", partner: pb },
     });
     expect(record(result.state, "a").profile).toBeNull();
     expect(record(result.state, "b").profile).toBeNull();
@@ -667,7 +679,10 @@ describe("display-language preference (MATCH-01)", () => {
     const result = ok(join(state, "b", context({ now: NOW + 9_999 }), {}, "ja"));
     expect(result.state.queue).toEqual(["a", "b"]);
     expect(result.send).toEqual([
-      { to: "b", event: { v: 12, type: "queue.waiting", expiresAt: NOW + 9_999 + TIMEOUT } },
+      {
+        to: "b",
+        event: { v: PROTOCOL_VERSION, type: "queue.waiting", expiresAt: NOW + 9_999 + TIMEOUT },
+      },
     ]);
     expect(nextPreferenceEnd(result.state, NOW + 9_999, 10_000)).toBe(NOW + 10_000);
     // Nothing is due yet; at the end of a's window the two are paired.
@@ -827,7 +842,12 @@ describe("restore", () => {
     expect(restored.send).toEqual(
       entries.map(([key]) => ({
         to: key,
-        event: { v: 12, type: "chat.ended", matchId: "m1", reason: "partner_disconnected" },
+        event: {
+          v: PROTOCOL_VERSION,
+          type: "chat.ended",
+          matchId: "m1",
+          reason: "partner_disconnected",
+        },
       })),
     );
     expectConsistent(restored.state);

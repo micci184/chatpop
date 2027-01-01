@@ -14,6 +14,7 @@ import {
 } from "../../../src/client/features/turnstile/loadTurnstile";
 import { resolveSiteKey } from "../../../src/client/features/turnstile/siteKey";
 import { LandingPage } from "../../../src/client/pages/LandingPage";
+import { PROTOCOL_VERSION } from "../../../src/shared/protocol";
 import {
   TURNSTILE_ACTION,
   TURNSTILE_SCRIPT_URL,
@@ -258,7 +259,7 @@ describe("createSession", () => {
   }
 
   it("posts the token as JSON to the same origin", async () => {
-    const fetchFn = respond({ v: 12, sessionExpiresAt: 123 }, 201);
+    const fetchFn = respond({ v: PROTOCOL_VERSION, sessionExpiresAt: 123 }, 201);
     await expect(createSession("tok", fetchFn)).resolves.toEqual({
       ok: true,
       sessionExpiresAt: 123,

@@ -17,6 +17,7 @@ import {
   restore,
   type Transition,
 } from "../../src/server/matching";
+import { PROTOCOL_VERSION } from "../../src/shared/protocol";
 
 // Chat lifecycle (I-10): every end transition and the races between them, on the pure engine.
 
@@ -71,10 +72,15 @@ function matched(...others: Key[]): { state: MatchingState<Key>; matchId: string
   return { state, matchId };
 }
 
-const ended = (matchId: string, reason: string) => ({ v: 12, type: "chat.ended", matchId, reason });
+const ended = (matchId: string, reason: string) => ({
+  v: PROTOCOL_VERSION,
+  type: "chat.ended",
+  matchId,
+  reason,
+});
 
 function send(matchId: string, clientMsgId = "m1") {
-  return { v: 12 as const, type: "chat.send" as const, matchId, clientMsgId, text: "hi" };
+  return { v: PROTOCOL_VERSION, type: "chat.send" as const, matchId, clientMsgId, text: "hi" };
 }
 
 const relayCtx = { now: NOW, isAvailable: () => true };

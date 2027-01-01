@@ -18,6 +18,7 @@ import {
   type Transition,
   type TypingContext,
 } from "../../src/server/matching";
+import { PROTOCOL_VERSION } from "../../src/shared/protocol";
 import { ServerEventSchema } from "../../src/shared/schemas";
 
 type Key = string;
@@ -62,7 +63,7 @@ function twoPairs(): MatchingState<Key> {
 }
 
 function typing(matchId: string, value = true): ChatTypingEvent {
-  return { v: 12, type: "chat.typing", matchId, typing: value };
+  return { v: PROTOCOL_VERSION, type: "chat.typing", matchId, typing: value };
 }
 
 function ctx(overrides: Partial<TypingContext<Key>> = {}): TypingContext<Key> {
@@ -126,7 +127,7 @@ describe("relayTyping", () => {
       expect(result).toEqual({
         kind: "forward",
         to: "b",
-        event: { v: 12, type: "chat.typing", matchId: MATCH_1, typing: value },
+        event: { v: PROTOCOL_VERSION, type: "chat.typing", matchId: MATCH_1, typing: value },
         forwarded: { matchId: MATCH_1, at: NOW },
       });
       if (result.kind !== "forward") throw new Error("not forwarded");
