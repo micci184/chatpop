@@ -1,7 +1,7 @@
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MatchingCoordinator } from "../../../src/server/durable-objects/matching-coordinator";
-import { CloseCode } from "../../../src/shared/protocol";
+import { CloseCode, PROTOCOL_VERSION } from "../../../src/shared/protocol";
 import {
   attachment,
   closeClients,
@@ -24,11 +24,16 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-const ended = (matchId: string, reason: string) => ({ v: 12, type: "chat.ended", matchId, reason });
+const ended = (matchId: string, reason: string) => ({
+  v: PROTOCOL_VERSION,
+  type: "chat.ended",
+  matchId,
+  reason,
+});
 
 function stale(rejected: string, clientMsgId?: string) {
   return {
-    v: 12,
+    v: PROTOCOL_VERSION,
     type: "error",
     code: "stale_match",
     fatal: false,
@@ -224,7 +229,10 @@ describe("failures while committing a transition", () => {
         if ((value as { state?: string }).state === "ENDED") throw new Error("storage failure");
         write(value);
       });
-      await instance.webSocketMessage(wsA, JSON.stringify({ v: 12, type: "chat.leave", matchId }));
+      await instance.webSocketMessage(
+        wsA,
+        JSON.stringify({ v: PROTOCOL_VERSION, type: "chat.leave", matchId }),
+      );
     });
 
     // The partner is told once and is ENDED in its attachment; the leaver is closed, not left MATCHED.
@@ -283,7 +291,12 @@ describe("session expiry while MATCHED", () => {
     // The session expires now, as the Coordinator sees it; the alarm handles it (no wait for the clock).
     await expireSessionNow(stub, a);
     expect(await runDurableObjectAlarm(stub)).toBe(true);
-    expect(await a.next()).toEqual({ v: 12, type: "error", code: "session_expired", fatal: true });
+    expect(await a.next()).toEqual({
+      v: PROTOCOL_VERSION,
+      type: "error",
+      code: "session_expired",
+      fatal: true,
+    });
     expect(await a.closed).toEqual({ code: CloseCode.sessionInvalid, reason: "session_expired" });
     expect(await b.next()).toEqual(ended(matchId, "partner_disconnected"));
     await expectSilent(b);
@@ -303,7 +316,12 @@ describe("session expiry while MATCHED", () => {
     // (expiry.test.ts forces both orders of that race).
     await expireSessionNow(stub, a);
     a.send(JOIN);
-    expect(await a.next()).toEqual({ v: 12, type: "error", code: "session_expired", fatal: true });
+    expect(await a.next()).toEqual({
+      v: PROTOCOL_VERSION,
+      type: "error",
+      code: "session_expired",
+      fatal: true,
+    });
     expect(await a.closed).toEqual({ code: CloseCode.sessionInvalid, reason: "session_expired" });
     await expectSilent(b); // b was already ENDED: nothing more to tell it
   });
@@ -332,7 +350,12 @@ describe("after the end", () => {
     expect(found.type).toBe("match.found");
     const next = (found as { matchId: string }).matchId;
     expect(next).not.toBe(matchId);
-    expect(await c.next()).toEqual({ v: 12, type: "match.found", matchId: next, partner: {} });
+    expect(await c.next()).toEqual({
+      v: PROTOCOL_VERSION,
+      type: "match.found",
+      matchId: next,
+      partner: {},
+    });
     expect(await attachment(stub, b)).toMatchObject({
       state: "MATCHED",
       matchId: next,

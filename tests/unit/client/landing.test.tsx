@@ -10,6 +10,7 @@ import type {
 import { LandingPage } from "../../../src/client/pages/LandingPage";
 import { DRAFT_NOTICE } from "../../../src/client/pages/LegalPage";
 import { BRANDING } from "../../../src/config/branding";
+import { PROTOCOL_VERSION } from "../../../src/shared/protocol";
 import { FakeWebSocket } from "./fake-socket";
 
 /** Opens the display-language switch (top right) and picks a language by its own name. */
@@ -58,7 +59,9 @@ beforeEach(() => {
     "fetch",
     vi.fn(
       async () =>
-        new Response(JSON.stringify({ v: 12, sessionExpiresAt: Date.now() + 1 }), { status: 201 }),
+        new Response(JSON.stringify({ v: PROTOCOL_VERSION, sessionExpiresAt: Date.now() + 1 }), {
+          status: 201,
+        }),
     ),
   );
 });

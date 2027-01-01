@@ -15,7 +15,7 @@ import type { AppBindings } from "../../../src/server/env";
 import worker from "../../../src/server/index";
 import { ONLINE_CACHE_CONTROL } from "../../../src/server/routes/online";
 import { API_SECURITY_HEADERS } from "../../../src/server/security/headers";
-import { CloseCode } from "../../../src/shared/protocol";
+import { CloseCode, PROTOCOL_VERSION } from "../../../src/shared/protocol";
 import { OnlineResponseSchema } from "../../../src/shared/schemas";
 import {
   closeClients,
@@ -73,7 +73,7 @@ describe("Coordinator online count", () => {
     // A chat that ended leaves both sides connected (end screen): still counted.
     a.send(
       JSON.stringify({
-        v: 12,
+        v: PROTOCOL_VERSION,
         type: "chat.leave",
         matchId: (found as { matchId: string }).matchId,
       }),
@@ -238,7 +238,7 @@ describe("GET /api/online", () => {
     expect(calls).toBe(1);
   });
 
-  it.each(["?fresh=1", "?v=12", "?a=1&b=2"])(
+  it.each(["?fresh=1", `?v=${PROTOCOL_VERSION}`, "?a=1&b=2"])(
     "refuses any query (%s) instead of bypassing the cache",
     async (query) => {
       const res = await call(new Request(`${BASE}/api/online${query}`));

@@ -30,6 +30,7 @@ import { LegalPage } from "../../../src/client/pages/LegalPage";
 import { PassportPage } from "../../../src/client/pages/PassportPage";
 import { PassportSettingsPage } from "../../../src/client/pages/PassportSettingsPage";
 import { WaitingPage } from "../../../src/client/pages/WaitingPage";
+import { PROTOCOL_VERSION } from "../../../src/shared/protocol";
 import type { ClientMessageId, MatchId } from "../../../src/shared/types";
 import { expectNoAxeViolations } from "./axe";
 import { FakeWebSocket } from "./fake-socket";
@@ -70,7 +71,9 @@ beforeEach(() => {
     "fetch",
     vi.fn(
       async () =>
-        new Response(JSON.stringify({ v: 12, sessionExpiresAt: Date.now() + 1 }), { status: 201 }),
+        new Response(JSON.stringify({ v: PROTOCOL_VERSION, sessionExpiresAt: Date.now() + 1 }), {
+          status: 201,
+        }),
     ),
   );
 });

@@ -5,6 +5,7 @@ import { LIMITS } from "../../../src/config/limits";
 import type { MatchingCoordinator } from "../../../src/server/durable-objects/matching-coordinator";
 import type { SafetyLimits } from "../../../src/server/durable-objects/safety-store";
 import type { RateLimitConfig } from "../../../src/server/security/rate-limit";
+import { PROTOCOL_VERSION } from "../../../src/shared/protocol";
 import {
   closeClients,
   connect,
@@ -35,9 +36,14 @@ async function leave(a: TestClient, b: TestClient, matchId: string): Promise<voi
   expect(await b.next()).toEqual(ended(matchId, "partner_left"));
 }
 
-const ended = (matchId: string, reason: string) => ({ v: 12, type: "chat.ended", matchId, reason });
-const blocked = (matchId: string) => ({ v: 12, type: "chat.blocked", matchId });
-const reported = (matchId: string) => ({ v: 12, type: "chat.reported", matchId });
+const ended = (matchId: string, reason: string) => ({
+  v: PROTOCOL_VERSION,
+  type: "chat.ended",
+  matchId,
+  reason,
+});
+const blocked = (matchId: string) => ({ v: PROTOCOL_VERSION, type: "chat.blocked", matchId });
+const reported = (matchId: string) => ({ v: PROTOCOL_VERSION, type: "chat.reported", matchId });
 
 interface BlockRow {
   blocker_session_id: string;
@@ -132,7 +138,15 @@ describe("chat.block", () => {
     expect(await scheduledAlarm(stub)).toBe(Math.min(a.session.expiresAt, b.session.expiresAt));
 
     // Both are ENDED; the chat is over for good.
-    a.send(JSON.stringify({ v: 12, type: "chat.send", matchId, clientMsgId: "x1", text: "hi" }));
+    a.send(
+      JSON.stringify({
+        v: PROTOCOL_VERSION,
+        type: "chat.send",
+        matchId,
+        clientMsgId: "x1",
+        text: "hi",
+      }),
+    );
     expect(await a.next()).toMatchObject({ type: "error", code: "stale_match" });
     expect(await b.untilPong()).toEqual([]);
   });
@@ -231,7 +245,7 @@ describe("chat.report", () => {
     const matchId = await pair(a, b);
     a.send(
       JSON.stringify({
-        v: 12,
+        v: PROTOCOL_VERSION,
         type: "chat.send",
         matchId,
         clientMsgId: CLIENT_MSG_ID,
@@ -276,7 +290,13 @@ describe("chat.report", () => {
 
     // The report did not end the chat.
     b.send(
-      JSON.stringify({ v: 12, type: "chat.send", matchId, clientMsgId: "y1", text: "still here" }),
+      JSON.stringify({
+        v: PROTOCOL_VERSION,
+        type: "chat.send",
+        matchId,
+        clientMsgId: "y1",
+        text: "still here",
+      }),
     );
     expect((await b.next()).type).toBe("chat.ack");
     expect((await a.next()).type).toBe("chat.message");

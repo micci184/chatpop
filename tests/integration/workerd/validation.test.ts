@@ -13,7 +13,7 @@ import type { AppBindings } from "../../../src/server/env";
 import worker from "../../../src/server/index";
 import { resetEmergencyStopLogForTests } from "../../../src/server/security/emergency-stop";
 import { createSessionToken } from "../../../src/server/session";
-import { CloseCode, websocketUrl } from "../../../src/shared/protocol";
+import { CloseCode, PROTOCOL_VERSION, websocketUrl } from "../../../src/shared/protocol";
 import { TURNSTILE_TEST_SECRET_KEYS } from "../../../src/shared/turnstile";
 import {
   closeClients,
@@ -107,7 +107,7 @@ describe("capacity at LIMITS.maxConnections (I-24)", () => {
     const res = await stub.fetch(buildConnectRequest(session));
     const busy = new TestClient(res.webSocket as WebSocket, undefined, TIMEOUT_MS);
     expect(await busy.next()).toEqual({
-      v: 12,
+      v: PROTOCOL_VERSION,
       type: "error",
       code: "server_busy",
       fatal: true,
@@ -138,7 +138,7 @@ describe("capacity at LIMITS.maxConnections (I-24)", () => {
     all[0]?.send(DO_PING);
     for (const client of all) {
       expect(await client.next()).toEqual({
-        v: 12,
+        v: PROTOCOL_VERSION,
         type: "error",
         code: "service_unavailable",
         fatal: true,
@@ -272,8 +272,8 @@ describe("privacy and log audit over a full session lifecycle (I-24)", () => {
     a.chat(matchId, MARKERS.clientMsgId, MARKERS.body);
     expect(await b.next()).toMatchObject({ type: "chat.message", text: MARKERS.body });
     expect(await a.next()).toMatchObject({ type: "chat.ack", clientMsgId: MARKERS.clientMsgId });
-    b.send(JSON.stringify({ v: 12, type: "chat.typing", matchId, typing: true }));
-    a.send(`{"v":12,"type":"chat.send","text":"${MARKERS.body}","x":`); // malformed
+    b.send(JSON.stringify({ v: PROTOCOL_VERSION, type: "chat.typing", matchId, typing: true }));
+    a.send(`{"v":${PROTOCOL_VERSION},"type":"chat.send","text":"${MARKERS.body}","x":`); // malformed
     a.chat(matchId, `${MARKERS.clientMsgId}-2`, `${MARKERS.body}‮`); // rejected character
     a.chat(
       matchId,
@@ -284,9 +284,11 @@ describe("privacy and log audit over a full session lifecycle (I-24)", () => {
     expect((await a.untilPong()).filter((event) => event.type === "error")).toHaveLength(4);
 
     // Report, then block (ends the chat for both).
-    a.send(JSON.stringify({ v: 12, type: "chat.report", matchId, reason: "harassment" }));
+    a.send(
+      JSON.stringify({ v: PROTOCOL_VERSION, type: "chat.report", matchId, reason: "harassment" }),
+    );
     expect(await a.next()).toMatchObject({ type: "chat.reported", matchId });
-    a.send(JSON.stringify({ v: 12, type: "chat.block", matchId }));
+    a.send(JSON.stringify({ v: PROTOCOL_VERSION, type: "chat.block", matchId }));
     await a.untilPong();
     await b.untilPong();
 

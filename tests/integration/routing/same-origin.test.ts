@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createTestHarness, experimental_readRawConfig } from "wrangler";
 import { WORKER_ROUTES } from "../../../src/server/routing";
+import { PROTOCOL_VERSION } from "../../../src/shared/protocol";
 
 // Runs wrangler.jsonc as-is in a local workerd, with the built SPA replaced by a small fixture
 // so the test does not depend on a prior `pnpm build`. Requests go through the real
@@ -96,8 +97,8 @@ describe("SPA and API on one origin", () => {
 
   it("runs the Worker first for the WebSocket endpoint /api/ws", async () => {
     // Without an allowed Origin the Worker refuses before anything else; the SPA never answers.
-    await expectJson("/api/ws?v=12", 403, { error: "forbidden_origin" });
-    await expectJson("/api/ws?v=12", 403, { error: "forbidden_origin" }, NAVIGATE);
+    await expectJson(`/api/ws?v=${PROTOCOL_VERSION}`, 403, { error: "forbidden_origin" });
+    await expectJson(`/api/ws?v=${PROTOCOL_VERSION}`, 403, { error: "forbidden_origin" }, NAVIGATE);
   });
 
   it("leaves /ws to the SPA (the endpoint is /api/ws)", async () => {

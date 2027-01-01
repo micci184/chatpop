@@ -1,5 +1,6 @@
 import { runInDurableObject } from "cloudflare:test";
 import { afterEach, describe, expect, it } from "vitest";
+import { PROTOCOL_VERSION } from "../../../src/shared/protocol";
 import {
   closeClients,
   connect,
@@ -49,7 +50,7 @@ describe("many clients on one Coordinator", () => {
       all.forEach((client, i) => {
         client.send(
           JSON.stringify({
-            v: 12,
+            v: PROTOCOL_VERSION,
             type: "chat.send",
             matchId: matchIds[i],
             clientMsgId: `cid-client${i}-msg${n}`,
@@ -63,7 +64,7 @@ describe("many clients on one Coordinator", () => {
       for (const matchId of new Set(matchIds)) {
         mallory.send(
           JSON.stringify({
-            v: 12,
+            v: PROTOCOL_VERSION,
             type: "chat.send",
             matchId,
             clientMsgId: "forged",

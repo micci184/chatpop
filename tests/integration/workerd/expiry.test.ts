@@ -8,7 +8,7 @@ import {
 } from "../../../src/server/durable-objects/connection";
 import type { MatchingCoordinator } from "../../../src/server/durable-objects/matching-coordinator";
 import { earliestQueueExpiry, type MatchingState } from "../../../src/server/matching";
-import { CloseCode } from "../../../src/shared/protocol";
+import { CloseCode, PROTOCOL_VERSION } from "../../../src/shared/protocol";
 import {
   attachment,
   CANCEL,
@@ -40,10 +40,20 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-const ended = (matchId: string, reason: string) => ({ v: 12, type: "chat.ended", matchId, reason });
+const ended = (matchId: string, reason: string) => ({
+  v: PROTOCOL_VERSION,
+  type: "chat.ended",
+  matchId,
+  reason,
+});
 
-const LEFT_EXPIRED = { v: 12, type: "queue.left", reason: "expired" };
-const SESSION_EXPIRED = { v: 12, type: "error", code: "session_expired", fatal: true };
+const LEFT_EXPIRED = { v: PROTOCOL_VERSION, type: "queue.left", reason: "expired" };
+const SESSION_EXPIRED = {
+  v: PROTOCOL_VERSION,
+  type: "error",
+  code: "session_expired",
+  fatal: true,
+};
 
 /** Shorten the queue timeout of this instance only, so its real alarm fires within the test. */
 function setQueueTimeout(stub: Stub, ms: number): Promise<void> {
@@ -198,7 +208,11 @@ describe("queue timeout", () => {
     const { expiresAt } = (await a.next()) as { expiresAt: number };
     expect(await scheduledAlarm(stub)).toBe(expiresAt);
     a.send(CANCEL);
-    expect(await a.next()).toEqual({ v: 12, type: "queue.left", reason: "cancelled" });
+    expect(await a.next()).toEqual({
+      v: PROTOCOL_VERSION,
+      type: "queue.left",
+      reason: "cancelled",
+    });
     expect(await scheduledAlarm(stub)).toBe(a.session.expiresAt);
   });
 
@@ -244,7 +258,7 @@ describe("queue timeout", () => {
     a.send(CANCEL);
     expect(await a.next()).toEqual(LEFT_EXPIRED);
     expect(await a.next()).toEqual({
-      v: 12,
+      v: PROTOCOL_VERSION,
       type: "error",
       code: "invalid_state",
       fatal: false,
@@ -547,7 +561,7 @@ describe("opening hours", () => {
     a.send(JOIN);
     const refused = (await a.next()) as { retryAfterMs: number };
     expect(refused).toMatchObject({
-      v: 12,
+      v: PROTOCOL_VERSION,
       type: "error",
       code: "closed",
       fatal: false,

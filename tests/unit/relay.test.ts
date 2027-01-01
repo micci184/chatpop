@@ -17,6 +17,7 @@ import {
   removeConnection,
   type Transition,
 } from "../../src/server/matching";
+import { PROTOCOL_VERSION } from "../../src/shared/protocol";
 import { ServerEventSchema } from "../../src/shared/schemas";
 
 type Key = string;
@@ -60,7 +61,7 @@ function twoPairs(): MatchingState<Key> {
 }
 
 function send(matchId: string, text = "hello", clientMsgId = "m-1"): ChatSendEvent {
-  return { v: 12, type: "chat.send", matchId, clientMsgId, text };
+  return { v: PROTOCOL_VERSION, type: "chat.send", matchId, clientMsgId, text };
 }
 
 const ctx: RelayContext<Key> = { now: NOW + 5, isAvailable: () => true };
@@ -74,11 +75,23 @@ describe("relay", () => {
       send: [
         {
           to: "b",
-          event: { v: 12, type: "chat.message", matchId: MATCH_1, text: "hi 👋", sentAt: NOW + 5 },
+          event: {
+            v: PROTOCOL_VERSION,
+            type: "chat.message",
+            matchId: MATCH_1,
+            text: "hi 👋",
+            sentAt: NOW + 5,
+          },
         },
         {
           to: "a",
-          event: { v: 12, type: "chat.ack", matchId: MATCH_1, clientMsgId: "c-9", sentAt: NOW + 5 },
+          event: {
+            v: PROTOCOL_VERSION,
+            type: "chat.ack",
+            matchId: MATCH_1,
+            clientMsgId: "c-9",
+            sentAt: NOW + 5,
+          },
         },
       ],
     });
@@ -199,7 +212,7 @@ describe("relayReaction (POP Reactions)", () => {
     matchId: string,
     reaction: ChatReactEvent["reaction"] = "pop",
   ): ChatReactEvent => ({
-    v: 12,
+    v: PROTOCOL_VERSION,
     type: "chat.react",
     matchId,
     clientReactionId: "r-1",
@@ -214,7 +227,7 @@ describe("relayReaction (POP Reactions)", () => {
         {
           to: "b",
           event: {
-            v: 12,
+            v: PROTOCOL_VERSION,
             type: "chat.reaction",
             matchId: MATCH_1,
             reactionId: REACTION_ID,
@@ -225,7 +238,7 @@ describe("relayReaction (POP Reactions)", () => {
         {
           to: "a",
           event: {
-            v: 12,
+            v: PROTOCOL_VERSION,
             type: "chat.reacted",
             matchId: MATCH_1,
             clientReactionId: "r-1",

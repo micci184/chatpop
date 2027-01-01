@@ -8,6 +8,7 @@ import {
 } from "../../../src/server/durable-objects/connection";
 import type { MatchingCoordinator } from "../../../src/server/durable-objects/matching-coordinator";
 import { emptyLimitState } from "../../../src/server/security/rate-limit";
+import { PROTOCOL_VERSION } from "../../../src/shared/protocol";
 import { closeClients, connect, expectSilent, freshCoordinator } from "./harness";
 
 // The optional top-screen profile (#80) over real sockets, on a fresh Coordinator instance per test:
@@ -21,7 +22,7 @@ afterEach(async () => {
 
 const join = (profile?: object, locale?: string) =>
   JSON.stringify({
-    v: 12,
+    v: PROTOCOL_VERSION,
     type: "queue.join",
     ...(profile && { profile }),
     ...(locale && { locale }),

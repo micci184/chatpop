@@ -6,6 +6,7 @@ import {
   REPORT_REASON_LABELS,
 } from "../../src/client/features/safety/copy";
 import { LIMITS } from "../../src/config/limits";
+import { WEBSOCKET_QUERY } from "../../src/shared/protocol/constants";
 import { choose, expect, tabKey, test, type User } from "./fixtures";
 
 // Main flows between independent browsers (I-23): match, plain-text chat, every user-visible way a
@@ -197,12 +198,13 @@ test("opening chatpop in another tab of the same browser takes the session over"
   const tab = await a.context.newPage();
   await tab.goto("/");
   const ready = await tab.evaluate(
-    () =>
+    (query) =>
       new Promise<string>((resolve, reject) => {
-        const ws = new WebSocket(`${location.origin.replace(/^http/, "ws")}/api/ws?v=12`);
+        const ws = new WebSocket(`${location.origin.replace(/^http/, "ws")}/api/ws${query}`);
         ws.onmessage = (event) => resolve(JSON.parse(event.data as string).type as string);
         ws.onclose = (event) => reject(new Error(`closed ${event.code}`));
       }),
+    WEBSOCKET_QUERY,
   );
   expect(ready).toBe("session.ready");
   await expect(a.heading()).toHaveText(ERROR_COPY.replaced.title);
