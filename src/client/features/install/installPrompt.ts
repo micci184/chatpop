@@ -1,4 +1,5 @@
 import { BROWSER_STORAGE } from "../../lib/browserStorage";
+import { createDeviceSetting } from "../../lib/deviceSetting";
 /**
  * Install guidance state (PWA-01): which kind of "add to home screen" help this browser can get, or none.
  *
@@ -22,20 +23,22 @@ export interface BeforeInstallPromptEvent extends Event {
 
 export const INSTALL_DISMISSED_KEY = BROWSER_STORAGE.installHint.key;
 
+/** Stored as the plain text "dismissed"; anything else reads as not dismissed. */
+const dismissedSetting = createDeviceSetting<boolean>({
+  key: INSTALL_DISMISSED_KEY,
+  fallback: false,
+  decode: (raw) => raw === "dismissed",
+  encode: () => "dismissed",
+});
+
 let deferred: BeforeInstallPromptEvent | null = null;
 let installed = false;
 const listeners = new Set<() => void>();
 const notify = () => {
   for (const listener of listeners) listener();
 };
-
-function storage(): Storage | undefined {
-  try {
-    return globalThis.localStorage ?? undefined;
-  } catch {
-    return undefined;
-  }
-}
+// Dismissed here or in another tab.
+dismissedSetting.subscribe(notify);
 
 /** Running as an installed app (any platform), so no guidance is needed. */
 export function isStandalone(): boolean {
@@ -58,16 +61,8 @@ export function isIosSafari(userAgent: string, maxTouchPoints: number): boolean 
   );
 }
 
-function dismissed(): boolean {
-  try {
-    return storage()?.getItem(INSTALL_DISMISSED_KEY) === "dismissed";
-  } catch {
-    return false;
-  }
-}
-
 export function installKind(): InstallKind {
-  if (installed || dismissed() || isStandalone()) return "none";
+  if (installed || dismissedSetting.read() || isStandalone()) return "none";
   if (deferred) return "prompt";
   if (
     typeof navigator !== "undefined" &&
@@ -96,13 +91,8 @@ export async function promptInstall(): Promise<void> {
 
 /** Hides the guidance on this device for good. */
 export function dismissInstall(): void {
-  try {
-    storage()?.setItem(INSTALL_DISMISSED_KEY, "dismissed");
-  } catch {
-    // Storage blocked: hidden for this page only.
-    installed = true;
-  }
-  notify();
+  // Kept on this device; if storage is blocked, hidden for this page only.
+  dismissedSetting.set(true);
 }
 
 if (typeof window !== "undefined") {
@@ -119,9 +109,10 @@ if (typeof window !== "undefined") {
   });
 }
 
-/** Test seam: forget the kept event and the installed state. */
+/** Test seam: forget the kept event, the installed state and the in-memory dismissal. */
 export function resetInstallForTests(event: BeforeInstallPromptEvent | null = null): void {
   deferred = event;
   installed = false;
+  dismissedSetting.resetForTests();
   notify();
 }

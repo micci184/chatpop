@@ -13,8 +13,7 @@ import { canStartSafetyAction, type SafetyActionStatus } from "../safety/status"
 import { THEME_COPY } from "../theme/copy";
 import { ThemeDialog } from "../theme/ThemeSettings";
 import { TRANSLATION_COPY } from "../translation/copy";
-import { setTranslationSettings } from "../translation/settings";
-import { useTranslationSettings } from "../translation/TranslationSettings";
+import { setTranslationSettings, useTranslationSettings } from "../translation/settings";
 import { FAREWELL_COPY } from "./farewell";
 import { MoreIcon } from "./icons";
 

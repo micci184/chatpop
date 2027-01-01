@@ -1,20 +1,10 @@
 import { Palette } from "lucide-react";
-import { useId, useState, useSyncExternalStore } from "react";
+import { useId, useState } from "react";
 import { Button, Dialog } from "../../components";
 import { useCopy } from "../../i18n/locale";
 import { cx } from "../../lib/cx";
 import { THEME_COPY } from "./copy";
-import {
-  readThemeChoice,
-  setThemeChoice,
-  subscribeTheme,
-  THEME_CHOICES,
-  type ThemeChoice,
-} from "./preference";
-
-export function useThemeChoice(): ThemeChoice {
-  return useSyncExternalStore(subscribeTheme, readThemeChoice, readThemeChoice);
-}
+import { setThemeChoice, THEME_CHOICES, useThemeChoice } from "./preference";
 
 /**
  * The theme picker (THEME-01): a labelled radio group, "Match this device" first, then every theme of

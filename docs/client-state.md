@@ -185,5 +185,12 @@ Every key above is listed in `BROWSER_STORAGE` (`src/client/lib/browserStorage.t
 that describes it; `tests/unit/client/browser-storage.test.ts` fails on a key used without an entry or an entry whose item
 is missing from the draft (CLEAN-11).
 
+The `localStorage` settings above except the display language (match alerts, translation, theme, install hint, POP
+Passport) share one store, `createDeviceSetting` (`src/client/lib/deviceSetting.ts`, CLEAN-05): read once per page
+and then kept in memory, with corrupt or unknown data read as the setting's default and storage that cannot be used
+keeping the value for the page only. A change made in another tab (the `storage` event) replaces the value and
+re-renders, for every one of them. Each module exports its hook next to its store (`useMatchAlertSettings`,
+`useTranslationSettings`, `useThemeChoice`, `useResolvedTheme`, `usePassport`).
+
 Message bodies live only in the chat screen's controller state and are discarded with it; they, the session cookie
 and tokens are never logged or persisted, and frames are never logged. Chat text is rendered as plain text (I-15).

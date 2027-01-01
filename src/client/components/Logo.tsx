@@ -1,6 +1,5 @@
-import { useSyncExternalStore } from "react";
 import { BRANDING } from "../../config/branding";
-import { readResolvedTheme, subscribeTheme, themeScheme } from "../features/theme/preference";
+import { themeScheme, useResolvedTheme } from "../features/theme/preference";
 import { cx } from "../lib/cx";
 
 export interface LogoProps {
@@ -15,7 +14,7 @@ export interface LogoProps {
  */
 export function Logo({ width = 240, className }: LogoProps) {
   // THEME-01: the dark variant on dark themes (same size); everything else keeps the approved logo.
-  const theme = useSyncExternalStore(subscribeTheme, readResolvedTheme, readResolvedTheme);
+  const theme = useResolvedTheme();
   return (
     <img
       src={themeScheme(theme) === "dark" ? BRANDING.logo.darkSrc : BRANDING.logo.src}

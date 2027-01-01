@@ -4,6 +4,7 @@ import { COUNTRY_CODES, type CountryCode } from "../../../shared/geo";
 import { type PassportFlags, StampSchema, stampCountry } from "../../../shared/passport";
 import { NicknameSchema } from "../../../shared/schemas/profile";
 import { BROWSER_STORAGE } from "../../lib/browserStorage";
+import { createDeviceSetting } from "../../lib/deviceSetting";
 
 /**
  * The POP Passport collection on this device (PASS-02, docs/pop-passport-plan.md §5.1): the two settings,
@@ -137,48 +138,22 @@ function serialize(state: PassportState): string {
   return JSON.stringify({ v: STORAGE_VERSION, ...state });
 }
 
-let current: PassportState | null = null;
-const listeners = new Set<() => void>();
+const setting = createDeviceSetting<PassportState>({
+  key: PASSPORT_STORAGE_KEY,
+  fallback: EMPTY_PASSPORT,
+  decode: parsePassport,
+  encode: serialize,
+});
 
-function storage(): Storage | undefined {
-  try {
-    return globalThis.localStorage ?? undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/** The collection on this device (read from storage once per page, then kept in step). */
-export function readPassport(): PassportState {
-  if (current === null) {
-    let raw: string | null = null;
-    try {
-      raw = storage()?.getItem(PASSPORT_STORAGE_KEY) ?? null;
-    } catch {
-      raw = null;
-    }
-    current = parsePassport(raw);
-  }
-  return current;
-}
+/** The collection on this device (read from storage once per page, then kept in step, other tabs included). */
+export const readPassport = setting.read;
 
 function commit(next: PassportState): void {
-  current = next;
-  try {
-    storage()?.setItem(PASSPORT_STORAGE_KEY, serialize(next));
-  } catch {
-    // Not persisted; the collection still applies to this page.
-  }
-  for (const listener of listeners) listener();
+  setting.set(next);
 }
 
 /** Subscribe to changes (for `useSyncExternalStore`). Returns the unsubscribe function. */
-export function subscribePassport(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
+export const subscribePassport = setting.subscribe;
 
 /** Change the settings. They apply from the next `queue.join`. */
 export function setPassportSettings(
@@ -270,13 +245,7 @@ export function applyBackupState(
  * `signOutDevice` first when the device should also leave its backup.
  */
 export function resetPassport(): void {
-  current = EMPTY_PASSPORT;
-  try {
-    storage()?.removeItem(PASSPORT_STORAGE_KEY);
-  } catch {
-    // Nothing stored or storage unavailable: the in-memory reset still applies to this page.
-  }
-  for (const listener of listeners) listener();
+  setting.clear();
 }
 
 /** The UI has shown these countries as new (all of them when omitted). */
@@ -303,7 +272,4 @@ export function passportJoinFlags(
 }
 
 /** @internal Test seam only: forget the in-memory copy so the next read comes from storage. */
-export function resetPassportForTests(): void {
-  current = null;
-  listeners.clear();
-}
+export const resetPassportForTests = setting.resetForTests;
