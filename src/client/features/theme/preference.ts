@@ -1,5 +1,8 @@
+import { useSyncExternalStore } from "react";
+import { z } from "zod";
 import { THEME, type ThemeId } from "../../../config/theme";
 import { BROWSER_STORAGE } from "../../lib/browserStorage";
+import { createDeviceSetting, jsonRecord } from "../../lib/deviceSetting";
 
 /**
  * The color theme chosen on this device (THEME-01), kept in `localStorage` only: one of `THEME.themes` or
@@ -17,20 +20,21 @@ export const THEME_CHOICES: readonly ThemeChoice[] = ["device", ...THEME_IDS];
 
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 
-export function parseThemeChoice(raw: string | null): ThemeChoice {
-  if (raw === null) return DEFAULT_THEME;
-  try {
-    const value: unknown = JSON.parse(raw);
-    if (typeof value !== "object" || value === null) return DEFAULT_THEME;
-    const { v, theme } = value as Record<string, unknown>;
-    if (v !== 1) return DEFAULT_THEME;
-    return (THEME_CHOICES as readonly unknown[]).includes(theme)
-      ? (theme as ThemeChoice)
-      : DEFAULT_THEME;
-  } catch {
-    return DEFAULT_THEME;
-  }
-}
+const choiceSetting = createDeviceSetting<ThemeChoice>({
+  key: THEME_STORAGE_KEY,
+  fallback: DEFAULT_THEME,
+  ...jsonRecord(
+    z
+      .object({ v: z.literal(1), theme: z.enum(THEME_CHOICES as [ThemeChoice, ...ThemeChoice[]]) })
+      .transform(({ theme }) => theme),
+    (theme) => ({ v: 1, theme }),
+  ),
+});
+
+export const parseThemeChoice = choiceSetting.parse;
+export const readThemeChoice = choiceSetting.read;
+export const setThemeChoice = choiceSetting.set;
+export const useThemeChoice = choiceSetting.useValue;
 
 /** The theme a choice shows: "device" follows the device's light / dark setting. */
 export function resolveTheme(choice: ThemeChoice, prefersDark: boolean): ThemeId {
@@ -42,14 +46,6 @@ export function themeScheme(theme: ThemeId): "light" | "dark" {
   return THEME.themes.find((entry) => entry.id === theme)?.scheme ?? "light";
 }
 
-function storage(): Storage | undefined {
-  try {
-    return globalThis.localStorage ?? undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 function prefersDark(): boolean {
   try {
     return globalThis.matchMedia?.(DARK_QUERY).matches ?? false;
@@ -58,22 +54,8 @@ function prefersDark(): boolean {
   }
 }
 
-let choice: ThemeChoice | null = null;
 let resolved: ThemeId | null = null;
 const listeners = new Set<() => void>();
-
-export function readThemeChoice(): ThemeChoice {
-  if (choice === null) {
-    let raw: string | null = null;
-    try {
-      raw = storage()?.getItem(THEME_STORAGE_KEY) ?? null;
-    } catch {
-      raw = null;
-    }
-    choice = parseThemeChoice(raw);
-  }
-  return choice;
-}
 
 /** The theme on screen now. */
 export function readResolvedTheme(): ThemeId {
@@ -101,21 +83,14 @@ function update(): void {
   for (const listener of listeners) listener();
 }
 
-export function setThemeChoice(next: ThemeChoice): void {
-  choice = next;
-  try {
-    storage()?.setItem(THEME_STORAGE_KEY, JSON.stringify({ v: 1, theme: next }));
-  } catch {
-    // Not persisted; the choice still applies to this page.
-  }
-  update();
-}
+// A new choice, here or in another tab, is applied at once.
+choiceSetting.subscribe(update);
 
 let watching = false;
 
 /**
- * Keeps the page in step: the device switching light / dark (for "device") and a choice made in another tab.
- * Called once when the app starts; safe to call again.
+ * Keeps the page in step with the device switching light / dark (for "device"); a choice made in another tab
+ * arrives through the stored setting. Called once when the app starts; safe to call again.
  */
 export function watchTheme(): void {
   if (watching) return;
@@ -125,11 +100,6 @@ export function watchTheme(): void {
   } catch {
     // No media queries: "device" stays on the default theme.
   }
-  globalThis.addEventListener?.("storage", (event: StorageEvent) => {
-    if (event.key !== THEME_STORAGE_KEY) return;
-    choice = parseThemeChoice(event.newValue);
-    update();
-  });
   update();
 }
 
@@ -140,8 +110,13 @@ export function subscribeTheme(listener: () => void): () => void {
   };
 }
 
+/** The theme on screen now, for components. */
+export function useResolvedTheme(): ThemeId {
+  return useSyncExternalStore(subscribeTheme, readResolvedTheme, readResolvedTheme);
+}
+
 /** @internal Test seam only: forget the in-memory state so the next read comes from storage. */
 export function resetThemeForTests(): void {
-  choice = null;
+  choiceSetting.resetForTests();
   resolved = null;
 }

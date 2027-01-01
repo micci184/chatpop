@@ -1,23 +1,10 @@
 import { Languages } from "lucide-react";
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import { Button, Dialog } from "../../components";
 import { LOCALE_NAMES, useCopy, useLocale } from "../../i18n/locale";
 import { Switch } from "../passport/ui";
 import { TRANSLATION_COPY } from "./copy";
-import {
-  readTranslationSettings,
-  setTranslationSettings,
-  subscribeTranslationSettings,
-} from "./settings";
-
-/** The translation switches, for both the top page's dialog and the chat menu. */
-export function useTranslationSettings() {
-  return useSyncExternalStore(
-    subscribeTranslationSettings,
-    readTranslationSettings,
-    readTranslationSettings,
-  );
-}
+import { setTranslationSettings, useTranslationSettings } from "./settings";
 
 /**
  * "Translation" on the top page (TRANS-02): a quiet row under the start action that opens the two switches,

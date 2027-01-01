@@ -1,4 +1,6 @@
+import { z } from "zod";
 import { BROWSER_STORAGE } from "../../lib/browserStorage";
+import { createDeviceSetting, jsonRecord } from "../../lib/deviceSetting";
 /**
  * The two match alerts (NOTIFY-01), both off by default and kept in `localStorage` on this device only:
  *
@@ -17,65 +19,28 @@ export interface MatchAlertSettings {
 
 const OFF: MatchAlertSettings = Object.freeze({ sound: false, notify: false });
 
-export function parseMatchAlertSettings(raw: string | null): MatchAlertSettings {
-  if (raw === null) return OFF;
-  try {
-    const value: unknown = JSON.parse(raw);
-    if (typeof value !== "object" || value === null) return OFF;
-    const { v, sound, notify } = value as Record<string, unknown>;
-    if (v !== 1) return OFF;
-    return Object.freeze({ sound: sound === true, notify: notify === true });
-  } catch {
-    return OFF;
-  }
-}
+const setting = createDeviceSetting<MatchAlertSettings>({
+  key: MATCH_ALERT_STORAGE_KEY,
+  fallback: OFF,
+  ...jsonRecord(
+    z
+      .object({
+        v: z.literal(1),
+        sound: z.boolean().catch(false),
+        notify: z.boolean().catch(false),
+      })
+      .transform(({ sound, notify }): MatchAlertSettings => Object.freeze({ sound, notify })),
+    ({ sound, notify }) => ({ v: 1, sound, notify }),
+  ),
+});
 
-let current: MatchAlertSettings | null = null;
-const listeners = new Set<() => void>();
-
-function storage(): Storage | undefined {
-  try {
-    return globalThis.localStorage ?? undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-export function readMatchAlertSettings(): MatchAlertSettings {
-  if (current === null) {
-    let raw: string | null = null;
-    try {
-      raw = storage()?.getItem(MATCH_ALERT_STORAGE_KEY) ?? null;
-    } catch {
-      raw = null;
-    }
-    current = parseMatchAlertSettings(raw);
-  }
-  return current;
-}
+export const parseMatchAlertSettings = setting.parse;
+export const readMatchAlertSettings = setting.read;
+export const subscribeMatchAlertSettings = setting.subscribe;
+export const useMatchAlertSettings = setting.useValue;
+/** @internal Test seam only: forget the in-memory copy so the next read comes from storage. */
+export const resetMatchAlertSettingsForTests = setting.resetForTests;
 
 export function setMatchAlertSettings(change: Partial<MatchAlertSettings>): void {
-  const next = Object.freeze({ ...readMatchAlertSettings(), ...change });
-  current = next;
-  try {
-    storage()?.setItem(
-      MATCH_ALERT_STORAGE_KEY,
-      JSON.stringify({ v: 1, sound: next.sound, notify: next.notify }),
-    );
-  } catch {
-    // Not persisted; the choice still applies to this page.
-  }
-  for (const listener of listeners) listener();
-}
-
-export function subscribeMatchAlertSettings(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
-
-/** @internal Test seam only: forget the in-memory copy so the next read comes from storage. */
-export function resetMatchAlertSettingsForTests(): void {
-  current = null;
+  setting.set(Object.freeze({ ...setting.read(), ...change }));
 }

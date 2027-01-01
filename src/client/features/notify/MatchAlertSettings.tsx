@@ -1,5 +1,5 @@
 import { Bell } from "lucide-react";
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import { Button, Dialog } from "../../components";
 import { useCopy } from "../../i18n/locale";
 import { Switch } from "../passport/ui";
@@ -11,19 +11,7 @@ import {
   requestNotificationPermission,
 } from "./alerts";
 import { MATCH_ALERT_COPY } from "./copy";
-import {
-  readMatchAlertSettings,
-  setMatchAlertSettings,
-  subscribeMatchAlertSettings,
-} from "./settings";
-
-export function useMatchAlertSettings() {
-  return useSyncExternalStore(
-    subscribeMatchAlertSettings,
-    readMatchAlertSettings,
-    readMatchAlertSettings,
-  );
-}
+import { setMatchAlertSettings, useMatchAlertSettings } from "./settings";
 
 /**
  * "Alert me when someone is found" on the top page (NOTIFY-01): a quiet row that opens the sound and

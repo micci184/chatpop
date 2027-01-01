@@ -18,7 +18,7 @@ import {
   type SafetyActionStatus,
   safetyStatusText,
 } from "../features/safety/status";
-import { useTranslationSettings } from "../features/translation/TranslationSettings";
+import { useTranslationSettings } from "../features/translation/settings";
 import type { TranslationEnvironment } from "../features/translation/translator";
 import { useTranslations } from "../features/translation/useTranslations";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
