@@ -1,120 +1,18 @@
-import { env, runInDurableObject } from "cloudflare:test";
+import { runInDurableObject } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LIMITS } from "../../../src/config/limits";
-import {
-  buildConnectRequest,
-  readAttachment,
-} from "../../../src/server/durable-objects/connection";
+import { readAttachment } from "../../../src/server/durable-objects/connection";
 import type { MatchingCoordinator } from "../../../src/server/durable-objects/matching-coordinator";
-import { createSessionToken, type Session } from "../../../src/server/session";
-import { CloseCode, decodeServerEvent } from "../../../src/shared/protocol";
-import type { ServerEvent } from "../../../src/shared/types";
+import { CloseCode } from "../../../src/shared/protocol";
+import { closeClients, connect, expectSilent, freshCoordinator, JOIN, pair } from "./harness";
 
 // Typing indicator relay (I-11) over real sockets, on a fresh Coordinator instance per test. The pure
 // routing and throttle are unit-tested in tests/unit/typing.test.ts; here we check them on the wire.
 
-const TEST_SECRET = "integration-test-session-secret-0123456789";
-const JOIN = '{"v":12,"type":"queue.join"}';
-
-type Stub = DurableObjectStub<MatchingCoordinator>;
-
-class TestClient {
-  readonly frames: string[] = [];
-  readonly closed: Promise<{ code: number; reason: string }>;
-  private waiters: (() => void)[] = [];
-
-  constructor(
-    readonly ws: WebSocket,
-    readonly session: Session,
-  ) {
-    this.closed = new Promise((resolve) => {
-      ws.addEventListener("close", (event) => {
-        resolve({ code: event.code, reason: event.reason });
-        this.wake();
-      });
-    });
-    ws.addEventListener("message", (event) => {
-      this.frames.push(event.data as string);
-      this.wake();
-    });
-    ws.accept();
-  }
-
-  private wake(): void {
-    for (const waiter of this.waiters.splice(0)) waiter();
-  }
-
-  async next(): Promise<ServerEvent> {
-    const deadline = Date.now() + 2_000;
-    while (this.frames.length === 0) {
-      if (Date.now() > deadline) throw new Error("no frame received");
-      await new Promise<void>((resolve) => {
-        this.waiters.push(resolve);
-        setTimeout(resolve, 50);
-      });
-    }
-    const decoded = decodeServerEvent(this.frames.shift() as string);
-    if (!decoded.ok) throw new Error(`invalid server frame: ${decoded.code}`);
-    return decoded.event;
-  }
-
-  send(frame: string): void {
-    this.ws.send(frame);
-  }
-
-  chat(matchId: string, clientMsgId: string, text: string): void {
-    this.send(JSON.stringify({ v: 12, type: "chat.send", matchId, clientMsgId, text }));
-  }
-
-  async close(): Promise<void> {
-    try {
-      this.ws.close(CloseCode.normal, "done");
-    } catch {
-      // already closed
-    }
-    await this.closed;
-  }
-}
-
-const clients: TestClient[] = [];
-
 afterEach(async () => {
-  await Promise.all(clients.splice(0).map((client) => client.close()));
+  await closeClients();
   vi.restoreAllMocks();
 });
-
-let instances = 0;
-function freshCoordinator(): Stub {
-  return env.MATCHING_COORDINATOR.getByName(`typing-test-${Date.now()}-${++instances}`);
-}
-
-async function connect(stub: Stub, session?: Session): Promise<TestClient> {
-  const s =
-    session ?? (await createSessionToken(TEST_SECRET, Date.now(), LIMITS.sessionTtlMs)).session;
-  const res = await stub.fetch(buildConnectRequest(s));
-  expect(res.status).toBe(101);
-  if (!res.webSocket) throw new Error("no WebSocket on the response");
-  const client = new TestClient(res.webSocket, s);
-  clients.push(client);
-  expect((await client.next()).type).toBe("session.ready");
-  return client;
-}
-
-/** Join `a` then `b` and return the match id both received. */
-async function pair(a: TestClient, b: TestClient): Promise<string> {
-  a.send(JOIN);
-  expect((await a.next()).type).toBe("queue.waiting");
-  b.send(JOIN);
-  expect((await b.next()).type).toBe("queue.waiting");
-  const found = await b.next();
-  expect(found.type).toBe("match.found");
-  const { matchId } = found as { matchId: string };
-  expect(await a.next()).toEqual({ v: 12, type: "match.found", matchId, partner: {} });
-  return matchId;
-}
-
-/** Give the DO a moment to deliver anything it might (wrongly) still send. */
-const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
 
 function typingFrame(matchId: string, typing = true): string {
   return JSON.stringify({ v: 12, type: "chat.typing", matchId, typing });
@@ -152,8 +50,7 @@ describe("typing relay over real sockets", () => {
     a.send(typingFrame(cd, true));
     expect(await a.next()).toEqual(STALE_TYPING);
 
-    await settle();
-    expect([a.frames, b.frames, c.frames, d.frames, idle.frames]).toEqual([[], [], [], [], []]);
+    await expectSilent(a, b, c, d, idle);
   });
 
   it("answers stale_match to senders that are not MATCHED (IDLE, WAITING) and delivers nothing", async () => {
@@ -172,8 +69,7 @@ describe("typing relay over real sockets", () => {
     expect(await waiting.next()).toEqual(STALE_TYPING);
     a.send(typingFrame("6f1c1e4e-8f0e-4b8e-9a51-1f2d3c4b5a69"));
     expect(await a.next()).toEqual(STALE_TYPING);
-    await settle();
-    expect([a.frames, b.frames]).toEqual([[], []]);
+    await expectSilent(a, b);
   });
 
   it("rejects malformed typing events (extra destination field, non-boolean) as invalid_event", async () => {
@@ -185,8 +81,7 @@ describe("typing relay over real sockets", () => {
     expect(await a.next()).toMatchObject({ code: "invalid_event", rejected: "chat.typing" });
     a.send(JSON.stringify({ v: 12, type: "chat.typing", matchId, typing: "yes" }));
     expect(await a.next()).toMatchObject({ code: "invalid_event", rejected: "chat.typing" });
-    await settle();
-    expect(b.frames).toEqual([]);
+    await expectSilent(b);
   });
 
   it("delivers no typing after chat.ended (leave), on either side", async () => {
@@ -202,8 +97,7 @@ describe("typing relay over real sockets", () => {
     expect(await a.next()).toEqual(STALE_TYPING);
     b.send(typingFrame(matchId));
     expect(await b.next()).toEqual(STALE_TYPING);
-    await settle();
-    expect([a.frames, b.frames]).toEqual([[], []]);
+    await expectSilent(a, b);
   });
 
   it("delivers no typing after the partner closed", async () => {
@@ -215,7 +109,7 @@ describe("typing relay over real sockets", () => {
     expect(await a.next()).toMatchObject({ type: "chat.ended", reason: "partner_disconnected" });
     a.send(typingFrame(matchId));
     expect(await a.next()).toEqual(STALE_TYPING);
-    await settle();
+    await expectSilent(a);
     expect(b.frames).toEqual([]);
   });
 
@@ -235,8 +129,8 @@ describe("typing relay over real sockets", () => {
     await b.closed;
     // No answer to the typing event: the next frame is the end of the chat.
     expect(await a.next()).toMatchObject({ type: "chat.ended", reason: "partner_disconnected" });
-    await settle();
-    expect([a.frames, b.frames]).toEqual([[], []]);
+    await expectSilent(a);
+    expect(b.frames).toEqual([]);
   });
 
   it("ignores typing from a replaced connection; the partner only sees the chat end", async () => {
@@ -260,8 +154,7 @@ describe("typing relay over real sockets", () => {
     // The new connection starts IDLE: it has no match to type into.
     a2.send(typingFrame(matchId));
     expect(await a2.next()).toEqual(STALE_TYPING);
-    await settle();
-    expect(b.frames).toEqual([]);
+    await expectSilent(b);
   });
 
   it("throttles a flood: one typing per interval reaches the partner, excess dropped silently", async () => {
@@ -282,11 +175,19 @@ describe("typing relay over real sockets", () => {
     b.send(typingFrame(matchId, true));
     expect(await a.next()).toEqual({ v: 12, type: "chat.typing", matchId, typing: true });
 
-    await settle();
-    expect([a.frames, b.frames]).toEqual([[], []]);
+    await expectSilent(a, b);
 
-    // Once the interval has passed, the next typing goes through again.
-    await new Promise((resolve) => setTimeout(resolve, SERVER_MIN_INTERVAL_MS + 100));
+    // Once the interval has passed, the next typing goes through again. Let it pass without waiting: move
+    // the time of a's last forwarded typing (memory only) back by the whole interval.
+    await runInDurableObject<MatchingCoordinator, void>(stub, (instance, state) => {
+      const { typingForwarded } = instance as unknown as {
+        typingForwarded: WeakMap<WebSocket, { at: number }>;
+      };
+      const [ws] = state.getWebSockets(a.session.sessionId) as [WebSocket];
+      const last = typingForwarded.get(ws);
+      if (!last) throw new Error("no typing forwarded for a");
+      typingForwarded.set(ws, { ...last, at: last.at - SERVER_MIN_INTERVAL_MS });
+    });
     a.send(typingFrame(matchId, false));
     expect(await b.next()).toEqual({ v: 12, type: "chat.typing", matchId, typing: false });
   });

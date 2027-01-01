@@ -3,145 +3,40 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { LIMITS } from "../../../src/config/limits";
 import {
   buildConnectRequest,
-  type ConnectionAttachment,
   readAttachment,
+  writeAttachment,
 } from "../../../src/server/durable-objects/connection";
 import { MatchingCoordinator } from "../../../src/server/durable-objects/matching-coordinator";
 import type { RateLimitConfig } from "../../../src/server/security/rate-limit";
-import { createSessionToken, type Session } from "../../../src/server/session";
-import { CloseCode, decodeServerEvent, PONG_FRAME } from "../../../src/shared/protocol";
+import { CloseCode, PONG_FRAME } from "../../../src/shared/protocol";
 import type { ServerEvent } from "../../../src/shared/types";
+import {
+  attachment,
+  CANCEL,
+  closeClients,
+  connect,
+  DO_PING,
+  expectSilent,
+  freshCoordinator,
+  JOIN,
+  newSession,
+  pair,
+  type Stub,
+  upgrade,
+} from "./harness";
 
 // Per-session rate limits, resource caps and the emergency stop in the Coordinator (I-20), over real
 // sockets on a fresh instance per test. Limits are shortened per instance (`rateLimits` seam) so no test
 // waits for a real window; the pure logic is unit-tested in tests/unit/rate-limit.test.ts.
 
-const TEST_SECRET = "integration-test-session-secret-0123456789";
-const JOIN = '{"v":12,"type":"queue.join"}';
-const CANCEL = '{"v":12,"type":"queue.cancel"}';
-// Not byte-identical to PING_FRAME, so it reaches the object (and is answered with a pong).
-const OBJECT_PING = '{"type":"ping","v":12}';
-
-type Stub = DurableObjectStub<MatchingCoordinator>;
-
-class TestClient {
-  readonly frames: string[] = [];
-  readonly closed: Promise<{ code: number; reason: string }>;
-  private waiters: (() => void)[] = [];
-
-  constructor(
-    readonly ws: WebSocket,
-    readonly session: Session,
-  ) {
-    this.closed = new Promise((resolve) => {
-      ws.addEventListener("close", (event) => {
-        resolve({ code: event.code, reason: event.reason });
-        this.wake();
-      });
-    });
-    ws.addEventListener("message", (event) => {
-      this.frames.push(event.data as string);
-      this.wake();
-    });
-    ws.accept();
-  }
-
-  private wake(): void {
-    for (const waiter of this.waiters.splice(0)) waiter();
-  }
-
-  async nextRaw(): Promise<string> {
-    const deadline = Date.now() + 2_000;
-    while (this.frames.length === 0) {
-      if (Date.now() > deadline) throw new Error("no frame received");
-      await new Promise<void>((resolve) => {
-        this.waiters.push(resolve);
-        setTimeout(resolve, 50);
-      });
-    }
-    return this.frames.shift() as string;
-  }
-
-  async next(): Promise<ServerEvent> {
-    const decoded = decodeServerEvent(await this.nextRaw());
-    if (!decoded.ok) throw new Error(`invalid server frame: ${decoded.code}`);
-    return decoded.event;
-  }
-
-  send(frame: string): void {
-    this.ws.send(frame);
-  }
-
-  chat(matchId: string, clientMsgId: string, text = "hello"): void {
-    this.send(JSON.stringify({ v: 12, type: "chat.send", matchId, clientMsgId, text }));
-  }
-
-  async close(): Promise<void> {
-    try {
-      this.ws.close(CloseCode.normal, "done");
-    } catch {
-      // already closed
-    }
-    await this.closed;
-  }
-}
-
-const clients: TestClient[] = [];
-
 afterEach(async () => {
-  await Promise.all(clients.splice(0).map((client) => client.close()));
+  await closeClients();
   vi.restoreAllMocks();
 });
-
-let instances = 0;
-function freshCoordinator(): Stub {
-  return env.MATCHING_COORDINATOR.getByName(`rate-limit-test-${Date.now()}-${++instances}`);
-}
 
 function setLimits(stub: Stub, limits: Partial<RateLimitConfig>): Promise<void> {
   return runInDurableObject<MatchingCoordinator, void>(stub, (instance) => {
     instance.rateLimits = { ...instance.rateLimits, ...limits };
-  });
-}
-
-async function newSession(): Promise<Session> {
-  return (await createSessionToken(TEST_SECRET, Date.now(), LIMITS.sessionTtlMs)).session;
-}
-
-async function upgrade(stub: Stub, session: Session): Promise<TestClient> {
-  const res = await stub.fetch(buildConnectRequest(session));
-  expect(res.status).toBe(101);
-  if (!res.webSocket) throw new Error("no WebSocket on the response");
-  const client = new TestClient(res.webSocket, session);
-  clients.push(client);
-  return client;
-}
-
-async function connect(stub: Stub, session?: Session): Promise<TestClient> {
-  const client = await upgrade(stub, session ?? (await newSession()));
-  expect((await client.next()).type).toBe("session.ready");
-  return client;
-}
-
-async function pair(a: TestClient, b: TestClient): Promise<string> {
-  a.send(JOIN);
-  expect((await a.next()).type).toBe("queue.waiting");
-  b.send(JOIN);
-  expect((await b.next()).type).toBe("queue.waiting");
-  const found = await b.next();
-  expect(found.type).toBe("match.found");
-  const { matchId } = found as { matchId: string };
-  expect(await a.next()).toEqual({ v: 12, type: "match.found", matchId, partner: {} });
-  return matchId;
-}
-
-function attachment(stub: Stub, client: TestClient): Promise<ConnectionAttachment | null> {
-  return runInDurableObject(stub, (_instance, state) => {
-    const live = state
-      .getWebSockets(client.session.sessionId)
-      .map((ws) => readAttachment(ws))
-      .filter((a) => a !== null);
-    return live[0] ?? null;
   });
 }
 
@@ -151,8 +46,6 @@ function hibernate(stub: Stub): Promise<void> {
     instance.restoreConnections();
   });
 }
-
-const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
 
 function expectRateLimited(event: ServerEvent, rejected?: string, maxRetryAfterMs = 60_000) {
   expect(event).toMatchObject({ type: "error", code: "rate_limited", fatal: false });
@@ -177,8 +70,7 @@ describe("message rate (LIMITS.messageRate)", () => {
     const rejected = await a.next();
     expectRateLimited(rejected, "chat.send");
     expect(rejected).toMatchObject({ clientMsgId: "rl-over-limit-4" });
-    await settle();
-    expect(b.frames).toEqual([]);
+    await expectSilent(b);
     // The partner's own budget is separate.
     b.chat(matchId, "rl-partner-ok");
     expect((await a.next()).type).toBe("chat.message");
@@ -206,8 +98,7 @@ describe("message rate (LIMITS.messageRate)", () => {
     const next = await pair(a2, c);
     a2.chat(next, "rl-h-4");
     expectRateLimited(await a2.next(), "chat.send");
-    await settle();
-    expect(c.frames).toEqual([]);
+    await expectSilent(c);
   });
 });
 
@@ -312,13 +203,26 @@ describe("requeue cooldown (LIMITS.requeueCooldownMs)", () => {
 
   it("lets the session join once the cooldown is over", async () => {
     const stub = freshCoordinator();
-    await setLimits(stub, { requeueCooldownMs: 150 });
     const a = await connect(stub);
     a.send(JOIN);
     await a.next();
     a.send(CANCEL);
     await a.next();
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    a.send(JOIN);
+    expectRateLimited(await a.next(), "queue.join", LIMITS.requeueCooldownMs);
+    // Let the cooldown pass without waiting for it: move the queue exit back by the whole cooldown in the
+    // attachment, which every frame reads its limit state from.
+    await runInDurableObject(stub, (_instance, state) => {
+      for (const ws of state.getWebSockets(a.session.sessionId)) {
+        const current = readAttachment(ws);
+        const exitAt = current?.limits.lastQueueExitAt;
+        if (!current || exitAt == null) throw new Error("no queue exit recorded");
+        writeAttachment(ws, {
+          ...current,
+          limits: { ...current.limits, lastQueueExitAt: exitAt - LIMITS.requeueCooldownMs },
+        });
+      }
+    });
     a.send(JOIN);
     expect((await a.next()).type).toBe("queue.waiting");
   });
@@ -329,14 +233,18 @@ describe("frame budget (LIMITS.frameRate)", () => {
     const stub = freshCoordinator();
     await setLimits(stub, { frameRate: { count: 3, windowMs: 60_000 } });
     const a = await connect(stub);
-    for (let i = 0; i < 6; i++) a.send(OBJECT_PING);
+    for (let i = 0; i < 6; i++) a.send(DO_PING);
     for (let i = 0; i < 3; i++) expect(await a.nextRaw()).toBe(PONG_FRAME);
     const limited = await a.next();
     expectRateLimited(limited);
     expect(limited).not.toHaveProperty("rejected");
-    await settle();
-    expect(a.frames).toEqual([]);
-    // Over-budget frames are violations: 3 counted so far.
+    // Over-budget frames are violations: once all three are counted, every frame has been handled.
+    await vi.waitFor(async () => {
+      expect((await attachment(stub, a))?.limits.violations?.count).toBe(3);
+    });
+    // A round trip needs a frame within the budget: raise it, so the ping is answered (not a violation).
+    await setLimits(stub, { frameRate: { count: 100, windowMs: 60_000 } });
+    await expectSilent(a);
     expect((await attachment(stub, a))?.limits.violations?.count).toBe(3);
   });
 });
@@ -354,9 +262,7 @@ describe("error replies (LIMITS.errorReplyRate)", () => {
     }
     expect(await a.next()).toMatchObject({ code: "stale_match", rejected: "chat.typing" });
     expect(await a.next()).toMatchObject({ code: "stale_match", rejected: "chat.send" });
-    await settle();
-    expect(a.frames).toEqual([]);
-    expect(b.frames).toEqual([]);
+    await expectSilent(a, b);
   });
 });
 
@@ -409,7 +315,7 @@ describe("connections per session (LIMITS.connectRate)", () => {
     expect((await refused.closed).code).toBe(CloseCode.serverBusy);
 
     // The live connection was not replaced and still works.
-    second.send(OBJECT_PING);
+    second.send(DO_PING);
     expect(await second.nextRaw()).toBe(PONG_FRAME);
     expect(second.frames).toEqual([]);
   });
@@ -422,15 +328,18 @@ describe("saved limit state", () => {
     a.send(JOIN);
     await a.next();
     await a.close();
-    await settle();
-    const rows = await runInDurableObject(stub, (_instance, state) =>
-      state.storage.sql
-        .exec<{ session_id: string; purge_at: number; state: string }>(
-          "SELECT * FROM session_limits",
-        )
-        .toArray(),
-    );
-    expect(rows).toHaveLength(1);
+    // Saved by the close handler, which may still be on its way when the client sees the close.
+    const rows = await vi.waitFor(async () => {
+      const saved = await runInDurableObject(stub, (_instance, state) =>
+        state.storage.sql
+          .exec<{ session_id: string; purge_at: number; state: string }>(
+            "SELECT * FROM session_limits",
+          )
+          .toArray(),
+      );
+      expect(saved).toHaveLength(1);
+      return saved;
+    });
     const [row] = rows as [{ session_id: string; purge_at: number; state: string }];
     expect(row.session_id).toBe(a.session.sessionId);
     expect(row.purge_at).toBeLessThanOrEqual(a.session.expiresAt);
@@ -468,7 +377,7 @@ describe("emergency stop", () => {
     await runInDurableObject<MatchingCoordinator, void>(stub, (instance) => {
       instance.emergencyStop = true;
     });
-    a.send(OBJECT_PING);
+    a.send(DO_PING);
     for (const client of [a, b, waiter]) {
       expect(await client.next()).toEqual({
         v: 12,

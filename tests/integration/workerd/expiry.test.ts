@@ -1,17 +1,28 @@
-import { env, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LIMITS } from "../../../src/config/limits";
 import {
-  buildConnectRequest,
   type ConnectionAttachment,
   readAttachment,
   writeAttachment,
 } from "../../../src/server/durable-objects/connection";
 import type { MatchingCoordinator } from "../../../src/server/durable-objects/matching-coordinator";
 import { earliestQueueExpiry, type MatchingState } from "../../../src/server/matching";
-import { createSessionToken, type Session } from "../../../src/server/session";
-import { CloseCode, decodeServerEvent } from "../../../src/shared/protocol";
-import type { ServerEvent } from "../../../src/shared/types";
+import { CloseCode } from "../../../src/shared/protocol";
+import {
+  attachment,
+  CANCEL,
+  closeClients,
+  connect,
+  expectSilent,
+  expireSessionNow,
+  freshCoordinator,
+  JOIN,
+  newSession,
+  pair,
+  type Stub,
+  type TestClient,
+} from "./harness";
 
 // Expiry and cleanup (I-12) over real sockets and the real Durable Object alarm, on a fresh Coordinator
 // instance per test.
@@ -22,130 +33,15 @@ import type { ServerEvent } from "../../../src/shared/types";
 // Only the two tests that prove the stored alarm fires on its own wait for it, with a margin of seconds
 // between the deadline and the assertions made before it.
 
-const TEST_SECRET = "integration-test-session-secret-0123456789";
-const JOIN = '{"v":12,"type":"queue.join"}';
 const SECRET_TEXT = "expiry-body-must-never-be-stored";
 
-type Stub = DurableObjectStub<MatchingCoordinator>;
-
-class TestClient {
-  readonly frames: string[] = [];
-  readonly closed: Promise<{ code: number; reason: string }>;
-  private waiters: (() => void)[] = [];
-
-  constructor(
-    readonly ws: WebSocket,
-    readonly session: Session,
-  ) {
-    this.closed = new Promise((resolve) => {
-      ws.addEventListener("close", (event) => {
-        resolve({ code: event.code, reason: event.reason });
-        this.wake();
-      });
-    });
-    ws.addEventListener("message", (event) => {
-      this.frames.push(event.data as string);
-      this.wake();
-    });
-    ws.accept();
-  }
-
-  private wake(): void {
-    for (const waiter of this.waiters.splice(0)) waiter();
-  }
-
-  async next(timeoutMs = 2_000): Promise<ServerEvent> {
-    const deadline = Date.now() + timeoutMs;
-    while (this.frames.length === 0) {
-      if (Date.now() > deadline) throw new Error("no frame received");
-      await new Promise<void>((resolve) => {
-        this.waiters.push(resolve);
-        setTimeout(resolve, 50);
-      });
-    }
-    const decoded = decodeServerEvent(this.frames.shift() as string);
-    if (!decoded.ok) throw new Error(`invalid server frame: ${decoded.code}`);
-    return decoded.event;
-  }
-
-  send(frame: string): void {
-    this.ws.send(frame);
-  }
-
-  chat(matchId: string, clientMsgId: string, text = SECRET_TEXT): void {
-    this.send(JSON.stringify({ v: 12, type: "chat.send", matchId, clientMsgId, text }));
-  }
-
-  leave(matchId: string): void {
-    this.send(JSON.stringify({ v: 12, type: "chat.leave", matchId }));
-  }
-
-  async close(): Promise<void> {
-    try {
-      this.ws.close(CloseCode.normal, "done");
-    } catch {
-      // already closed
-    }
-    await this.closed;
-  }
-}
-
-const clients: TestClient[] = [];
-
 afterEach(async () => {
-  await Promise.all(clients.splice(0).map((client) => client.close()));
+  await closeClients();
   vi.restoreAllMocks();
 });
 
-let instances = 0;
-function freshCoordinator(): Stub {
-  return env.MATCHING_COORDINATOR.getByName(`expiry-test-${Date.now()}-${++instances}`);
-}
-
-async function newSession(issuedAt = Date.now()): Promise<Session> {
-  return (await createSessionToken(TEST_SECRET, issuedAt, LIMITS.sessionTtlMs)).session;
-}
-
-async function connect(stub: Stub, session?: Session): Promise<TestClient> {
-  const s = session ?? (await newSession());
-  const res = await stub.fetch(buildConnectRequest(s));
-  expect(res.status).toBe(101);
-  if (!res.webSocket) throw new Error("no WebSocket on the response");
-  const client = new TestClient(res.webSocket, s);
-  clients.push(client);
-  expect((await client.next()).type).toBe("session.ready");
-  return client;
-}
-
-/** Join `a` then `b` and return the match id both received. */
-async function pair(a: TestClient, b: TestClient): Promise<string> {
-  a.send(JOIN);
-  expect((await a.next()).type).toBe("queue.waiting");
-  b.send(JOIN);
-  expect((await b.next()).type).toBe("queue.waiting");
-  const found = await b.next();
-  expect(found.type).toBe("match.found");
-  const { matchId } = found as { matchId: string };
-  expect(await a.next()).toEqual({ v: 12, type: "match.found", matchId, partner: {} });
-  return matchId;
-}
-
-function attachment(stub: Stub, client: TestClient): Promise<ConnectionAttachment | null> {
-  return runInDurableObject(stub, (_instance, state) => {
-    const live = state
-      .getWebSockets(client.session.sessionId)
-      .map((ws) => readAttachment(ws))
-      .filter((a) => a !== null);
-    return live[0] ?? null;
-  });
-}
-
-/** Give the DO a moment to deliver anything it might (wrongly) still send. */
-const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
-
 const ended = (matchId: string, reason: string) => ({ v: 12, type: "chat.ended", matchId, reason });
 
-const CANCEL = '{"v":12,"type":"queue.cancel"}';
 const LEFT_EXPIRED = { v: 12, type: "queue.left", reason: "expired" };
 const SESSION_EXPIRED = { v: 12, type: "error", code: "session_expired", fatal: true };
 
@@ -169,20 +65,6 @@ function rawAttachments(stub: Stub, client: TestClient): Promise<unknown[]> {
 
 /** A session that expires `ms` from now (seconds or more: connecting must never race it). */
 const expiringSession = (ms: number) => newSession(Date.now() - LIMITS.sessionTtlMs + ms);
-
-/**
- * Let the client's session expire now, as the Coordinator sees it: it reads `sessionExpiresAt` from the
- * live attachment (alarm and every frame). The scheduled alarm is left as it is; run it with
- * `runDurableObjectAlarm`.
- */
-function expireSessionNow(stub: Stub, client: TestClient): Promise<void> {
-  return runInDurableObject(stub, (_instance, state) => {
-    for (const ws of state.getWebSockets(client.session.sessionId)) {
-      const current = readAttachment(ws);
-      if (current) writeAttachment(ws, { ...current, sessionExpiresAt: Date.now() - 1 });
-    }
-  });
-}
 
 /**
  * Let the client's queue entry pass its deadline now, in memory (what the alarm and matching read) and in
@@ -253,8 +135,7 @@ describe("queue timeout", () => {
     expect(await a.next()).toEqual(LEFT_EXPIRED);
     await runDurableObjectAlarm(stub);
     await runDurableObjectAlarm(stub);
-    await settle();
-    expect(a.frames).toEqual([]);
+    await expectSilent(a);
     expect(await attachment(stub, a)).toMatchObject({ state: "IDLE" });
   });
 
@@ -326,13 +207,17 @@ describe("queue timeout", () => {
     const a = await connect(stub);
     expect(await scheduledAlarm(stub)).toBe(a.session.expiresAt);
     await a.close();
-    await settle();
     // The session's limit state is saved for its next connection (I-20) and purged by the same alarm.
-    const purgeAt = await runInDurableObject(stub, (_instance, state) =>
-      state.storage.sql
-        .exec<{ at: number }>("SELECT MIN(purge_at) AS at FROM session_limits")
-        .one(),
-    );
+    // Saved by the close handler, which may still be on its way when the client sees the close.
+    const purgeAt = await vi.waitFor(async () => {
+      const row = await runInDurableObject(stub, (_instance, state) =>
+        state.storage.sql
+          .exec<{ at: number | null }>("SELECT MIN(purge_at) AS at FROM session_limits")
+          .one(),
+      );
+      expect(row.at).not.toBeNull();
+      return row as { at: number };
+    });
     expect(purgeAt.at).toBeLessThan(a.session.expiresAt);
     expect(await scheduledAlarm(stub)).toBe(purgeAt.at);
     await runInDurableObject(stub, (_instance, state) => {
@@ -381,9 +266,7 @@ describe("queue timeout", () => {
     b.send(JOIN);
     expect(await a.next()).toEqual(LEFT_EXPIRED);
     expect((await b.next()).type).toBe("queue.waiting");
-    await settle();
-    expect(a.frames).toEqual([]);
-    expect(b.frames).toEqual([]); // no match.found
+    await expectSilent(a, b); // no match.found
     expect(await attachment(stub, b)).toMatchObject({ state: "WAITING" });
   });
 });
@@ -458,8 +341,7 @@ describe("session expiry in every state", () => {
     const b = await connect(stub);
     b.send(JOIN);
     expect((await b.next()).type).toBe("queue.waiting");
-    await settle();
-    expect(b.frames).toEqual([]);
+    await expectSilent(b);
     expect(await attachment(stub, b)).toMatchObject({ state: "WAITING" });
   });
 
@@ -473,8 +355,7 @@ describe("session expiry in every state", () => {
     expect(await a.next()).toEqual(SESSION_EXPIRED);
     expect(await b.next()).toEqual(ended(matchId, "partner_disconnected"));
     await runDurableObjectAlarm(stub);
-    await settle();
-    expect(b.frames).toEqual([]);
+    await expectSilent(b);
     expect(await attachment(stub, b)).toMatchObject({ state: "ENDED", lastMatchId: matchId });
   });
 
@@ -496,8 +377,7 @@ describe("session expiry in every state", () => {
     const stored = JSON.stringify(await rawAttachments(stub, a));
     expect(stored).not.toContain(matchId);
     expect(stored).not.toContain(b.session.sessionId);
-    await settle();
-    expect(b.frames).toEqual([]);
+    await expectSilent(b);
     expect(await attachment(stub, b)).toMatchObject({ state: "ENDED", lastMatchId: matchId });
   });
 
@@ -522,7 +402,6 @@ describe("session expiry in every state", () => {
         reason: "session_expired",
       });
       await runDurableObjectAlarm(stub);
-      await settle();
       expect(a.frames).toEqual([]);
     },
   );
@@ -545,8 +424,7 @@ describe("orphan sweep", () => {
     expect(await b.closed).toEqual({ code: CloseCode.internalError, reason: "internal_error" });
     expect(await attachment(stub, a)).toMatchObject({ state: "ENDED", lastMatchId: matchId });
     await runDurableObjectAlarm(stub);
-    await settle();
-    expect(a.frames).toEqual([]);
+    await expectSilent(a);
   });
 });
 
@@ -572,8 +450,7 @@ describe("no alarm busy loop", () => {
     expect(await runDurableObjectAlarm(stub)).toBe(true);
     // Re-armed for the real next deadline, not in the past.
     expect(await scheduledAlarm(stub)).toBe(a.session.expiresAt);
-    await settle();
-    expect(a.frames).toEqual([]);
+    await expectSilent(a);
     expect(JSON.stringify(logged)).not.toContain("deadline_overdue");
   });
 
@@ -621,7 +498,7 @@ describe("privacy", () => {
     const b = await connect(stub);
     const matchId = await pair(a, b);
     const clientMsgId = "client-msg-id-never-stored-on-expiry";
-    a.chat(matchId, clientMsgId);
+    a.chat(matchId, clientMsgId, SECRET_TEXT);
     expect((await b.next()).type).toBe("chat.message");
     expect((await a.next()).type).toBe("chat.ack");
     await expireSessionNow(stub, a);
@@ -708,7 +585,6 @@ describe("opening hours", () => {
     expect(await b.next()).toEqual(ended(matchId, "partner_left"));
     b.send(JOIN);
     expect(await b.next()).toMatchObject({ type: "error", code: "closed", rejected: "queue.join" });
-    await settle();
-    expect(c.frames).toEqual([]);
+    await expectSilent(c);
   });
 });

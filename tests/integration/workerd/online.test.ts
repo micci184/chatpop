@@ -6,12 +6,7 @@ import {
   waitOnExecutionContext,
 } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { LIMITS } from "../../../src/config/limits";
-import {
-  buildConnectRequest,
-  readAttachment,
-  writeAttachment,
-} from "../../../src/server/durable-objects/connection";
+import { readAttachment, writeAttachment } from "../../../src/server/durable-objects/connection";
 import {
   type MatchingCoordinator,
   ONLINE_REUSE_MS,
@@ -20,113 +15,31 @@ import type { AppBindings } from "../../../src/server/env";
 import worker from "../../../src/server/index";
 import { ONLINE_CACHE_CONTROL } from "../../../src/server/routes/online";
 import { API_SECURITY_HEADERS } from "../../../src/server/security/headers";
-import { createSessionToken, type Session } from "../../../src/server/session";
-import { CloseCode, decodeServerEvent } from "../../../src/shared/protocol";
+import { CloseCode } from "../../../src/shared/protocol";
 import { OnlineResponseSchema } from "../../../src/shared/schemas";
-import type { ServerEvent } from "../../../src/shared/types";
+import {
+  closeClients,
+  connect,
+  freshCoordinator,
+  JOIN,
+  noRequeueCooldown,
+  type Stub,
+} from "./harness";
 
 // Online count (PRESENCE-01): what the Coordinator counts (connect, replacement, close, expiry,
 // hibernation) and how `GET /api/online` serves it (cache, emergency stop, origin, no parameters).
 
-const TEST_SECRET = "integration-test-session-secret-0123456789";
-const JOIN = '{"v":12,"type":"queue.join"}';
-const SECRET_TEXT = "online-body-must-never-be-stored";
-
-type Stub = DurableObjectStub<MatchingCoordinator>;
-
-class TestClient {
-  readonly frames: string[] = [];
-  readonly closed: Promise<{ code: number; reason: string }>;
-  private waiters: (() => void)[] = [];
-
-  constructor(
-    readonly ws: WebSocket,
-    readonly session: Session,
-  ) {
-    this.closed = new Promise((resolve) => {
-      ws.addEventListener("close", (event) => {
-        resolve({ code: event.code, reason: event.reason });
-        this.wake();
-      });
-    });
-    ws.addEventListener("message", (event) => {
-      this.frames.push(event.data as string);
-      this.wake();
-    });
-    ws.accept();
-  }
-
-  private wake(): void {
-    for (const waiter of this.waiters.splice(0)) waiter();
-  }
-
-  async next(): Promise<ServerEvent> {
-    const deadline = Date.now() + 2_000;
-    while (this.frames.length === 0) {
-      if (Date.now() > deadline) throw new Error("no frame received");
-      await new Promise<void>((resolve) => {
-        this.waiters.push(resolve);
-        setTimeout(resolve, 50);
-      });
-    }
-    const decoded = decodeServerEvent(this.frames.shift() as string);
-    if (!decoded.ok) throw new Error(`invalid server frame: ${decoded.code}`);
-    return decoded.event;
-  }
-
-  send(frame: string): void {
-    this.ws.send(frame);
-  }
-
-  chat(matchId: string, clientMsgId: string, text = SECRET_TEXT): void {
-    this.send(JSON.stringify({ v: 12, type: "chat.send", matchId, clientMsgId, text }));
-  }
-
-  leave(matchId: string): void {
-    this.send(JSON.stringify({ v: 12, type: "chat.leave", matchId }));
-  }
-
-  async close(): Promise<void> {
-    try {
-      this.ws.close(CloseCode.normal, "done");
-    } catch {
-      // already closed
-    }
-    await this.closed;
-  }
-}
-
-const clients: TestClient[] = [];
-
 afterEach(async () => {
-  await Promise.all(clients.splice(0).map((client) => client.close()));
+  await closeClients();
   vi.restoreAllMocks();
 });
 
-let instances = 0;
 /** A fresh Coordinator that counts on every call (no reuse window), unless a test sets one. */
-async function freshCoordinator(reuseMs = 0): Promise<Stub> {
-  const stub = env.MATCHING_COORDINATOR.getByName(`online-test-${Date.now()}-${++instances}`);
-  await runInDurableObject<MatchingCoordinator, void>(stub, (instance) => {
+function countingCoordinator(reuseMs = 0): Promise<Stub> {
+  return freshCoordinator((instance) => {
     instance.onlineReuseMs = reuseMs;
-    instance.rateLimits = { ...instance.rateLimits, requeueCooldownMs: 0 };
+    noRequeueCooldown(instance);
   });
-  return stub;
-}
-
-async function newSession(issuedAt = Date.now()): Promise<Session> {
-  return (await createSessionToken(TEST_SECRET, issuedAt, LIMITS.sessionTtlMs)).session;
-}
-
-async function connect(stub: Stub, session?: Session): Promise<TestClient> {
-  const s = session ?? (await newSession());
-  const res = await stub.fetch(buildConnectRequest(s));
-  expect(res.status).toBe(101);
-  if (!res.webSocket) throw new Error("no WebSocket on the response");
-  const client = new TestClient(res.webSocket, s);
-  clients.push(client);
-  expect((await client.next()).type).toBe("session.ready");
-  return client;
 }
 
 async function online(stub: Stub): Promise<number> {
@@ -136,12 +49,9 @@ async function online(stub: Stub): Promise<number> {
   return counted.online;
 }
 
-/** Give the DO a moment to run a close event. */
-const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
-
 describe("Coordinator online count", () => {
   it("counts every connected session whatever its state: idle, waiting, chatting, ended", async () => {
-    const stub = await freshCoordinator();
+    const stub = await countingCoordinator();
     expect(await online(stub)).toBe(0);
     const a = await connect(stub);
     expect(await online(stub)).toBe(1);
@@ -174,7 +84,7 @@ describe("Coordinator online count", () => {
   });
 
   it("drops a session when its socket closes, and counts a replaced session once", async () => {
-    const stub = await freshCoordinator();
+    const stub = await countingCoordinator();
     const a = await connect(stub);
     const b = await connect(stub);
     expect(await online(stub)).toBe(2);
@@ -184,12 +94,12 @@ describe("Coordinator online count", () => {
     expect(await online(stub)).toBe(2);
 
     await b.close();
-    await settle();
-    expect(await online(stub)).toBe(1);
+    // Counted down by the close handler, which may still be on its way when the client sees the close.
+    await vi.waitFor(async () => expect(await online(stub)).toBe(1));
   });
 
   it("drops a session whose expiry the alarm handles", async () => {
-    const stub = await freshCoordinator();
+    const stub = await countingCoordinator();
     const a = await connect(stub);
     await connect(stub);
     await runInDurableObject(stub, (_instance, state) => {
@@ -204,7 +114,7 @@ describe("Coordinator online count", () => {
   });
 
   it("counts the same after a hibernation wake-up rebuilds memory from the sockets", async () => {
-    const stub = await freshCoordinator();
+    const stub = await countingCoordinator();
     await connect(stub);
     const b = await connect(stub);
     b.send(JOIN);
@@ -217,7 +127,7 @@ describe("Coordinator online count", () => {
   });
 
   it("never counts a socket that is no longer open, even before its close event runs", async () => {
-    const stub = await freshCoordinator();
+    const stub = await countingCoordinator();
     await connect(stub);
     const b = await connect(stub);
     await runInDurableObject(stub, (_instance, state) => {
@@ -229,7 +139,7 @@ describe("Coordinator online count", () => {
 
   it("reuses a counted total for the reuse window, then counts again", async () => {
     expect(ONLINE_REUSE_MS).toBe(10_000);
-    const stub = await freshCoordinator(60_000);
+    const stub = await countingCoordinator(60_000);
     const first = await stub.online();
     await connect(stub);
     // Within the window: the same answer, same time.

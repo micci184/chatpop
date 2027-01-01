@@ -14,11 +14,11 @@ import { API_SECURITY_HEADERS } from "../../../src/server/security/headers";
 import { createSessionToken, SESSION_COOKIE_NAME } from "../../../src/server/session";
 import { TRANSLATION_BUDGET_NAME, utcDay } from "../../../src/server/translation/budget";
 import { API_PATHS } from "../../../src/shared/protocol";
+import { TEST_SECRET } from "./harness";
 
 // TRANS-02: POST /api/translate against the real Worker, its checks, the TranslationBudget DO and a stand-in for
 // the Workers AI binding (the real one needs a Cloudflare account and is never called from tests).
 
-const TEST_SECRET = "integration-test-session-secret-0123456789";
 const BASE = "https://chatpop.example";
 /** Made-up sample text; never real chat text. */
 const SAMPLE = "Hello, how are you?";

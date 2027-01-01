@@ -21,18 +21,10 @@ import worker from "../../../src/server/index";
 import { COORDINATOR_NAME } from "../../../src/server/routes/websocket";
 import { API_SECURITY_HEADERS } from "../../../src/server/security/headers";
 import { createSessionToken, SESSION_COOKIE_NAME, type Session } from "../../../src/server/session";
-import {
-  CloseCode,
-  decodeServerEvent,
-  PING_FRAME,
-  PONG_FRAME,
-  websocketUrl,
-} from "../../../src/shared/protocol";
+import { CloseCode, PING_FRAME, PONG_FRAME, websocketUrl } from "../../../src/shared/protocol";
 import { HttpErrorBodySchema } from "../../../src/shared/schemas";
-import type { ServerEvent } from "../../../src/shared/types";
+import { closeClients, expireSessionNow, register, TEST_SECRET, TestClient } from "./harness";
 
-// Test-only key; real values live in `.dev.vars` / `wrangler secret`.
-const TEST_SECRET = "integration-test-session-secret-0123456789";
 const BASE = "https://chatpop.example";
 // The client's URL (shared helper), so a change to it cannot drift from what the Worker accepts.
 const CLIENT_WS_URL = new URL(websocketUrl(new URL(BASE)));
@@ -59,7 +51,8 @@ function envWithoutCoordinator(): AppBindings {
   return testEnv({ MATCHING_COORDINATOR: unreachable });
 }
 
-async function newSession(now = Date.now()): Promise<{ cookie: string; session: Session }> {
+/** A session and the cookie that carries it. */
+async function issueSession(now = Date.now()): Promise<{ cookie: string; session: Session }> {
   const { token, session } = await createSessionToken(TEST_SECRET, now, LIMITS.sessionTtlMs);
   return { cookie: `${SESSION_COOKIE_NAME}=${token}`, session };
 }
@@ -102,69 +95,8 @@ async function call(request: Request, bindings: AppBindings = testEnv()): Promis
   return res;
 }
 
-/** A client socket with a queue of received frames and the close it ended with. */
-class TestClient {
-  readonly frames: (string | ArrayBuffer)[] = [];
-  readonly closed: Promise<{ code: number; reason: string }>;
-  private waiters: (() => void)[] = [];
-
-  constructor(readonly ws: WebSocket) {
-    this.closed = new Promise((resolve) => {
-      ws.addEventListener("close", (event) => {
-        resolve({ code: event.code, reason: event.reason });
-        this.wake();
-      });
-    });
-    ws.addEventListener("message", (event) => {
-      this.frames.push(event.data as string | ArrayBuffer);
-      this.wake();
-    });
-    ws.accept();
-  }
-
-  private wake(): void {
-    for (const waiter of this.waiters.splice(0)) waiter();
-  }
-
-  /** The next raw frame (fails after 2 s). */
-  async nextRaw(): Promise<string> {
-    const deadline = Date.now() + 2_000;
-    while (this.frames.length === 0) {
-      if (Date.now() > deadline) throw new Error("no frame received");
-      await new Promise<void>((resolve) => {
-        this.waiters.push(resolve);
-        setTimeout(resolve, 50);
-      });
-    }
-    const frame = this.frames.shift();
-    if (typeof frame !== "string") throw new Error("expected a text frame");
-    return frame;
-  }
-
-  /** The next frame, validated with the shared server-event schema. */
-  async next(): Promise<ServerEvent> {
-    const decoded = decodeServerEvent(await this.nextRaw());
-    if (!decoded.ok) throw new Error(`invalid server frame: ${decoded.code}`);
-    return decoded.event;
-  }
-
-  send(frame: string | ArrayBuffer): void {
-    this.ws.send(frame);
-  }
-
-  close(): void {
-    try {
-      this.ws.close(CloseCode.normal, "done");
-    } catch {
-      // already closed
-    }
-  }
-}
-
-const clients: TestClient[] = [];
-
 afterEach(async () => {
-  for (const client of clients.splice(0)) client.close();
+  await closeClients();
   vi.restoreAllMocks();
 });
 
@@ -172,13 +104,11 @@ function clientOf(res: Response): TestClient {
   expect(res.status).toBe(101);
   const ws = res.webSocket;
   if (!ws) throw new Error("no WebSocket on the response");
-  const client = new TestClient(ws);
-  clients.push(client);
-  return client;
+  return register(new TestClient(ws));
 }
 
 /** Open an accepted connection and consume its `session.ready`. */
-async function connect(cookie: string): Promise<TestClient> {
+async function connectViaWorker(cookie: string): Promise<TestClient> {
   const client = clientOf(await call(upgradeRequest({ cookie })));
   const ready = await client.next();
   expect(ready.type).toBe("session.ready");
@@ -202,7 +132,7 @@ describe("GET /api/ws — HTTP rejections", () => {
     ["cross-site", "https://evil.example"],
     ["different scheme", "http://chatpop.example"],
   ])("refuses a %s Origin with 403 and accepts nothing", async (_label, origin) => {
-    const { cookie } = await newSession();
+    const { cookie } = await issueSession();
     const res = await call(upgradeRequest({ origin, cookie }), envWithoutCoordinator());
     expect(res.status).toBe(403);
     expect(res.webSocket).toBeNull();
@@ -211,7 +141,7 @@ describe("GET /api/ws — HTTP rejections", () => {
   });
 
   it("answers a request without Upgrade: websocket with 426", async () => {
-    const { cookie } = await newSession();
+    const { cookie } = await issueSession();
     const res = await call(upgradeRequest({ cookie, upgrade: false }), envWithoutCoordinator());
     expect(res.status).toBe(426);
     expect(res.headers.get("Upgrade")).toBe("websocket");
@@ -222,7 +152,7 @@ describe("GET /api/ws — HTTP rejections", () => {
   it.each(["chatpop", "v1, chat", ""])(
     "refuses an upgrade offering a subprotocol (%j) with 400 and accepts nothing",
     async (subprotocol) => {
-      const { cookie } = await newSession();
+      const { cookie } = await issueSession();
       const res = await call(upgradeRequest({ cookie, subprotocol }), envWithoutCoordinator());
       expect(res.status).toBe(400);
       expect(res.webSocket).toBeNull();
@@ -255,7 +185,7 @@ describe("GET /api/ws — rejections inside the socket (no DO contact)", () => {
     "/api/ws?v=%31",
     "/api/ws?v=12;",
   ])("rejects %s with unsupported_version and close 4000", async (path) => {
-    const { cookie } = await newSession();
+    const { cookie } = await issueSession();
     const res = await call(upgradeRequest({ path, cookie }), envWithoutCoordinator());
     await expectRejected(res, "unsupported_version", CloseCode.protocolError);
   });
@@ -264,7 +194,7 @@ describe("GET /api/ws — rejections inside the socket (no DO contact)", () => {
     "rejects every upgrade with service_unavailable and close 4503 during an emergency stop (%s)",
     async (value) => {
       vi.spyOn(console, "error").mockImplementation(() => {});
-      const { cookie } = await newSession();
+      const { cookie } = await issueSession();
       const stopped = {
         ...envWithoutCoordinator(),
         EMERGENCY_STOP: value,
@@ -280,13 +210,13 @@ describe("GET /api/ws — rejections inside the socket (no DO contact)", () => {
   });
 
   it("rejects an expired session with session_invalid and close 4401", async () => {
-    const { cookie } = await newSession(Date.now() - LIMITS.sessionTtlMs - 1_000);
+    const { cookie } = await issueSession(Date.now() - LIMITS.sessionTtlMs - 1_000);
     const res = await call(upgradeRequest({ cookie }), envWithoutCoordinator());
     await expectRejected(res, "session_invalid", CloseCode.sessionInvalid);
   });
 
   it("rejects a tampered session with session_invalid and close 4401", async () => {
-    const { cookie } = await newSession();
+    const { cookie } = await issueSession();
     const tampered = cookie.slice(0, -1) + (cookie.endsWith("A") ? "B" : "A");
     const res = await call(upgradeRequest({ cookie: tampered }), envWithoutCoordinator());
     await expectRejected(res, "session_invalid", CloseCode.sessionInvalid);
@@ -294,7 +224,7 @@ describe("GET /api/ws — rejections inside the socket (no DO contact)", () => {
 
   it("closes with a bare 4500 when SESSION_SECRET is unusable", async () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
-    const { cookie } = await newSession();
+    const { cookie } = await issueSession();
     const res = await call(upgradeRequest({ cookie }), {
       ...envWithoutCoordinator(),
       SESSION_SECRET: "too-short",
@@ -313,7 +243,7 @@ describe("GET /api/ws — rejections inside the socket (no DO contact)", () => {
 
 describe("Coordinator DO transport", () => {
   it("accepts a valid upgrade and sends session.ready with the session expiry", async () => {
-    const { cookie, session } = await newSession();
+    const { cookie, session } = await issueSession();
     const client = clientOf(await call(upgradeRequest({ cookie })));
     expect(await client.next()).toEqual({
       v: 12,
@@ -347,7 +277,7 @@ describe("Coordinator DO transport", () => {
   });
 
   it("answers the exact PING_FRAME with PONG_FRAME (auto-response)", async () => {
-    const client = await connect((await newSession()).cookie);
+    const client = await connectViaWorker((await issueSession()).cookie);
     client.send(PING_FRAME);
     expect(await client.nextRaw()).toBe(PONG_FRAME);
 
@@ -359,13 +289,13 @@ describe("Coordinator DO transport", () => {
   });
 
   it("answers a differently formatted ping itself", async () => {
-    const client = await connect((await newSession()).cookie);
+    const client = await connectViaWorker((await issueSession()).cookie);
     client.send('{ "type": "ping", "v":12 }');
     expect(await client.nextRaw()).toBe(PONG_FRAME);
   });
 
   it("rejects an oversized frame with frame_too_large and keeps the connection", async () => {
-    const client = await connect((await newSession()).cookie);
+    const client = await connectViaWorker((await issueSession()).cookie);
     const text = "x".repeat(LIMITS.frameMaxBytes);
     client.send(JSON.stringify({ v: 12, type: "chat.typing", text }));
     expect(await client.next()).toEqual({
@@ -393,7 +323,7 @@ describe("Coordinator DO transport", () => {
       { code: "invalid_event", rejected: "queue.cancel" },
     ],
   ])("answers a %s frame with a non-fatal error", async (_label, frame, expected) => {
-    const client = await connect((await newSession()).cookie);
+    const client = await connectViaWorker((await issueSession()).cookie);
     client.send(frame);
     expect(await client.next()).toEqual({ v: 12, type: "error", fatal: false, ...expected });
     client.send(PING_FRAME);
@@ -401,7 +331,7 @@ describe("Coordinator DO transport", () => {
   });
 
   it("closes with 4000 on a frame of the never-released timed-chat version 7 (QA-01)", async () => {
-    const client = await connect((await newSession()).cookie);
+    const client = await connectViaWorker((await issueSession()).cookie);
     client.send('{"v":7,"type":"queue.join"}');
     expect(await client.next()).toEqual({
       v: 12,
@@ -416,7 +346,7 @@ describe("Coordinator DO transport", () => {
   });
 
   it("closes with 4000 on a frame of another protocol version", async () => {
-    const client = await connect((await newSession()).cookie);
+    const client = await connectViaWorker((await issueSession()).cookie);
     client.send('{"v":13,"type":"queue.join"}');
     expect(await client.next()).toEqual({
       v: 12,
@@ -431,8 +361,8 @@ describe("Coordinator DO transport", () => {
   });
 
   it("rejects events that are not allowed in IDLE without changing state", async () => {
-    const { cookie, session } = await newSession();
-    const client = await connect(cookie);
+    const { cookie, session } = await issueSession();
+    const client = await connectViaWorker(cookie);
     const matchId = "6f1c1e4e-8f0e-4b8e-9a51-1f2d3c4b5a69";
 
     client.send('{"v":12,"type":"queue.cancel"}');
@@ -462,9 +392,9 @@ describe("Coordinator DO transport", () => {
   });
 
   it("replaces the older connection of the same session (newest wins)", async () => {
-    const { cookie, session } = await newSession();
-    const first = await connect(cookie);
-    const second = await connect(cookie);
+    const { cookie, session } = await issueSession();
+    const first = await connectViaWorker(cookie);
+    const second = await connectViaWorker(cookie);
 
     expect(await first.next()).toEqual({
       v: 12,
@@ -488,11 +418,11 @@ describe("Coordinator DO transport", () => {
   });
 
   it("does not affect connections of other sessions", async () => {
-    const a = await connect((await newSession()).cookie);
-    await connect((await newSession()).cookie);
+    const a = await connectViaWorker((await issueSession()).cookie);
+    await connectViaWorker((await issueSession()).cookie);
     a.send(PING_FRAME);
     expect(await a.nextRaw()).toBe(PONG_FRAME);
-    expect(a.frames).toEqual([]);
+    expect(await a.untilPong()).toEqual([]);
   });
 
   it("rejects connections beyond LIMITS.maxConnections with server_busy and close 4429", async () => {
@@ -502,9 +432,9 @@ describe("Coordinator DO transport", () => {
         state.getWebSockets().filter((ws) => ws.readyState === WebSocket.OPEN).length,
     );
     for (let i = open; i < LIMITS.maxConnections; i++) {
-      await connect((await newSession()).cookie);
+      await connectViaWorker((await issueSession()).cookie);
     }
-    const client = clientOf(await call(upgradeRequest({ cookie: (await newSession()).cookie })));
+    const client = clientOf(await call(upgradeRequest({ cookie: (await issueSession()).cookie })));
     expect(await client.next()).toEqual({
       v: 12,
       type: "error",
@@ -516,8 +446,8 @@ describe("Coordinator DO transport", () => {
   });
 
   it("cleans up a socket the client closed", async () => {
-    const { cookie, session } = await newSession();
-    const client = await connect(cookie);
+    const { cookie, session } = await issueSession();
+    const client = await connectViaWorker(cookie);
     client.close();
     await client.closed;
     await vi.waitFor(async () => {
@@ -534,9 +464,11 @@ describe("Coordinator DO transport", () => {
 
 describe("session expiry while connected", () => {
   it("closes an idle socket with session_expired and 4401 when the session expires", async () => {
-    // A session that expires 400 ms from now. Heartbeats never wake the DO, so only the alarm can end it.
-    const { cookie, session } = await newSession(Date.now() - LIMITS.sessionTtlMs + 400);
-    const client = await connect(cookie);
+    // Due in 5 s, before any other deadline on the shared instance, so the alarm is armed for it (it is
+    // expired at once below: nothing waits for the clock). Heartbeats never wake the DO; only the alarm can
+    // end it.
+    const { cookie, session } = await issueSession(Date.now() - LIMITS.sessionTtlMs + 5_000);
+    const client = await connectViaWorker(cookie);
     const alarm = await runInDurableObject(coordinator(), (_instance, state) =>
       state.storage.getAlarm(),
     );
@@ -545,10 +477,9 @@ describe("session expiry while connected", () => {
     client.send(PING_FRAME); // auto-responded: does not extend anything
     expect(await client.nextRaw()).toBe(PONG_FRAME);
 
-    await new Promise((resolve) =>
-      setTimeout(resolve, Math.max(0, session.expiresAt - Date.now() + 50)),
-    );
-    await runDurableObjectAlarm(coordinator()); // no-op if the alarm has already fired on its own
+    // The session expires now, as the Coordinator sees it (no wait for the clock); the alarm ends it.
+    await expireSessionNow(coordinator(), { session });
+    await runDurableObjectAlarm(coordinator());
     expect(await client.next()).toEqual({
       v: 12,
       type: "error",
@@ -570,13 +501,20 @@ describe("session expiry while connected", () => {
 
 describe("ended connections", () => {
   it("marks a replaced socket ended; restores, late frames and late closes skip it", async () => {
-    const { session } = await newSession();
+    const { session } = await issueSession();
     await runInDurableObject(coordinator(), async (instance, state) => {
-      const first = clientOf(await instance.fetch(buildConnectRequest(session)));
+      // Sockets opened inside the object stay out of the registry `closeClients()` awaits: their close
+      // cannot complete outside this callback. `first` is closed by its replacement, `second` below.
+      const inside = (res: Response) => {
+        expect(res.status).toBe(101);
+        if (!res.webSocket) throw new Error("no WebSocket on the response");
+        return new TestClient(res.webSocket);
+      };
+      const first = inside(await instance.fetch(buildConnectRequest(session)));
       expect((await first.next()).type).toBe("session.ready");
       const [old] = state.getWebSockets(session.sessionId) as [WebSocket];
 
-      const second = clientOf(await instance.fetch(buildConnectRequest(session)));
+      const second = inside(await instance.fetch(buildConnectRequest(session)));
       expect((await second.next()).type).toBe("session.ready");
       expect((await first.next()) as { code: string }).toMatchObject({ code: "session_replaced" });
 
@@ -602,6 +540,7 @@ describe("ended connections", () => {
 
       second.send(PING_FRAME);
       expect(await second.nextRaw()).toBe(PONG_FRAME);
+      void second.close();
     });
   });
 });
@@ -661,8 +600,8 @@ describe("hibernation restore", () => {
   });
 
   it("round-trips the attachment and restores it in a fresh instance", async () => {
-    const { cookie, session } = await newSession();
-    const client = await connect(cookie);
+    const { cookie, session } = await issueSession();
+    const client = await connectViaWorker(cookie);
 
     await runInDurableObject(coordinator(), (_instance, state) => {
       const [ws] = state.getWebSockets(session.sessionId);
@@ -679,12 +618,12 @@ describe("hibernation restore", () => {
     // Hibernation is invisible to the client: the connection keeps working.
     client.send(PING_FRAME);
     expect(await client.nextRaw()).toBe(PONG_FRAME);
-    expect(client.frames).toEqual([]);
+    expect(await client.untilPong()).toEqual([]);
   });
 
   it("closes a socket whose attachment cannot be trusted with 4500", async () => {
-    const { cookie, session } = await newSession();
-    const client = await connect(cookie);
+    const { cookie, session } = await issueSession();
+    const client = await connectViaWorker(cookie);
 
     await runInDurableObject(coordinator(), (_instance, state) => {
       const [ws] = state.getWebSockets(session.sessionId);
@@ -705,8 +644,8 @@ describe("no message bodies at rest or in logs", () => {
       vi.spyOn(console, level),
     );
     const marker = "PRIVATE-BODY-7f3a";
-    const { cookie, session } = await newSession();
-    const client = await connect(cookie);
+    const { cookie, session } = await issueSession();
+    const client = await connectViaWorker(cookie);
     const matchId = "6f1c1e4e-8f0e-4b8e-9a51-1f2d3c4b5a69";
 
     client.send(

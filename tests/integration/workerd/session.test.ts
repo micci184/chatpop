@@ -7,9 +7,7 @@ import { createSessionToken, SESSION_COOKIE_NAME } from "../../../src/server/ses
 import { PROTOCOL_VERSION } from "../../../src/shared/protocol";
 import { HttpErrorBodySchema, SessionInfoResponseSchema } from "../../../src/shared/schemas";
 import { TURNSTILE_ACTION, TURNSTILE_TEST_SECRET_KEYS } from "../../../src/shared/turnstile";
-
-// Test-only key; real values live in `.dev.vars` / `wrangler secret`.
-const TEST_SECRET = "integration-test-session-secret-0123456789";
+import { TEST_SECRET } from "./harness";
 
 /** A made-up Turnstile secret in the shape of a real one (never a real key). */
 const FAKE_TURNSTILE_SECRET = "0x4AAAAAAA-integration-test-not-a-real-secret";

@@ -3,114 +3,32 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { LIMITS } from "../../../src/config/limits";
 import {
   ATTACHMENT_VERSION,
-  buildConnectRequest,
   type ConnectionAttachment,
   ConnectionAttachmentSchema,
   readAttachment,
 } from "../../../src/server/durable-objects/connection";
 import { MatchingCoordinator } from "../../../src/server/durable-objects/matching-coordinator";
-import { createSessionToken, type Session } from "../../../src/server/session";
-import { CloseCode, decodeServerEvent } from "../../../src/shared/protocol";
-import type { ServerEvent } from "../../../src/shared/types";
+import { CloseCode } from "../../../src/shared/protocol";
+import {
+  attachment,
+  CANCEL,
+  closeClients,
+  connect,
+  expectSilent,
+  freshCoordinator,
+  JOIN,
+  noRequeueCooldown,
+  pair,
+  type TestClient,
+} from "./harness";
 
 // Matching runs against real sockets on a fresh Coordinator instance per test, so no queue entry can
 // leak from one test into another. The Worker route in front of it is covered by websocket.test.ts.
 
-const TEST_SECRET = "integration-test-session-secret-0123456789";
-const JOIN = '{"v":12,"type":"queue.join"}';
-const CANCEL = '{"v":12,"type":"queue.cancel"}';
-
-type Stub = DurableObjectStub<MatchingCoordinator>;
-
-class TestClient {
-  readonly frames: string[] = [];
-  readonly closed: Promise<{ code: number; reason: string }>;
-  private waiters: (() => void)[] = [];
-
-  constructor(
-    readonly ws: WebSocket,
-    readonly session: Session,
-  ) {
-    this.closed = new Promise((resolve) => {
-      ws.addEventListener("close", (event) => {
-        resolve({ code: event.code, reason: event.reason });
-        this.wake();
-      });
-    });
-    ws.addEventListener("message", (event) => {
-      this.frames.push(event.data as string);
-      this.wake();
-    });
-    ws.accept();
-  }
-
-  private wake(): void {
-    for (const waiter of this.waiters.splice(0)) waiter();
-  }
-
-  async next(): Promise<ServerEvent> {
-    const deadline = Date.now() + 2_000;
-    while (this.frames.length === 0) {
-      if (Date.now() > deadline) throw new Error("no frame received");
-      await new Promise<void>((resolve) => {
-        this.waiters.push(resolve);
-        setTimeout(resolve, 50);
-      });
-    }
-    const decoded = decodeServerEvent(this.frames.shift() as string);
-    if (!decoded.ok) throw new Error(`invalid server frame: ${decoded.code}`);
-    return decoded.event;
-  }
-
-  send(frame: string): void {
-    this.ws.send(frame);
-  }
-
-  /** Close from the client side and wait until the server has completed the handshake. */
-  async close(): Promise<void> {
-    try {
-      this.ws.close(CloseCode.normal, "done");
-    } catch {
-      // already closed
-    }
-    await this.closed;
-  }
-}
-
-const clients: TestClient[] = [];
-
 afterEach(async () => {
-  await Promise.all(clients.splice(0).map((client) => client.close()));
+  await closeClients();
   vi.restoreAllMocks();
 });
-
-let instances = 0;
-function freshCoordinator(): Stub {
-  return env.MATCHING_COORDINATOR.getByName(`matching-test-${Date.now()}-${++instances}`);
-}
-
-/** Turn off the requeue cooldown (I-20) on this instance, for tests about something else. */
-function disableCooldown(stub: Stub): Promise<void> {
-  return runInDurableObject<MatchingCoordinator, void>(stub, (instance) => {
-    instance.rateLimits = { ...instance.rateLimits, requeueCooldownMs: 0 };
-  });
-}
-
-async function newSession(): Promise<Session> {
-  return (await createSessionToken(TEST_SECRET, Date.now(), LIMITS.sessionTtlMs)).session;
-}
-
-/** Connect `session` (a new one by default) straight to the DO and consume `session.ready`. */
-async function connect(stub: Stub, session?: Session): Promise<TestClient> {
-  const s = session ?? (await newSession());
-  const res = await stub.fetch(buildConnectRequest(s));
-  expect(res.status).toBe(101);
-  if (!res.webSocket) throw new Error("no WebSocket on the response");
-  const client = new TestClient(res.webSocket, s);
-  clients.push(client);
-  expect((await client.next()).type).toBe("session.ready");
-  return client;
-}
 
 async function expectWaiting(client: TestClient): Promise<void> {
   const before = Date.now();
@@ -126,31 +44,6 @@ async function expectMatch(client: TestClient): Promise<string> {
   expect(event.type).toBe("match.found");
   return (event as { matchId: string }).matchId;
 }
-
-/** Join `a` then `b` and return the match id both received. */
-async function pair(a: TestClient, b: TestClient): Promise<string> {
-  a.send(JOIN);
-  await expectWaiting(a);
-  b.send(JOIN);
-  await expectWaiting(b);
-  const matchId = await expectMatch(b);
-  expect(await expectMatch(a)).toBe(matchId);
-  return matchId;
-}
-
-/** The attachment of the session's live socket, or null if it has none. */
-function attachment(stub: Stub, client: TestClient): Promise<ConnectionAttachment | null> {
-  return runInDurableObject(stub, (_instance, state) => {
-    const live = state
-      .getWebSockets(client.session.sessionId)
-      .map((ws) => readAttachment(ws))
-      .filter((a) => a !== null);
-    return live[0] ?? null;
-  });
-}
-
-/** Give the DO a moment to deliver anything it might (wrongly) still send. */
-const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
 
 describe("matchmaking over real sockets", () => {
   it("pairs two clients: both get match.found with the same matchId", async () => {
@@ -181,8 +74,7 @@ describe("matchmaking over real sockets", () => {
     await pair(a, b);
     c.send(JOIN);
     await expectWaiting(c);
-    await settle();
-    expect(c.frames).toEqual([]);
+    await expectSilent(c);
     expect(await attachment(stub, c)).toMatchObject({ state: "WAITING", matchId: null });
     expect((await attachment(stub, c))?.waitingSince).toEqual(expect.any(Number));
   });
@@ -219,8 +111,7 @@ describe("matchmaking over real sockets", () => {
 
     b.send(JOIN);
     await expectWaiting(b);
-    await settle();
-    expect([a.frames, b.frames]).toEqual([[], []]);
+    await expectSilent(a, b);
   });
 
   it("rejects a cancel after the match with invalid_state", async () => {
@@ -250,8 +141,7 @@ describe("matchmaking over real sockets", () => {
 
     b.send(JOIN);
     await expectWaiting(b);
-    await settle();
-    expect(b.frames).toEqual([]);
+    await expectSilent(b);
     // The queue holds b only: c is paired with b.
     c.send(JOIN);
     await expectWaiting(c);
@@ -260,8 +150,7 @@ describe("matchmaking over real sockets", () => {
   });
 
   it("ends the chat when a matched client closes: the partner gets partner_disconnected", async () => {
-    const stub = freshCoordinator();
-    await disableCooldown(stub);
+    const stub = await freshCoordinator(noRequeueCooldown);
     const a = await connect(stub);
     const b = await connect(stub);
     const matchId = await pair(a, b);
@@ -315,8 +204,7 @@ describe("matchmaking over real sockets", () => {
       fatal: false,
       rejected: "chat.leave",
     });
-    await settle();
-    expect(b.frames).toEqual([]);
+    await expectSilent(b);
   });
 
   it("ends the chat of a replaced connection and does not resurrect the pair", async () => {
@@ -339,8 +227,7 @@ describe("matchmaking over real sockets", () => {
     await runInDurableObject<MatchingCoordinator, unknown>(stub, (instance) => {
       instance.restoreConnections();
     });
-    await settle();
-    expect([a2.frames, b.frames]).toEqual([[], []]);
+    await expectSilent(a2, b);
     expect((await attachment(stub, a2))?.state).toBe("IDLE");
     expect((await attachment(stub, b))?.state).toBe("ENDED");
   });
@@ -348,8 +235,7 @@ describe("matchmaking over real sockets", () => {
   // Current behaviour, on purpose: avoiding the immediate previous partner (plan F-07 "new partner") is
   // deferred to a later issue (I-21 or I-16). Change this test when that lands.
   it("re-matches the same two sessions at once if both search again (previous-partner avoidance deferred)", async () => {
-    const stub = freshCoordinator();
-    await disableCooldown(stub);
+    const stub = await freshCoordinator(noRequeueCooldown);
     const a = await connect(stub);
     const b = await connect(stub);
     const matchId = await pair(a, b);
@@ -379,8 +265,7 @@ describe("matchmaking over real sockets", () => {
     });
     await expectWaiting(b);
     await a.closed;
-    await settle();
-    expect(b.frames).toEqual([]);
+    await expectSilent(b);
     expect(a.frames).toEqual([]);
 
     // b kept its place: the next joiner is paired with b.
@@ -438,8 +323,7 @@ describe("hibernation restore", () => {
     for (const attachment of restored) {
       expect(ConnectionAttachmentSchema.safeParse(attachment).success).toBe(true);
     }
-    await settle();
-    expect([a.frames, b.frames, c.frames]).toEqual([[], [], []]);
+    await expectSilent(a, b, c);
 
     // The restored queue: d is paired with c.
     d.send(JOIN);
@@ -529,8 +413,7 @@ describe("hibernation restore", () => {
 
     // The late webSocketClose of a finds nothing left to end.
     await a.closed;
-    await settle();
-    expect(b.frames).toEqual([]);
+    await expectSilent(b);
     expect(await attachment(stub, b)).toMatchObject({ state: "ENDED", lastMatchId: matchId });
   });
 
@@ -574,7 +457,6 @@ describe("hibernation restore", () => {
     const b = await connect(stub);
     b.send(JOIN);
     await expectWaiting(b);
-    await settle();
-    expect(b.frames).toEqual([]);
+    await expectSilent(b);
   });
 });

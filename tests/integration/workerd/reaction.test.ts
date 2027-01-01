@@ -1,111 +1,28 @@
-import { env, runInDurableObject } from "cloudflare:test";
+import { runInDurableObject } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { LIMITS } from "../../../src/config/limits";
-import {
-  buildConnectRequest,
-  readAttachment,
-} from "../../../src/server/durable-objects/connection";
+import { readAttachment } from "../../../src/server/durable-objects/connection";
 import type { MatchingCoordinator } from "../../../src/server/durable-objects/matching-coordinator";
 import type { RateLimitConfig } from "../../../src/server/security/rate-limit";
-import { createSessionToken, type Session } from "../../../src/server/session";
-import { CloseCode, decodeServerEvent } from "../../../src/shared/protocol";
+import { CloseCode } from "../../../src/shared/protocol";
 import { REACTIONS } from "../../../src/shared/schemas/common";
-import type { ServerEvent } from "../../../src/shared/types";
+import {
+  closeClients,
+  connect,
+  expectSilent,
+  freshCoordinator,
+  pair,
+  type Stub,
+  type TestClient,
+} from "./harness";
 
 // POP Reactions (#82) over real sockets, on a fresh Coordinator instance per test: relayed to the current
 // partner only, refused outside the current match, limited per session for every kind together (also
 // across reconnects and in the attachment that survives hibernation), and never stored beyond their times.
 
-const TEST_SECRET = "integration-test-session-secret-0123456789";
-
-type Stub = DurableObjectStub<MatchingCoordinator>;
-
-class TestClient {
-  readonly frames: string[] = [];
-  readonly closed: Promise<{ code: number; reason: string }>;
-  private waiters: (() => void)[] = [];
-
-  constructor(
-    readonly ws: WebSocket,
-    readonly session: Session,
-  ) {
-    this.closed = new Promise((resolve) => {
-      ws.addEventListener("close", (event) => {
-        resolve({ code: event.code, reason: event.reason });
-        this.wake();
-      });
-    });
-    ws.addEventListener("message", (event) => {
-      this.frames.push(event.data as string);
-      this.wake();
-    });
-    ws.accept();
-  }
-
-  private wake(): void {
-    for (const waiter of this.waiters.splice(0)) waiter();
-  }
-
-  async next(): Promise<ServerEvent> {
-    const deadline = Date.now() + 2_000;
-    while (this.frames.length === 0) {
-      if (Date.now() > deadline) throw new Error("no frame received");
-      await new Promise<void>((resolve) => {
-        this.waiters.push(resolve);
-        setTimeout(resolve, 50);
-      });
-    }
-    const decoded = decodeServerEvent(this.frames.shift() as string);
-    if (!decoded.ok) throw new Error(`invalid server frame: ${decoded.code}`);
-    return decoded.event;
-  }
-
-  send(frame: string): void {
-    this.ws.send(frame);
-  }
-
-  chat(matchId: string, clientMsgId: string, text: string): void {
-    this.send(JSON.stringify({ v: 12, type: "chat.send", matchId, clientMsgId, text }));
-  }
-
-  async close(): Promise<void> {
-    try {
-      this.ws.close(CloseCode.normal, "done");
-    } catch {
-      // already closed
-    }
-    await this.closed;
-  }
-}
-
-const clients: TestClient[] = [];
-
 afterEach(async () => {
-  await Promise.all(clients.splice(0).map((client) => client.close()));
+  await closeClients();
   vi.restoreAllMocks();
 });
-
-let instances = 0;
-function freshCoordinator(): Stub {
-  return env.MATCHING_COORDINATOR.getByName(`reaction-test-${Date.now()}-${++instances}`);
-}
-
-async function connect(stub: Stub, session?: Session): Promise<TestClient> {
-  const s =
-    session ?? (await createSessionToken(TEST_SECRET, Date.now(), LIMITS.sessionTtlMs)).session;
-  const res = await stub.fetch(buildConnectRequest(s));
-  expect(res.status).toBe(101);
-  if (!res.webSocket) throw new Error("no WebSocket on the response");
-  const client = new TestClient(res.webSocket, s);
-  clients.push(client);
-  expect((await client.next()).type).toBe("session.ready");
-  return client;
-}
-
-/** Give the DO a moment to deliver anything it might (wrongly) still send. */
-const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
-
-const JOIN = '{"v":12,"type":"queue.join"}';
 
 /** Prefix of every test `clientReactionId`: distinctive, so no random id (base64url / UUID) can contain it. */
 const REACTION_MARKER = "reaction-marker-";
@@ -120,19 +37,6 @@ async function setLimits(stub: Stub, limits: Partial<RateLimitConfig>): Promise<
   await runInDurableObject(stub, (instance: MatchingCoordinator) => {
     instance.rateLimits = { ...instance.rateLimits, ...limits };
   });
-}
-
-/** Join `a` then `b` and return the match id both received. */
-async function pair(a: TestClient, b: TestClient): Promise<string> {
-  a.send(JOIN);
-  expect((await a.next()).type).toBe("queue.waiting");
-  b.send(JOIN);
-  expect((await b.next()).type).toBe("queue.waiting");
-  const found = await b.next();
-  expect(found.type).toBe("match.found");
-  const { matchId } = found as { matchId: string };
-  expect(await a.next()).toMatchObject({ type: "match.found", matchId });
-  return matchId;
 }
 
 describe("POP reactions", () => {
@@ -164,9 +68,7 @@ describe("POP reactions", () => {
         reaction,
       });
     }
-    await settle();
-    expect(c.frames).toEqual([]);
-    expect(d.frames).toEqual([]);
+    await expectSilent(c, d);
   });
 
   it("refuses a reaction before a match, for another match and after the chat ended", async () => {
@@ -197,8 +99,7 @@ describe("POP reactions", () => {
     expect(await a.next()).toMatchObject({ code: "stale_match", rejected: "chat.react" });
     react(b, matchAB);
     expect(await b.next()).toMatchObject({ code: "stale_match", rejected: "chat.react" });
-    await settle();
-    expect([...c.frames, ...d.frames]).toEqual([]);
+    await expectSilent(c, d);
   });
 
   it("delivers nothing after a block, even for the blocked side", async () => {
@@ -211,8 +112,7 @@ describe("POP reactions", () => {
     expect(await b.next()).toMatchObject({ type: "chat.ended", reason: "partner_left" });
     react(b, matchId);
     expect(await b.next()).toMatchObject({ code: "stale_match", rejected: "chat.react" });
-    await settle();
-    expect(a.frames).toEqual([]);
+    await expectSilent(a);
   });
 
   it("refuses an unknown kind, markup or a URL as invalid_event and relays nothing", async () => {
@@ -227,8 +127,7 @@ describe("POP reactions", () => {
         clientReactionId,
       });
     }
-    await settle();
-    expect(b.frames).toEqual([]);
+    await expectSilent(b);
   });
 
   it("enforces the minimum interval across kinds and relays nothing over it", async () => {
@@ -252,8 +151,7 @@ describe("POP reactions", () => {
     const { retryAfterMs } = refused as { retryAfterMs: number };
     expect(retryAfterMs).toBeGreaterThan(interval - 10_000);
     expect(retryAfterMs).toBeLessThanOrEqual(interval);
-    await settle();
-    expect(b.frames).toEqual([]);
+    await expectSilent(b);
   });
 
   it("enforces the per-window count for every kind together", async () => {
@@ -271,8 +169,7 @@ describe("POP reactions", () => {
     }
     react(a, matchId, "good");
     expect(await a.next()).toMatchObject({ code: "rate_limited", rejected: "chat.react" });
-    await settle();
-    expect(b.frames).toEqual([]);
+    await expectSilent(b);
     // Messages keep their own limit.
     a.send(JSON.stringify({ v: 12, type: "chat.send", matchId, clientMsgId: "m-1", text: "hi" }));
     expect(await b.next()).toMatchObject({ type: "chat.message", text: "hi" });
@@ -310,8 +207,7 @@ describe("POP reactions", () => {
     const matchId2 = await pair(a2, c);
     react(a2, matchId2, "good");
     expect(await a2.next()).toMatchObject({ code: "rate_limited", rejected: "chat.react" });
-    await settle();
-    expect(c.frames).toEqual([]);
+    await expectSilent(c);
   });
 
   it("keeps the limit across a hibernation restore and a full disconnect (REACT-04)", async () => {
@@ -341,8 +237,7 @@ describe("POP reactions", () => {
     const matchId2 = await pair(a2, c);
     react(a2, matchId2, "pop");
     expect(await a2.next()).toMatchObject({ code: "rate_limited", rejected: "chat.react" });
-    await settle();
-    expect(c.frames).toEqual([]);
+    await expectSilent(c);
   });
 
   it("closes a client that keeps sending refused reactions with policy_violation / 4008", async () => {
@@ -361,12 +256,7 @@ describe("POP reactions", () => {
     for (let i = 0; i < 10; i++) react(a, matchId, REACTIONS[i % REACTIONS.length]);
     expect((await a.closed).code).toBe(CloseCode.policyViolation);
     // The partner only learns that the chat ended; none of the refused reactions reached it.
-    const seen: ServerEvent[] = [];
-    for (;;) {
-      const event = await b.next().catch(() => null);
-      if (!event) break;
-      seen.push(event);
-    }
+    const seen = await b.untilPong();
     expect(seen.map((event) => event.type)).toEqual(["chat.ended"]);
   });
 
@@ -380,9 +270,7 @@ describe("POP reactions", () => {
     expect(await b.next()).toMatchObject({ type: "chat.ended", reason: "left" });
     expect(await a.next()).toMatchObject({ type: "chat.ended", reason: "partner_left" });
     expect(await a.next()).toMatchObject({ code: "stale_match", rejected: "chat.react" });
-    await settle();
-    expect(a.frames).toEqual([]);
-    expect(b.frames).toEqual([]);
+    await expectSilent(a, b);
 
     // The other order: the reaction is relayed first, then the chat ends.
     const [c, d] = [await connect(stub), await connect(stub)];

@@ -1,121 +1,26 @@
-import { env, runInDurableObject } from "cloudflare:test";
+import { runInDurableObject } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LIMITS } from "../../../src/config/limits";
-import {
-  buildConnectRequest,
-  markEnded,
-  readAttachment,
-} from "../../../src/server/durable-objects/connection";
+import { markEnded, readAttachment } from "../../../src/server/durable-objects/connection";
 import type { MatchingCoordinator } from "../../../src/server/durable-objects/matching-coordinator";
-import { createSessionToken, type Session } from "../../../src/server/session";
-import { CloseCode, decodeServerEvent } from "../../../src/shared/protocol";
-import type { ServerEvent } from "../../../src/shared/types";
+import { CloseCode } from "../../../src/shared/protocol";
+import {
+  closeClients,
+  connect,
+  expectSilent,
+  freshCoordinator,
+  JOIN,
+  pair,
+  type TestClient,
+} from "./harness";
 
 // Message relay (I-09) over real sockets, on a fresh Coordinator instance per test. Text validation
 // itself is unit-tested in tests/unit/protocol.test.ts; here we check it is enforced on the wire.
 
-const TEST_SECRET = "integration-test-session-secret-0123456789";
-const JOIN = '{"v":12,"type":"queue.join"}';
-
-type Stub = DurableObjectStub<MatchingCoordinator>;
-
-class TestClient {
-  readonly frames: string[] = [];
-  readonly closed: Promise<{ code: number; reason: string }>;
-  private waiters: (() => void)[] = [];
-
-  constructor(
-    readonly ws: WebSocket,
-    readonly session: Session,
-  ) {
-    this.closed = new Promise((resolve) => {
-      ws.addEventListener("close", (event) => {
-        resolve({ code: event.code, reason: event.reason });
-        this.wake();
-      });
-    });
-    ws.addEventListener("message", (event) => {
-      this.frames.push(event.data as string);
-      this.wake();
-    });
-    ws.accept();
-  }
-
-  private wake(): void {
-    for (const waiter of this.waiters.splice(0)) waiter();
-  }
-
-  async next(): Promise<ServerEvent> {
-    const deadline = Date.now() + 2_000;
-    while (this.frames.length === 0) {
-      if (Date.now() > deadline) throw new Error("no frame received");
-      await new Promise<void>((resolve) => {
-        this.waiters.push(resolve);
-        setTimeout(resolve, 50);
-      });
-    }
-    const decoded = decodeServerEvent(this.frames.shift() as string);
-    if (!decoded.ok) throw new Error(`invalid server frame: ${decoded.code}`);
-    return decoded.event;
-  }
-
-  send(frame: string): void {
-    this.ws.send(frame);
-  }
-
-  chat(matchId: string, clientMsgId: string, text: string): void {
-    this.send(JSON.stringify({ v: 12, type: "chat.send", matchId, clientMsgId, text }));
-  }
-
-  async close(): Promise<void> {
-    try {
-      this.ws.close(CloseCode.normal, "done");
-    } catch {
-      // already closed
-    }
-    await this.closed;
-  }
-}
-
-const clients: TestClient[] = [];
-
 afterEach(async () => {
-  await Promise.all(clients.splice(0).map((client) => client.close()));
+  await closeClients();
   vi.restoreAllMocks();
 });
-
-let instances = 0;
-function freshCoordinator(): Stub {
-  return env.MATCHING_COORDINATOR.getByName(`relay-test-${Date.now()}-${++instances}`);
-}
-
-async function connect(stub: Stub, session?: Session): Promise<TestClient> {
-  const s =
-    session ?? (await createSessionToken(TEST_SECRET, Date.now(), LIMITS.sessionTtlMs)).session;
-  const res = await stub.fetch(buildConnectRequest(s));
-  expect(res.status).toBe(101);
-  if (!res.webSocket) throw new Error("no WebSocket on the response");
-  const client = new TestClient(res.webSocket, s);
-  clients.push(client);
-  expect((await client.next()).type).toBe("session.ready");
-  return client;
-}
-
-/** Join `a` then `b` and return the match id both received. */
-async function pair(a: TestClient, b: TestClient): Promise<string> {
-  a.send(JOIN);
-  expect((await a.next()).type).toBe("queue.waiting");
-  b.send(JOIN);
-  expect((await b.next()).type).toBe("queue.waiting");
-  const found = await b.next();
-  expect(found.type).toBe("match.found");
-  const { matchId } = found as { matchId: string };
-  expect(await a.next()).toEqual({ v: 12, type: "match.found", matchId, partner: {} });
-  return matchId;
-}
-
-/** Give the DO a moment to deliver anything it might (wrongly) still send. */
-const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
 
 function staleMatch(clientMsgId: string) {
   return {
@@ -181,8 +86,7 @@ describe("message relay over real sockets", () => {
     await expectRelayed(b, a, matchId, "b-2", "reply 2");
 
     // Relaying changes no state on either side.
-    await settle();
-    expect([a.frames, b.frames]).toEqual([[], []]);
+    await expectSilent(a, b);
     await runInDurableObject(stub, (_instance, state) => {
       for (const client of [a, b]) {
         const [ws] = state.getWebSockets(client.session.sessionId) as [WebSocket];
@@ -209,8 +113,7 @@ describe("message relay over real sockets", () => {
     // Naming another pair's match id routes nothing there.
     a.chat(cd, "m3", "trying to reach c/d");
     expect(await a.next()).toEqual(staleMatch("m3"));
-    await settle();
-    expect([b.frames, c.frames, d.frames, idle.frames]).toEqual([[], [], [], []]);
+    await expectSilent(b, c, d, idle);
   });
 
   it("rejects a stale or unknown matchId with stale_match and delivers nothing", async () => {
@@ -220,8 +123,7 @@ describe("message relay over real sockets", () => {
     await pair(a, b);
     a.chat("6f1c1e4e-8f0e-4b8e-9a51-1f2d3c4b5a69", "m1", "hi");
     expect(await a.next()).toEqual(staleMatch("m1"));
-    await settle();
-    expect(b.frames).toEqual([]);
+    await expectSilent(b);
   });
 
   // Protocol §5 rule 1: match-scoped events never get invalid_state; a sender without a current match
@@ -240,8 +142,7 @@ describe("message relay over real sockets", () => {
     expect(await idle.next()).toEqual(staleMatch("i1"));
     waiting.chat(matchId, "w1", "hi");
     expect(await waiting.next()).toEqual(staleMatch("w1"));
-    await settle();
-    expect([a.frames, b.frames]).toEqual([[], []]);
+    await expectSilent(a, b);
   });
 
   it.each([
@@ -268,8 +169,7 @@ describe("message relay over real sockets", () => {
         rejected: "chat.send",
         clientMsgId: "bad",
       });
-      await settle();
-      expect(b.frames).toEqual([]);
+      await expectSilent(b);
 
       // The socket and the chat survive: the next valid message is relayed.
       a.chat(matchId, "good", "ok");
@@ -297,8 +197,7 @@ describe("message relay over real sockets", () => {
     const matchId = await pair(a, b);
     a.chat(matchId, "huge", "x".repeat(LIMITS.frameMaxBytes));
     expect(await a.next()).toEqual({ v: 12, type: "error", code: "frame_too_large", fatal: false });
-    await settle();
-    expect(b.frames).toEqual([]);
+    await expectSilent(b);
     a.chat(matchId, "after", "still here");
     await expectRelayed(a, b, matchId, "after", "still here");
   });
@@ -312,8 +211,7 @@ describe("message relay over real sockets", () => {
       JSON.stringify({ v: 12, type: "chat.send", matchId, clientMsgId: "m", text: "hi", to: "x" }),
     );
     expect(await a.next()).toMatchObject({ code: "invalid_event", rejected: "chat.send" });
-    await settle();
-    expect(b.frames).toEqual([]);
+    await expectSilent(b);
   });
 
   it("delivers nothing after the partner closed", async () => {
@@ -326,7 +224,7 @@ describe("message relay over real sockets", () => {
 
     a.chat(matchId, "late", "anyone there?");
     expect(await a.next()).toEqual(staleMatch("late"));
-    await settle();
+    await expectSilent(a);
     expect(b.frames).toEqual([]);
   });
 
@@ -349,7 +247,7 @@ describe("message relay over real sockets", () => {
     expect(await a.next()).toEqual(staleMatch("ghost"));
     await b.closed;
     expect(await a.next()).toMatchObject({ type: "chat.ended", reason: "partner_disconnected" });
-    await settle();
+    await expectSilent(a);
     expect(b.frames).toEqual([]);
   });
 
@@ -380,8 +278,7 @@ describe("message relay over real sockets", () => {
 
     a.chat(matchId, "m2", "still there?");
     expect(await a.next()).toEqual(staleMatch("m2"));
-    await settle();
-    expect(a.frames).toEqual([]);
+    await expectSilent(a);
     expect(
       await runInDurableObject(stub, (_instance, state) => {
         const [wsA] = state.getWebSockets(a.session.sessionId) as [WebSocket];
@@ -414,8 +311,7 @@ describe("message relay over real sockets", () => {
     expect(await b.closed).toEqual({ code: CloseCode.internalError, reason: "internal_error" });
     expect(b.frames).toEqual([]);
     expect(JSON.stringify(errors.mock.calls)).toContain("ended_socket_still_matched");
-    await settle();
-    expect(a.frames).toEqual([]);
+    await expectSilent(a);
   });
 
   it("answers a chat.send that fails unexpectedly with internal_error carrying its clientMsgId", async () => {
@@ -454,8 +350,9 @@ describe("message relay over real sockets", () => {
       clientMsgId: "m-x",
     });
     expect(JSON.stringify(errors.mock.calls)).not.toContain("secret");
-    await settle();
-    expect(b.frames).toEqual([]);
+    // Lift the failing attachment read, so the round trip itself is handled normally.
+    vi.restoreAllMocks();
+    await expectSilent(b);
   });
 
   it("never lets a replaced connection's old socket send into the match", async () => {
@@ -484,8 +381,9 @@ describe("message relay over real sockets", () => {
     // The new connection starts IDLE: the old match is stale for it too.
     a2.chat(matchId, "new", "hi");
     expect(await a2.next()).toEqual(staleMatch("new"));
-    await settle();
-    expect([a.frames, a2.frames, b.frames]).toEqual([[], [], []]);
+    await a.closed;
+    expect(a.frames).toEqual([]);
+    await expectSilent(a2, b);
   });
 });
 
