@@ -1,111 +1,23 @@
-import { env, runInDurableObject } from "cloudflare:test";
+import { runInDurableObject } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { LIMITS } from "../../../src/config/limits";
 import {
   ATTACHMENT_VERSION,
-  buildConnectRequest,
   newPassportState,
   readAttachment,
   readSocket,
 } from "../../../src/server/durable-objects/connection";
 import type { MatchingCoordinator } from "../../../src/server/durable-objects/matching-coordinator";
 import { emptyLimitState } from "../../../src/server/security/rate-limit";
-import { createSessionToken, type Session } from "../../../src/server/session";
-import { CloseCode, decodeServerEvent } from "../../../src/shared/protocol";
-import type { ServerEvent } from "../../../src/shared/types";
+import { closeClients, connect, expectSilent, freshCoordinator } from "./harness";
 
 // The optional top-screen profile (#80) over real sockets, on a fresh Coordinator instance per test:
 // it reaches the partner in match.found, the display language is a hint never passed on, an invalid profile is
 // refused, and attachments of the previous format are still read after a deploy.
 
-const TEST_SECRET = "integration-test-session-secret-0123456789";
-
-type Stub = DurableObjectStub<MatchingCoordinator>;
-
-class TestClient {
-  readonly frames: string[] = [];
-  readonly closed: Promise<{ code: number; reason: string }>;
-  private waiters: (() => void)[] = [];
-
-  constructor(
-    readonly ws: WebSocket,
-    readonly session: Session,
-  ) {
-    this.closed = new Promise((resolve) => {
-      ws.addEventListener("close", (event) => {
-        resolve({ code: event.code, reason: event.reason });
-        this.wake();
-      });
-    });
-    ws.addEventListener("message", (event) => {
-      this.frames.push(event.data as string);
-      this.wake();
-    });
-    ws.accept();
-  }
-
-  private wake(): void {
-    for (const waiter of this.waiters.splice(0)) waiter();
-  }
-
-  async next(): Promise<ServerEvent> {
-    const deadline = Date.now() + 2_000;
-    while (this.frames.length === 0) {
-      if (Date.now() > deadline) throw new Error("no frame received");
-      await new Promise<void>((resolve) => {
-        this.waiters.push(resolve);
-        setTimeout(resolve, 50);
-      });
-    }
-    const decoded = decodeServerEvent(this.frames.shift() as string);
-    if (!decoded.ok) throw new Error(`invalid server frame: ${decoded.code}`);
-    return decoded.event;
-  }
-
-  send(frame: string): void {
-    this.ws.send(frame);
-  }
-
-  chat(matchId: string, clientMsgId: string, text: string): void {
-    this.send(JSON.stringify({ v: 12, type: "chat.send", matchId, clientMsgId, text }));
-  }
-
-  async close(): Promise<void> {
-    try {
-      this.ws.close(CloseCode.normal, "done");
-    } catch {
-      // already closed
-    }
-    await this.closed;
-  }
-}
-
-const clients: TestClient[] = [];
-
 afterEach(async () => {
-  await Promise.all(clients.splice(0).map((client) => client.close()));
+  await closeClients();
   vi.restoreAllMocks();
 });
-
-let instances = 0;
-function freshCoordinator(): Stub {
-  return env.MATCHING_COORDINATOR.getByName(`profile-test-${Date.now()}-${++instances}`);
-}
-
-async function connect(stub: Stub, session?: Session): Promise<TestClient> {
-  const s =
-    session ?? (await createSessionToken(TEST_SECRET, Date.now(), LIMITS.sessionTtlMs)).session;
-  const res = await stub.fetch(buildConnectRequest(s));
-  expect(res.status).toBe(101);
-  if (!res.webSocket) throw new Error("no WebSocket on the response");
-  const client = new TestClient(res.webSocket, s);
-  clients.push(client);
-  expect((await client.next()).type).toBe("session.ready");
-  return client;
-}
-
-/** Give the DO a moment to deliver anything it might (wrongly) still send. */
-const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
 
 const join = (profile?: object, locale?: string) =>
   JSON.stringify({
@@ -195,18 +107,16 @@ describe("profile", () => {
   });
 
   it("keeps different display languages apart until the window ends, then pairs them by alarm", async () => {
-    const stub = freshCoordinator();
-    await runInDurableObject<MatchingCoordinator, void>(stub, (instance) => {
-      instance.localePreferenceMs = 600;
+    // A window far longer than the test, ended on purpose below (no race against the clock).
+    const stub = await freshCoordinator((instance) => {
+      instance.localePreferenceMs = 60_000;
     });
     const [a, b, c] = [await connect(stub), await connect(stub), await connect(stub)];
     a.send(join(undefined, "en"));
     expect((await a.next()).type).toBe("queue.waiting");
     b.send(join(undefined, "ja"));
     expect((await b.next()).type).toBe("queue.waiting");
-    await settle();
-    expect(a.frames).toEqual([]);
-    expect(b.frames).toEqual([]);
+    await expectSilent(a, b);
     // A same-language joiner is paired at once.
     c.send(join(undefined, "ja"));
     expect((await c.next()).type).toBe("queue.waiting");
@@ -214,7 +124,10 @@ describe("profile", () => {
     expect((await b.next()).type).toBe("match.found");
     // a, alone with no one to pair, keeps waiting; a joiner of any language after its window takes it.
     const d = await connect(stub);
-    await new Promise((resolve) => setTimeout(resolve, 600));
+    // a's window ends now: the window is read at each join.
+    await runInDurableObject<MatchingCoordinator, void>(stub, (instance) => {
+      instance.localePreferenceMs = 0;
+    });
     d.send(join(undefined, "ko"));
     expect((await d.next()).type).toBe("queue.waiting");
     expect((await d.next()).type).toBe("match.found");
@@ -231,8 +144,7 @@ describe("profile", () => {
     expect((await a.next()).type).toBe("queue.waiting");
     b.send(join(undefined, "zh-Hant"));
     expect((await b.next()).type).toBe("queue.waiting");
-    await settle();
-    expect(a.frames).toEqual([]);
+    await expectSilent(a);
     // Nobody else joins: the alarm armed for a's window end pairs them.
     expect((await a.next()).type).toBe("match.found");
     expect((await b.next()).type).toBe("match.found");

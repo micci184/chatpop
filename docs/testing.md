@@ -91,6 +91,13 @@ Chrome DevTools Protocol, printed as `[REACT-04]`). Set `REACTION_SCREENSHOTS_DI
 - Before asserting that nothing arrived, complete a known round trip: a ping the Durable Object answers itself
   (not byte-identical to the auto-responded heartbeat), or in E2E a message the partner is seen to receive. The DO
   handles one frame at a time and each socket delivers in order, so anything sent earlier has arrived by then.
+  In the Workers tests this is `TestClient.untilPong()` (or `expectSilent(...clients)`) from
+  `tests/integration/workerd/harness.ts`, the one shared harness for clients, sessions, fresh Coordinator
+  instances, connecting and pairing; do not copy it into a test file. Wait for the frames that could cause
+  something (their ack or relayed message) before the round trip, since two sockets are not ordered with each
+  other. Where the ping would itself change what is measured (a frame budget, a cost count) or the effect has
+  no reply (a close handler's write), wait for the condition with `vi.waitFor`, or move the deadline inside
+  the object (`expireSessionNow`, a limit seam) instead of sleeping.
 - Absence checks use distinctive strings (`e2e-forged-text-must-never-arrive`), never short ids such as `m1` that a
   random id could contain.
 - Copy is imported from the client's copy modules rather than repeated in selectors, so a wording change does not

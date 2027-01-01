@@ -16,136 +16,60 @@ import type { AppBindings } from "../../../src/server/env";
 import worker from "../../../src/server/index";
 import { verifyStamp } from "../../../src/server/passport/stamp";
 import { resetPassportStopLogForTests } from "../../../src/server/passport/switch";
-import { createSessionToken, SESSION_COOKIE_NAME, type Session } from "../../../src/server/session";
+import { createSessionToken, SESSION_COOKIE_NAME } from "../../../src/server/session";
 import type { CountryCode } from "../../../src/shared/geo";
-import { CloseCode, decodeServerEvent, websocketUrl } from "../../../src/shared/protocol";
+import { websocketUrl } from "../../../src/shared/protocol";
 import type { ServerEvent } from "../../../src/shared/types";
+import {
+  closeClients,
+  connect,
+  freshCoordinator,
+  newSession,
+  pair,
+  type Stub,
+  TEST_SECRET,
+  type TestClient,
+} from "./harness";
 
 // POP Passport stamps (PASS-02) over real sockets, on a fresh Coordinator instance per test: the award
 // matrix, once per match, consent per join, the stop switch, the missing key, hibernation and the Worker's
 // connection country. The country is injected the way the Worker does it (the internal connect request),
 // never through anything a client can send.
 
-const TEST_SECRET = "integration-test-session-secret-0123456789";
 const STAMP_KEY = "integration-test-passport-stamp-key-0123456789";
 const MATCH_FREE = { v: 12, type: "queue.join" } as const;
 
-type Stub = DurableObjectStub<MatchingCoordinator>;
 type Flags = { collect?: boolean; shareCountry?: boolean };
 
-class TestClient {
-  readonly frames: string[] = [];
-  readonly closed: Promise<{ code: number; reason: string }>;
-  private waiters: (() => void)[] = [];
-
-  constructor(
-    readonly ws: WebSocket,
-    readonly session: Session,
-  ) {
-    this.closed = new Promise((resolve) => {
-      ws.addEventListener("close", (event) => {
-        resolve({ code: event.code, reason: event.reason });
-        this.wake();
-      });
-    });
-    ws.addEventListener("message", (event) => {
-      this.frames.push(event.data as string);
-      this.wake();
-    });
-    ws.accept();
-  }
-
-  private wake(): void {
-    for (const waiter of this.waiters.splice(0)) waiter();
-  }
-
-  async next(): Promise<ServerEvent> {
-    const deadline = Date.now() + 2_000;
-    while (this.frames.length === 0) {
-      if (Date.now() > deadline) throw new Error("no frame received");
-      await new Promise<void>((resolve) => {
-        this.waiters.push(resolve);
-        setTimeout(resolve, 50);
-      });
-    }
-    const decoded = decodeServerEvent(this.frames.shift() as string);
-    if (!decoded.ok) throw new Error(`invalid server frame: ${decoded.code}`);
-    return decoded.event;
-  }
-
-  /** Every frame received so far, decoded, and the queue emptied. */
-  drain(): ServerEvent[] {
-    return this.frames.splice(0).map((raw) => {
-      const decoded = decodeServerEvent(raw);
-      if (!decoded.ok) throw new Error(`invalid server frame: ${decoded.code}`);
-      return decoded.event;
-    });
-  }
-
-  send(value: unknown): void {
-    this.ws.send(JSON.stringify(value));
-  }
-
-  join(flags?: Flags): void {
-    this.send(flags ? { ...MATCH_FREE, passport: flags } : MATCH_FREE);
-  }
-
-  chat(matchId: string, clientMsgId: string): void {
-    this.send({ v: 12, type: "chat.send", matchId, clientMsgId, text: "hello" });
-  }
-
-  async close(): Promise<void> {
-    try {
-      this.ws.close(CloseCode.normal, "done");
-    } catch {
-      // already closed
-    }
-    await this.closed;
-  }
-}
-
-const clients: TestClient[] = [];
-
 afterEach(async () => {
-  await Promise.all(clients.splice(0).map((client) => client.close()));
+  await closeClients();
   vi.restoreAllMocks();
   resetPassportStopLogForTests();
 });
 
-let instances = 0;
-async function freshCoordinator(
+/** A fresh instance with a stamp key and Passport running, then `setup`. */
+function passportCoordinator(
   setup: (instance: MatchingCoordinator) => void = () => {},
 ): Promise<Stub> {
-  const stub = env.MATCHING_COORDINATOR.getByName(`passport-test-${Date.now()}-${++instances}`);
-  await runInDurableObject(stub, (instance: MatchingCoordinator) => {
+  return freshCoordinator((instance) => {
     instance.stampSecret = STAMP_KEY;
     instance.passportRunning = true;
     setup(instance);
   });
-  return stub;
 }
 
-async function connect(stub: Stub, country: CountryCode | null = null): Promise<TestClient> {
-  const { session } = await createSessionToken(TEST_SECRET, Date.now(), LIMITS.sessionTtlMs);
-  const res = await stub.fetch(buildConnectRequest(session, country));
-  expect(res.status).toBe(101);
-  if (!res.webSocket) throw new Error("no WebSocket on the response");
-  const client = new TestClient(res.webSocket, session);
-  clients.push(client);
-  expect((await client.next()).type).toBe("session.ready");
-  return client;
+/** Connect with the connection country the Worker would pass on. */
+function connectFrom(stub: Stub, country: CountryCode | null): Promise<TestClient> {
+  return connect(stub, undefined, { country });
+}
+
+function joinFrame(flags?: Flags): string {
+  return JSON.stringify(flags ? { ...MATCH_FREE, passport: flags } : MATCH_FREE);
 }
 
 /** Join `a` then `b` with their flags; returns the match id. */
-async function pair(a: TestClient, b: TestClient, fa?: Flags, fb?: Flags): Promise<string> {
-  a.join(fa);
-  expect((await a.next()).type).toBe("queue.waiting");
-  b.join(fb);
-  expect((await b.next()).type).toBe("queue.waiting");
-  const found = await b.next();
-  expect(found.type).toBe("match.found");
-  expect((await a.next()).type).toBe("match.found");
-  return (found as { matchId: string }).matchId;
+function pairWith(a: TestClient, b: TestClient, fa?: Flags, fb?: Flags): Promise<string> {
+  return pair(a, b, { joins: [joinFrame(fa), joinFrame(fb)], partner: expect.anything() });
 }
 
 /** Both sides send one message; each receives the other's message and its own ack. */
@@ -158,27 +82,28 @@ async function exchange(a: TestClient, b: TestClient, matchId: string, tag = "1"
   expect((await a.next()).type).toBe("chat.message");
 }
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 150));
-
-function stamps(client: TestClient): string[] {
-  return client
-    .drain()
+/**
+ * The stamps `client` receives before the answer to a round trip (`untilPong()`). A stamp is signed and
+ * sent while the frame that decided it is handled, so once every frame that could decide one has been
+ * answered (its ack or relayed message seen), the round trip shows whether a stamp was sent.
+ */
+async function stamps(client: TestClient): Promise<string[]> {
+  return (await client.untilPong())
     .filter((event) => event.type === "passport.stamp")
     .map((event) => (event as { stamp: string }).stamp);
 }
 
 describe("stamp award", () => {
   it("gives the collecting side the sharing partner's country after both have sent", async () => {
-    const stub = await freshCoordinator();
-    const a = await connect(stub, "FR");
-    const b = await connect(stub, "JP");
-    const matchId = await pair(a, b, { collect: true }, { shareCountry: true });
+    const stub = await passportCoordinator();
+    const a = await connectFrom(stub, "FR");
+    const b = await connectFrom(stub, "JP");
+    const matchId = await pairWith(a, b, { collect: true }, { shareCountry: true });
 
     a.chat(matchId, "a-1");
     expect((await a.next()).type).toBe("chat.ack");
     expect((await b.next()).type).toBe("chat.message");
-    await settle();
-    expect(stamps(a)).toEqual([]); // only one side has sent
+    expect(await stamps(a)).toEqual([]); // only one side has sent
 
     b.chat(matchId, "b-1");
     expect((await b.next()).type).toBe("chat.ack");
@@ -191,29 +116,25 @@ describe("stamp award", () => {
       issuedAt: expect.any(Number),
     });
     // Nothing for the side that does not collect; nothing names a session, match or partner.
-    await settle();
-    expect(stamps(b)).toEqual([]);
+    expect(await stamps(b)).toEqual([]);
     expect(stamp).not.toContain(b.session.sessionId);
     expect(stamp).not.toContain(matchId);
   });
 
   it("issues at most one stamp per match and side", async () => {
-    const stub = await freshCoordinator();
-    const a = await connect(stub, "FR");
-    const b = await connect(stub, "JP");
+    const stub = await passportCoordinator();
+    const a = await connectFrom(stub, "FR");
+    const b = await connectFrom(stub, "JP");
     const both = { collect: true, shareCountry: true };
-    const matchId = await pair(a, b, both, both);
+    const matchId = await pairWith(a, b, both, both);
     await exchange(a, b, matchId, "1");
-    await settle();
-    const first = [...stamps(a), ...stamps(b)];
+    const first = [...(await stamps(a)), ...(await stamps(b))];
     expect(first.map((s) => s.split(".")[1]).sort()).toEqual(["FR", "JP"]);
-    for (const tag of ["2", "3"]) {
-      a.chat(matchId, `a-${tag}`);
-      b.chat(matchId, `b-${tag}`);
-    }
-    await settle();
-    expect(stamps(a)).toEqual([]);
-    expect(stamps(b)).toEqual([]);
+    // Every later frame answered before the round trip (a stray stamp would also fail the exchange).
+    await exchange(a, b, matchId, "2");
+    await exchange(a, b, matchId, "3");
+    expect(await stamps(a)).toEqual([]);
+    expect(await stamps(b)).toEqual([]);
   });
 
   it.each([
@@ -222,21 +143,20 @@ describe("stamp award", () => {
     ["nobody collects", { shareCountry: true }, { shareCountry: true }, "JP"],
     ["no flags at all", undefined, undefined, "JP"],
   ] as const)("issues nothing when %s", async (_, fa, fb, country) => {
-    const stub = await freshCoordinator();
-    const a = await connect(stub, "FR");
-    const b = await connect(stub, country);
-    const matchId = await pair(a, b, fa, fb);
+    const stub = await passportCoordinator();
+    const a = await connectFrom(stub, "FR");
+    const b = await connectFrom(stub, country);
+    const matchId = await pairWith(a, b, fa, fb);
     await exchange(a, b, matchId);
-    await settle();
-    expect(stamps(a)).toEqual([]);
-    expect(stamps(b)).toEqual([]);
+    expect(await stamps(a)).toEqual([]);
+    expect(await stamps(b)).toEqual([]);
   });
 
   it("writes no Passport state for chats where no stamp is possible", async () => {
-    const stub = await freshCoordinator();
-    const a = await connect(stub, "FR");
-    const b = await connect(stub, "JP");
-    const matchId = await pair(a, b);
+    const stub = await passportCoordinator();
+    const a = await connectFrom(stub, "FR");
+    const b = await connectFrom(stub, "JP");
+    const matchId = await pairWith(a, b);
     await exchange(a, b, matchId);
     await runInDurableObject(stub, (_instance, state) => {
       for (const ws of state.getWebSockets()) {
@@ -246,35 +166,32 @@ describe("stamp award", () => {
   });
 
   it("applies consent per join: withdrawing it before the next join stops the next stamp", async () => {
-    const stub = await freshCoordinator();
-    const a = await connect(stub, "FR");
-    const b = await connect(stub, "JP");
-    const first = await pair(a, b, { collect: true }, { shareCountry: true });
+    const stub = await passportCoordinator();
+    const a = await connectFrom(stub, "FR");
+    const b = await connectFrom(stub, "JP");
+    const first = await pairWith(a, b, { collect: true }, { shareCountry: true });
     await exchange(a, b, first);
     expect((await a.next()).type).toBe("passport.stamp");
 
-    a.send({ v: 12, type: "chat.leave", matchId: first });
-    await settle();
-    a.drain();
-    b.drain();
+    a.leave(first);
+    await a.take("chat.ended");
+    await b.take("chat.ended");
     // Joined again without sharing: the next chat between them earns nothing.
     await runInDurableObject(stub, (instance: MatchingCoordinator) => {
       instance.rateLimits = { ...instance.rateLimits, requeueCooldownMs: 0 };
     });
-    const second = await pair(a, b, { collect: true }, {});
+    const second = await pairWith(a, b, { collect: true }, {});
     await exchange(a, b, second);
-    await settle();
-    expect(stamps(a)).toEqual([]);
+    expect(await stamps(a)).toEqual([]);
   });
 
   it("sends no stamp once the chat has ended", async () => {
-    const stub = await freshCoordinator();
-    const a = await connect(stub, "FR");
-    const b = await connect(stub, "JP");
-    const matchId = await pair(a, b, { collect: true }, { shareCountry: true });
-    a.send({ v: 12, type: "chat.leave", matchId });
-    await settle();
-    a.drain();
+    const stub = await passportCoordinator();
+    const a = await connectFrom(stub, "FR");
+    const b = await connectFrom(stub, "JP");
+    const matchId = await pairWith(a, b, { collect: true }, { shareCountry: true });
+    a.leave(matchId);
+    await a.take("chat.ended");
     // A stamp decided for that match but signed after the end is dropped.
     await runInDurableObject(stub, async (instance: MatchingCoordinator, state) => {
       const [ws] = state.getWebSockets(a.session.sessionId);
@@ -285,15 +202,14 @@ describe("stamp award", () => {
       internals.pendingStamps.push({ to: ws as WebSocket, matchId, country: "JP", at: Date.now() });
       await internals.issueStamps();
     });
-    await settle();
-    expect(stamps(a)).toEqual([]);
+    expect(await stamps(a)).toEqual([]);
   });
 
   it("keeps the decision across hibernation: no stamp is lost or issued twice", async () => {
-    const stub = await freshCoordinator();
-    const a = await connect(stub, "FR");
-    const b = await connect(stub, "JP");
-    const matchId = await pair(a, b, { collect: true }, { shareCountry: true });
+    const stub = await passportCoordinator();
+    const a = await connectFrom(stub, "FR");
+    const b = await connectFrom(stub, "JP");
+    const matchId = await pairWith(a, b, { collect: true }, { shareCountry: true });
     a.chat(matchId, "a-1");
     expect((await a.next()).type).toBe("chat.ack");
     expect((await b.next()).type).toBe("chat.message");
@@ -309,18 +225,17 @@ describe("stamp award", () => {
       instance.restoreConnections(),
     );
     await exchange(a, b, matchId, "2");
-    await settle();
-    expect(stamps(a)).toEqual([]);
+    expect(await stamps(a)).toEqual([]);
   });
 });
 
 describe("cost and storage on the chat path (PASS-05)", () => {
   it("awards a stamp with no storage or alarm write, and leaves no Passport trace in storage", async () => {
-    const stub = await freshCoordinator();
-    const a = await connect(stub, "FR");
-    const b = await connect(stub, "JP");
+    const stub = await passportCoordinator();
+    const a = await connectFrom(stub, "FR");
+    const b = await connectFrom(stub, "JP");
     const both = { collect: true, shareCountry: true };
-    const matchId = await pair(a, b, both, both);
+    const matchId = await pairWith(a, b, both, both);
 
     const writes = { storage: 0, alarm: 0 };
     await runInDurableObject(stub, (_instance: MatchingCoordinator, state) => {
@@ -341,18 +256,33 @@ describe("cost and storage on the chat path (PASS-05)", () => {
     b.chat(matchId, "b-1");
     a.chat(matchId, "a-2");
     b.chat(matchId, "b-2");
-    await settle();
-    const [stampA] = stamps(a);
-    const [stampB] = stamps(b);
+    // Both acks and both relayed messages on each side: every frame has been handled.
+    const [stampA, stampB] = await Promise.all(
+      [a, b].map(async (client) => {
+        const seen: ServerEvent[] = [];
+        const count = (type: string) => seen.filter((event) => event.type === type).length;
+        while (count("chat.ack") < 2 || count("chat.message") < 2) seen.push(await client.next());
+        return [...seen, ...(await client.untilPong())]
+          .filter((event) => event.type === "passport.stamp")
+          .map((event) => (event as { stamp: string }).stamp)[0];
+      }),
+    );
     expect([stampA, stampB]).toEqual([expect.any(String), expect.any(String)]);
     // The award rides on the relay of the second side's first message: no storage, no alarm (plan §4, §12).
     expect(writes).toEqual({ storage: 0, alarm: 0 });
 
-    a.send({ v: 12, type: "chat.leave", matchId });
-    await settle();
+    a.leave(matchId);
+    await a.take("chat.ended");
+    await b.take("chat.ended");
     await a.close();
     await b.close();
-    await settle();
+    // Both close handlers have saved the sessions' limit state (the requeue cooldown runs for both).
+    await vi.waitFor(async () => {
+      const saved = await runInDurableObject(stub, (_instance: MatchingCoordinator, state) =>
+        state.storage.sql.exec("SELECT session_id FROM session_limits").toArray(),
+      );
+      expect(saved).toHaveLength(2);
+    });
     // Whatever the Coordinator keeps after the chat (limit state) holds no country, stamp or match id.
     const stored = await runInDurableObject(stub, (_instance: MatchingCoordinator, state) => {
       const tables = state.storage.sql
@@ -372,15 +302,14 @@ describe("cost and storage on the chat path (PASS-05)", () => {
 
 describe("switches and failures", () => {
   it("ignores the flags and issues nothing while Passport is stopped", async () => {
-    const stub = await freshCoordinator((instance) => {
+    const stub = await passportCoordinator((instance) => {
       instance.passportRunning = false;
     });
-    const a = await connect(stub, "FR");
-    const b = await connect(stub, "JP");
-    const matchId = await pair(a, b, { collect: true }, { shareCountry: true });
+    const a = await connectFrom(stub, "FR");
+    const b = await connectFrom(stub, "JP");
+    const matchId = await pairWith(a, b, { collect: true }, { shareCountry: true });
     await exchange(a, b, matchId);
-    await settle();
-    expect(stamps(a)).toEqual([]);
+    expect(await stamps(a)).toEqual([]);
     await runInDurableObject(stub, (_instance, state) => {
       for (const ws of state.getWebSockets()) {
         expect(readAttachment(ws)?.passport).toEqual({
@@ -396,18 +325,17 @@ describe("switches and failures", () => {
 
   it("issues nothing without a usable stamp key, logs the category once, and chat goes on", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    const stub = await freshCoordinator((instance) => {
+    const stub = await passportCoordinator((instance) => {
       instance.stampSecret = undefined;
     });
-    const a = await connect(stub, "FR");
-    const b = await connect(stub, "JP");
+    const a = await connectFrom(stub, "FR");
+    const b = await connectFrom(stub, "JP");
     const both = { collect: true, shareCountry: true };
-    const matchId = await pair(a, b, both, both);
+    const matchId = await pairWith(a, b, both, both);
     await exchange(a, b, matchId);
     await exchange(a, b, matchId, "2");
-    await settle();
-    expect(stamps(a)).toEqual([]);
-    expect(stamps(b)).toEqual([]);
+    expect(await stamps(a)).toEqual([]);
+    expect(await stamps(b)).toEqual([]);
     expect(log.mock.calls).toEqual([
       [
         JSON.stringify({
@@ -486,9 +414,8 @@ describe("connection country at the upgrade (Worker)", () => {
   });
 
   it("refuses a malformed country header on the internal connect request", async () => {
-    const stub = await freshCoordinator();
-    const { session } = await createSessionToken(TEST_SECRET, Date.now(), LIMITS.sessionTtlMs);
-    const request = buildConnectRequest(session);
+    const stub = await passportCoordinator();
+    const request = buildConnectRequest(await newSession());
     const headers = new Headers(request.headers);
     headers.set(CONNECTION_COUNTRY_HEADER, "XX");
     const res = await stub.fetch(new Request(request.url, { headers }));

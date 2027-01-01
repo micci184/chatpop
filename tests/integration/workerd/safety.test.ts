@@ -1,136 +1,36 @@
-import { env, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { exports } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LIMITS } from "../../../src/config/limits";
-import { buildConnectRequest } from "../../../src/server/durable-objects/connection";
 import type { MatchingCoordinator } from "../../../src/server/durable-objects/matching-coordinator";
 import type { SafetyLimits } from "../../../src/server/durable-objects/safety-store";
 import type { RateLimitConfig } from "../../../src/server/security/rate-limit";
-import { createSessionToken, type Session } from "../../../src/server/session";
-import { CloseCode, decodeServerEvent } from "../../../src/shared/protocol";
-import type { ServerEvent } from "../../../src/shared/types";
+import {
+  closeClients,
+  connect,
+  freshCoordinator,
+  JOIN,
+  noRequeueCooldown,
+  pair,
+  type Stub,
+  type TestClient,
+} from "./harness";
 
 // Blocking and abuse reporting (I-21) over real sockets, on a fresh Coordinator instance per test:
 // re-pairing prevention, what a report stores, its limits, TTL purge through the alarm, and that
 // nothing about blocks or reports is reachable from outside.
 
-const TEST_SECRET = "integration-test-session-secret-0123456789";
-const JOIN = '{"v":12,"type":"queue.join"}';
 const SECRET_TEXT = "safety-body-must-never-be-stored";
 const CLIENT_MSG_ID = "safety-client-msg-id-never-stored";
 
-type Stub = DurableObjectStub<MatchingCoordinator>;
-
-class TestClient {
-  readonly frames: string[] = [];
-  readonly closed: Promise<{ code: number; reason: string }>;
-  private waiters: (() => void)[] = [];
-
-  constructor(
-    readonly ws: WebSocket,
-    readonly session: Session,
-  ) {
-    this.closed = new Promise((resolve) => {
-      ws.addEventListener("close", (event) => {
-        resolve({ code: event.code, reason: event.reason });
-        this.wake();
-      });
-    });
-    ws.addEventListener("message", (event) => {
-      this.frames.push(event.data as string);
-      this.wake();
-    });
-    ws.accept();
-  }
-
-  private wake(): void {
-    for (const waiter of this.waiters.splice(0)) waiter();
-  }
-
-  async next(): Promise<ServerEvent> {
-    const deadline = Date.now() + 2_000;
-    while (this.frames.length === 0) {
-      if (Date.now() > deadline) throw new Error("no frame received");
-      await new Promise<void>((resolve) => {
-        this.waiters.push(resolve);
-        setTimeout(resolve, 50);
-      });
-    }
-    const decoded = decodeServerEvent(this.frames.shift() as string);
-    if (!decoded.ok) throw new Error(`invalid server frame: ${decoded.code}`);
-    return decoded.event;
-  }
-
-  send(frame: string): void {
-    this.ws.send(frame);
-  }
-
-  block(matchId: string): void {
-    this.send(JSON.stringify({ v: 12, type: "chat.block", matchId }));
-  }
-
-  report(matchId: string, reason = "harassment"): void {
-    this.send(JSON.stringify({ v: 12, type: "chat.report", matchId, reason }));
-  }
-
-  async close(): Promise<void> {
-    try {
-      this.ws.close(CloseCode.normal, "done");
-    } catch {
-      // already closed
-    }
-    await this.closed;
-  }
-}
-
-const clients: TestClient[] = [];
-
 afterEach(async () => {
-  await Promise.all(clients.splice(0).map((client) => client.close()));
+  await closeClients();
   vi.restoreAllMocks();
 });
 
-let instances = 0;
-/** A fresh instance without the requeue cooldown (I-20), so tests can search again at once. */
-async function freshCoordinator(): Promise<Stub> {
-  const stub = env.MATCHING_COORDINATOR.getByName(`safety-test-${Date.now()}-${++instances}`);
-  await runInDurableObject<MatchingCoordinator, void>(stub, (instance) => {
-    instance.rateLimits = { ...instance.rateLimits, requeueCooldownMs: 0 };
-  });
-  return stub;
-}
-
-async function newSession(issuedAt = Date.now()): Promise<Session> {
-  return (await createSessionToken(TEST_SECRET, issuedAt, LIMITS.sessionTtlMs)).session;
-}
-
-async function connect(stub: Stub, session?: Session): Promise<TestClient> {
-  const s = session ?? (await newSession());
-  const res = await stub.fetch(buildConnectRequest(s));
-  expect(res.status).toBe(101);
-  if (!res.webSocket) throw new Error("no WebSocket on the response");
-  const client = new TestClient(res.webSocket, s);
-  clients.push(client);
-  expect((await client.next()).type).toBe("session.ready");
-  return client;
-}
-
-/** Join `a` then `b` and return the match id both received. */
-async function pair(a: TestClient, b: TestClient): Promise<string> {
-  a.send(JOIN);
-  expect((await a.next()).type).toBe("queue.waiting");
-  b.send(JOIN);
-  expect((await b.next()).type).toBe("queue.waiting");
-  const found = await b.next();
-  expect(found.type).toBe("match.found");
-  const { matchId } = found as { matchId: string };
-  expect(await a.next()).toEqual({ v: 12, type: "match.found", matchId, partner: {} });
-  return matchId;
-}
-
 /** End `a`'s chat with `b` by `chat.leave`; both are `ENDED` afterwards. */
 async function leave(a: TestClient, b: TestClient, matchId: string): Promise<void> {
-  a.send(JSON.stringify({ v: 12, type: "chat.leave", matchId }));
+  a.leave(matchId);
   expect(await a.next()).toEqual(ended(matchId, "left"));
   expect(await b.next()).toEqual(ended(matchId, "partner_left"));
 }
@@ -138,22 +38,6 @@ async function leave(a: TestClient, b: TestClient, matchId: string): Promise<voi
 const ended = (matchId: string, reason: string) => ({ v: 12, type: "chat.ended", matchId, reason });
 const blocked = (matchId: string) => ({ v: 12, type: "chat.blocked", matchId });
 const reported = (matchId: string) => ({ v: 12, type: "chat.reported", matchId });
-
-/**
- * Everything `client` receives before the answer to a ping that reaches the DO (not byte-identical to
- * the auto-responded heartbeat). The DO handles frames one at a time and each socket delivers in order,
- * so anything caused by earlier frames arrives before the pong: an empty result proves nothing else was
- * sent, without depending on timing.
- */
-async function framesUntilPong(client: TestClient): Promise<ServerEvent[]> {
-  client.send('{"type":"ping","v":12}');
-  const before: ServerEvent[] = [];
-  for (;;) {
-    const event = await client.next();
-    if (event.type === "pong") return before;
-    before.push(event);
-  }
-}
 
 interface BlockRow {
   blocker_session_id: string;
@@ -225,7 +109,7 @@ function scheduledAlarm(stub: Stub): Promise<number | null> {
 
 describe("chat.block", () => {
   it("during a chat: stores the block, ends the chat (partner sees partner_left), then acks", async () => {
-    const stub = await freshCoordinator();
+    const stub = await freshCoordinator(noRequeueCooldown);
     const a = await connect(stub);
     const b = await connect(stub);
     const matchId = await pair(a, b);
@@ -250,11 +134,11 @@ describe("chat.block", () => {
     // Both are ENDED; the chat is over for good.
     a.send(JSON.stringify({ v: 12, type: "chat.send", matchId, clientMsgId: "x1", text: "hi" }));
     expect(await a.next()).toMatchObject({ type: "error", code: "stale_match" });
-    expect(await framesUntilPong(b)).toEqual([]);
+    expect(await b.untilPong()).toEqual([]);
   });
 
   it("after the chat ended: blocks the last partner without sending the partner anything", async () => {
-    const stub = await freshCoordinator();
+    const stub = await freshCoordinator(noRequeueCooldown);
     const a = await connect(stub);
     const b = await connect(stub);
     const matchId = await pair(a, b);
@@ -265,13 +149,13 @@ describe("chat.block", () => {
     // A repeated block is idempotent: acked again, stored once.
     a.block(matchId);
     expect(await a.next()).toEqual(blocked(matchId));
-    expect(await framesUntilPong(b)).toEqual([]);
+    expect(await b.untilPong()).toEqual([]);
     expect(await rows<BlockRow>(stub, "blocks")).toHaveLength(1);
   });
 
   for (const order of ["blocker joins first", "blocked joins first"] as const) {
     it(`never pairs the two sessions again (${order}), but both still match others`, async () => {
-      const stub = await freshCoordinator();
+      const stub = await freshCoordinator(noRequeueCooldown);
       const a = await connect(stub);
       const b = await connect(stub);
       const matchId = await pair(a, b);
@@ -285,8 +169,8 @@ describe("chat.block", () => {
       expect((await first.next()).type).toBe("queue.waiting");
       second.send(JOIN);
       expect((await second.next()).type).toBe("queue.waiting");
-      expect(await framesUntilPong(first)).toEqual([]);
-      expect(await framesUntilPong(second)).toEqual([]);
+      expect(await first.untilPong()).toEqual([]);
+      expect(await second.untilPong()).toEqual([]);
 
       // A third session pairs with one of them (random); the other keeps waiting.
       const c = await connect(stub);
@@ -294,13 +178,13 @@ describe("chat.block", () => {
       expect((await c.next()).type).toBe("queue.waiting");
       const found = await c.next();
       expect(found.type).toBe("match.found");
-      const received = [await framesUntilPong(a), await framesUntilPong(b)];
+      const received = [await a.untilPong(), await b.untilPong()];
       expect(received.filter((events) => events.length > 0)).toEqual([[found]]);
     });
   }
 
   it("survives a new connection of the blocked session (reload / second tab)", async () => {
-    const stub = await freshCoordinator();
+    const stub = await freshCoordinator(noRequeueCooldown);
     const a = await connect(stub);
     const b = await connect(stub);
     const matchId = await pair(a, b);
@@ -314,12 +198,12 @@ describe("chat.block", () => {
     expect((await b2.next()).type).toBe("queue.waiting");
     a.send(JOIN);
     expect((await a.next()).type).toBe("queue.waiting");
-    expect(await framesUntilPong(a)).toEqual([]);
-    expect(await framesUntilPong(b2)).toEqual([]);
+    expect(await a.untilPong()).toEqual([]);
+    expect(await b2.untilPong()).toEqual([]);
   });
 
   it("keeps at most blockMaxPerSession blocks per session, replacing the oldest", async () => {
-    const stub = await freshCoordinator();
+    const stub = await freshCoordinator(noRequeueCooldown);
     await setLimits(stub, { blockMaxPerSession: 1 });
     const a = await connect(stub);
     const b = await connect(stub);
@@ -341,7 +225,7 @@ describe("chat.block", () => {
 
 describe("chat.report", () => {
   it("during a chat: stores exactly the documented fields, acks, and the chat goes on", async () => {
-    const stub = await freshCoordinator();
+    const stub = await freshCoordinator(noRequeueCooldown);
     const a = await connect(stub);
     const b = await connect(stub);
     const matchId = await pair(a, b);
@@ -360,7 +244,7 @@ describe("chat.report", () => {
     const before = Date.now();
     a.report(matchId, "spam");
     expect(await a.next()).toEqual(reported(matchId));
-    expect(await framesUntilPong(b)).toEqual([]);
+    expect(await b.untilPong()).toEqual([]);
 
     const stored = await rows<ReportRow>(stub, "reports");
     expect(stored).toHaveLength(1);
@@ -399,7 +283,7 @@ describe("chat.report", () => {
   });
 
   it("after the chat ended: reports the last partner; a repeat is acked but stored once", async () => {
-    const stub = await freshCoordinator();
+    const stub = await freshCoordinator(noRequeueCooldown);
     const a = await connect(stub);
     const b = await connect(stub);
     const matchId = await pair(a, b);
@@ -414,7 +298,7 @@ describe("chat.report", () => {
   });
 
   it("is limited per session: over reportRate the report is refused with rate_limited", async () => {
-    const stub = await freshCoordinator();
+    const stub = await freshCoordinator(noRequeueCooldown);
     await setRateLimits(stub, { reportRate: { count: 1, windowMs: 60_000 } });
     const a = await connect(stub);
     const b = await connect(stub);
@@ -449,7 +333,7 @@ describe("chat.report", () => {
   });
 
   it("keeps at most reportMaxPerSession reports per reporter, replacing its own oldest", async () => {
-    const stub = await freshCoordinator();
+    const stub = await freshCoordinator(noRequeueCooldown);
     await setLimits(stub, { reportMaxPerSession: 1 });
     const a = await connect(stub);
     const b = await connect(stub);
@@ -474,7 +358,7 @@ describe("chat.report", () => {
 
   it("at the total bound replaces the oldest report instead of refusing, logging only a category", async () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
-    const stub = await freshCoordinator();
+    const stub = await freshCoordinator(noRequeueCooldown);
     await setLimits(stub, { reportMaxStored: 1 });
     const a = await connect(stub);
     const b = await connect(stub);
@@ -497,7 +381,7 @@ describe("chat.report", () => {
 
 describe("authorization", () => {
   it("only the current or last match can be blocked or reported (stale_match, nothing stored)", async () => {
-    const stub = await freshCoordinator();
+    const stub = await freshCoordinator(noRequeueCooldown);
     const a = await connect(stub);
     const b = await connect(stub);
     const other = "6f1c1e4e-8f0e-4b8e-9a51-1f2d3c4b5a69";
@@ -537,7 +421,7 @@ describe("authorization", () => {
         expect(res.status).toBe(404);
       }
     }
-    const stub = await freshCoordinator();
+    const stub = await freshCoordinator(noRequeueCooldown);
     for (const url of ["https://coordinator.internal/reports", "https://coordinator.internal/"]) {
       const res = await stub.fetch(new Request(url));
       expect(res.status).toBe(404);
@@ -555,7 +439,7 @@ function expireRows(stub: Stub, table: "blocks" | "reports"): Promise<void> {
 describe("retention", () => {
   // Clock-independent: rows are made due directly and the alarm is run with `runDurableObjectAlarm`.
   it("arms the alarm for a report's expires_at and deletes the report when it is due", async () => {
-    const stub = await freshCoordinator();
+    const stub = await freshCoordinator(noRequeueCooldown);
     // Shorter than the session TTL, so the report is the earliest deadline; far from any test timing.
     await setLimits(stub, { reportTtlMs: 60 * 60_000 });
     const a = await connect(stub);
@@ -576,7 +460,7 @@ describe("retention", () => {
   });
 
   it("deletes a block once it is due (expires_at is the blocking session's expiry)", async () => {
-    const stub = await freshCoordinator();
+    const stub = await freshCoordinator(noRequeueCooldown);
     const a = await connect(stub);
     const b = await connect(stub);
     const matchId = await pair(a, b);

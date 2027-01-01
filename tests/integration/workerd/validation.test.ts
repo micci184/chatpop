@@ -13,9 +13,19 @@ import type { AppBindings } from "../../../src/server/env";
 import worker from "../../../src/server/index";
 import { resetEmergencyStopLogForTests } from "../../../src/server/security/emergency-stop";
 import { createSessionToken } from "../../../src/server/session";
-import { CloseCode, decodeServerEvent, websocketUrl } from "../../../src/shared/protocol";
+import { CloseCode, websocketUrl } from "../../../src/shared/protocol";
 import { TURNSTILE_TEST_SECRET_KEYS } from "../../../src/shared/turnstile";
-import type { ServerEvent } from "../../../src/shared/types";
+import {
+  closeClients,
+  connect,
+  DO_PING,
+  freshCoordinator,
+  joinAll,
+  register,
+  type Stub,
+  TEST_SECRET,
+  TestClient,
+} from "./harness";
 
 // Validation of load, privacy and operational safeguards (I-24), inside workerd:
 //
@@ -29,114 +39,14 @@ import type { ServerEvent } from "../../../src/shared/types";
 //
 // Absence checks follow a known round trip (a ping answered by the DO), never a sleep (docs/testing.md).
 
-const TEST_SECRET = "integration-test-session-secret-0123456789";
-const JOIN = '{"v":12,"type":"queue.join"}';
-/** Not byte-identical to the auto-responded heartbeat, so the DO itself answers it, in frame order. */
-const DO_PING = '{"type":"ping","v":12}';
-
-type Stub = DurableObjectStub<MatchingCoordinator>;
-
-class TestClient {
-  readonly frames: string[] = [];
-  readonly closed: Promise<{ code: number; reason: string }>;
-  private waiters: (() => void)[] = [];
-
-  constructor(readonly ws: WebSocket) {
-    this.closed = new Promise((resolve) => {
-      ws.addEventListener("close", (event) => {
-        resolve({ code: event.code, reason: event.reason });
-        this.wake();
-      });
-    });
-    ws.addEventListener("message", (event) => {
-      this.frames.push(event.data as string);
-      this.wake();
-    });
-    ws.accept();
-  }
-
-  private wake(): void {
-    for (const waiter of this.waiters.splice(0)) waiter();
-  }
-
-  async next(): Promise<ServerEvent> {
-    const deadline = Date.now() + 5_000;
-    while (this.frames.length === 0) {
-      if (Date.now() > deadline) throw new Error("no frame received");
-      await new Promise<void>((resolve) => {
-        this.waiters.push(resolve);
-        setTimeout(resolve, 50);
-      });
-    }
-    const decoded = decodeServerEvent(this.frames.shift() as string);
-    if (!decoded.ok) throw new Error(`invalid server frame: ${decoded.code}`);
-    return decoded.event;
-  }
-
-  send(frame: string): void {
-    this.ws.send(frame);
-  }
-
-  chat(matchId: string, clientMsgId: string, text: string): void {
-    this.send(JSON.stringify({ v: 12, type: "chat.send", matchId, clientMsgId, text }));
-  }
-
-  /** Every event received before the answer to a DO-handled ping. */
-  async untilPong(): Promise<ServerEvent[]> {
-    this.send(DO_PING);
-    const before: ServerEvent[] = [];
-    for (;;) {
-      const event = await this.next();
-      if (event.type === "pong") return before;
-      before.push(event);
-    }
-  }
-
-  async close(): Promise<void> {
-    try {
-      this.ws.close(CloseCode.normal, "done");
-    } catch {
-      // already closed
-    }
-    await this.closed;
-  }
-}
-
-const clients: TestClient[] = [];
+/** Many sockets at once: a longer deadline than the default for every frame. */
+const TIMEOUT_MS = 5_000;
+const connectMany = (stub: Stub) => connect(stub, undefined, { timeoutMs: TIMEOUT_MS });
 
 afterEach(async () => {
-  await Promise.all(clients.splice(0).map((client) => client.close()));
+  await closeClients();
   vi.restoreAllMocks();
 });
-
-let instances = 0;
-function freshCoordinator(): Stub {
-  return env.MATCHING_COORDINATOR.getByName(`validation-test-${Date.now()}-${++instances}`);
-}
-
-async function connect(stub: Stub): Promise<TestClient> {
-  const { session } = await createSessionToken(TEST_SECRET, Date.now(), LIMITS.sessionTtlMs);
-  const res = await stub.fetch(buildConnectRequest(session));
-  expect(res.status).toBe(101);
-  if (!res.webSocket) throw new Error("no WebSocket on the response");
-  const client = new TestClient(res.webSocket);
-  clients.push(client);
-  expect((await client.next()).type).toBe("session.ready");
-  return client;
-}
-
-/** Every client joins in the same tick; returns each client's matchId once all are paired. */
-async function joinAll(all: TestClient[]): Promise<string[]> {
-  for (const client of all) client.send(JOIN);
-  return Promise.all(
-    all.map(async (client) => {
-      expect((await client.next()).type).toBe("queue.waiting");
-      const found = await client.next();
-      expect(found.type).toBe("match.found");
-      return (found as { matchId: string }).matchId;
-    }),
-  );
-}
 
 /** Groups clients by matchId; fails unless every match has exactly two members. */
 function pairsOf(all: TestClient[], matchIds: string[]): [TestClient, TestClient, string][] {
@@ -157,7 +67,7 @@ describe("capacity at LIMITS.maxConnections (I-24)", () => {
   }, async () => {
     const stub = freshCoordinator();
     const all = await Promise.all(
-      Array.from({ length: LIMITS.maxConnections }, () => connect(stub)),
+      Array.from({ length: LIMITS.maxConnections }, () => connectMany(stub)),
     );
     const pairs = pairsOf(all, await joinAll(all));
     expect(pairs).toHaveLength(LIMITS.maxConnections / 2);
@@ -195,7 +105,7 @@ describe("capacity at LIMITS.maxConnections (I-24)", () => {
     // One more is refused with server_busy / 4429.
     const { session } = await createSessionToken(TEST_SECRET, Date.now(), LIMITS.sessionTtlMs);
     const res = await stub.fetch(buildConnectRequest(session));
-    const busy = new TestClient(res.webSocket as WebSocket);
+    const busy = new TestClient(res.webSocket as WebSocket, undefined, TIMEOUT_MS);
     expect(await busy.next()).toEqual({
       v: 12,
       type: "error",
@@ -209,7 +119,7 @@ describe("capacity at LIMITS.maxConnections (I-24)", () => {
     const [leaver, partner, matchId] = pairs[0] as [TestClient, TestClient, string];
     await leaver.close();
     expect(await partner.next()).toMatchObject({ type: "chat.ended", matchId });
-    await connect(stub);
+    await connectMany(stub);
   });
 
   it("ends every connection with service_unavailable / 4503 at full capacity (emergency stop)", {
@@ -217,7 +127,7 @@ describe("capacity at LIMITS.maxConnections (I-24)", () => {
   }, async () => {
     const stub = freshCoordinator();
     const all = await Promise.all(
-      Array.from({ length: LIMITS.maxConnections }, () => connect(stub)),
+      Array.from({ length: LIMITS.maxConnections }, () => connectMany(stub)),
     );
     await joinAll(all);
 
@@ -350,8 +260,7 @@ describe("privacy and log audit over a full session lifecycle (I-24)", () => {
         }),
       );
       expect(upgraded.status).toBe(101);
-      const user = new TestClient(upgraded.webSocket as WebSocket);
-      clients.push(user);
+      const user = register(new TestClient(upgraded.webSocket as WebSocket, undefined, TIMEOUT_MS));
       expect((await user.next()).type).toBe("session.ready");
       users.push(user);
     }

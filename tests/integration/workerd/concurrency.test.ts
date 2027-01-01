@@ -1,127 +1,27 @@
-import { env, runInDurableObject } from "cloudflare:test";
+import { runInDurableObject } from "cloudflare:test";
 import { afterEach, describe, expect, it } from "vitest";
-import { LIMITS } from "../../../src/config/limits";
-import { buildConnectRequest } from "../../../src/server/durable-objects/connection";
-import type { MatchingCoordinator } from "../../../src/server/durable-objects/matching-coordinator";
-import { createSessionToken, type Session } from "../../../src/server/session";
-import { CloseCode, decodeServerEvent } from "../../../src/shared/protocol";
-import type { ServerEvent } from "../../../src/shared/types";
+import {
+  closeClients,
+  connect,
+  freshCoordinator,
+  joinAll,
+  type Stub,
+  type TestClient,
+} from "./harness";
 
 // Many clients at once on one Coordinator (I-23): simultaneous joins are paired exactly once, several
 // pairs relay in parallel without crossing, and a client flooding malformed or forged frames in between
 // changes nothing for the pairs. Absence checks follow a known round trip (a ping answered by the DO).
 
-const TEST_SECRET = "integration-test-session-secret-0123456789";
-const JOIN = '{"v":12,"type":"queue.join"}';
-/** Not byte-identical to the auto-responded heartbeat, so the DO itself answers it, in frame order. */
-const DO_PING = '{"type":"ping","v":12}';
+afterEach(closeClients);
 
-type Stub = DurableObjectStub<MatchingCoordinator>;
-
-class TestClient {
-  readonly frames: string[] = [];
-  readonly closed: Promise<number>;
-  private waiters: (() => void)[] = [];
-
-  constructor(
-    readonly ws: WebSocket,
-    readonly session: Session,
-  ) {
-    this.closed = new Promise((resolve) => {
-      ws.addEventListener("close", (event) => {
-        resolve(event.code);
-        this.wake();
-      });
-    });
-    ws.addEventListener("message", (event) => {
-      this.frames.push(event.data as string);
-      this.wake();
-    });
-    ws.accept();
-  }
-
-  private wake(): void {
-    for (const waiter of this.waiters.splice(0)) waiter();
-  }
-
-  async next(): Promise<ServerEvent> {
-    const deadline = Date.now() + 5_000;
-    while (this.frames.length === 0) {
-      if (Date.now() > deadline) throw new Error("no frame received");
-      await new Promise<void>((resolve) => {
-        this.waiters.push(resolve);
-        setTimeout(resolve, 50);
-      });
-    }
-    const decoded = decodeServerEvent(this.frames.shift() as string);
-    if (!decoded.ok) throw new Error(`invalid server frame: ${decoded.code}`);
-    return decoded.event;
-  }
-
-  send(frame: string | ArrayBuffer): void {
-    this.ws.send(frame);
-  }
-
-  /** Every event received before the answer to a DO-handled ping. */
-  async untilPong(): Promise<ServerEvent[]> {
-    this.send(DO_PING);
-    const before: ServerEvent[] = [];
-    for (;;) {
-      const event = await this.next();
-      if (event.type === "pong") return before;
-      before.push(event);
-    }
-  }
-
-  async close(): Promise<void> {
-    try {
-      this.ws.close(CloseCode.normal, "done");
-    } catch {
-      // already closed
-    }
-    await this.closed;
-  }
-}
-
-const clients: TestClient[] = [];
-
-afterEach(async () => {
-  await Promise.all(clients.splice(0).map((client) => client.close()));
-});
-
-let instances = 0;
-function freshCoordinator(): Stub {
-  return env.MATCHING_COORDINATOR.getByName(`concurrency-test-${Date.now()}-${++instances}`);
-}
-
-async function connect(stub: Stub): Promise<TestClient> {
-  const { session } = await createSessionToken(TEST_SECRET, Date.now(), LIMITS.sessionTtlMs);
-  const res = await stub.fetch(buildConnectRequest(session));
-  expect(res.status).toBe(101);
-  if (!res.webSocket) throw new Error("no WebSocket on the response");
-  const client = new TestClient(res.webSocket, session);
-  clients.push(client);
-  expect((await client.next()).type).toBe("session.ready");
-  return client;
-}
-
-/** Every client joins in the same tick; returns each client's matchId once all are paired. */
-async function joinAll(all: TestClient[]): Promise<string[]> {
-  for (const client of all) client.send(JOIN);
-  return Promise.all(
-    all.map(async (client) => {
-      expect((await client.next()).type).toBe("queue.waiting");
-      const found = await client.next();
-      expect(found.type).toBe("match.found");
-      return (found as { matchId: string }).matchId;
-    }),
-  );
-}
+/** Many sockets at once: a longer deadline than the default for every frame. */
+const connectMany = (stub: Stub) => connect(stub, undefined, { timeoutMs: 5_000 });
 
 describe("many clients on one Coordinator", () => {
   it("pairs simultaneous joins exactly once: disjoint pairs, nobody twice or alone", async () => {
     const stub = freshCoordinator();
-    const all = await Promise.all(Array.from({ length: 12 }, () => connect(stub)));
+    const all = await Promise.all(Array.from({ length: 12 }, () => connectMany(stub)));
     const matchIds = await joinAll(all);
 
     const members = new Map<string, TestClient[]>();
@@ -139,9 +39,9 @@ describe("many clients on one Coordinator", () => {
 
   it("relays every pair in parallel without crossing, even with a flooding client in between", async () => {
     const stub = freshCoordinator();
-    const all = await Promise.all(Array.from({ length: 8 }, () => connect(stub)));
+    const all = await Promise.all(Array.from({ length: 8 }, () => connectMany(stub)));
     const matchIds = await joinAll(all);
-    const mallory = await connect(stub);
+    const mallory = await connectMany(stub);
 
     const marker = (i: number, n: number) => `concurrency-marker-client${i}-msg${n}`;
     const forged = "concurrency-forged-text-never-delivered";
